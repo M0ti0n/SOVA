@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-label="SOVA">
+<rect width="400" height="400" rx="88" fill="#FCFCFB"/>
+<path d="M92 70C128 98 160 106 200 106S272 98 308 70C318 112 320 140 318 178C326 270 280 322 200 322S74 270 82 178C80 140 82 112 92 70Z" fill="#0B0B0B"/>
+<circle cx="146" cy="174" r="46" fill="#FCFCFB"/><circle cx="254" cy="174" r="46" fill="#FCFCFB"/>
+<circle cx="152" cy="174" r="27" fill="#F2A900"/><circle cx="248" cy="174" r="27" fill="#F2A900"/>
+<circle cx="152" cy="174" r="14" fill="#0B0B0B"/><circle cx="248" cy="174" r="14" fill="#0B0B0B"/>
+<path d="M182 206H218L200 240Z" fill="#F2A900" stroke="#F2A900" stroke-width="6" stroke-linejoin="round"/>
+<path d="M150 262q12 14 24 0M188 262q12 14 24 0M226 262q12 14 24 0M169 288q12 14 24 0M207 288q12 14 24 0" fill="none" stroke="#FCFCFB" stroke-width="7" stroke-linecap="round"/>
+<path d="M62 332H338" stroke="#0B0B0B" stroke-width="15" stroke-linecap="round"/>
+<path d="M160 316v24M180 316v24M220 316v24M240 316v24" stroke="#F2A900" stroke-width="10" stroke-linecap="round"/>
+</svg>
