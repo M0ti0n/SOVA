@@ -14,6 +14,22 @@
   same facts to explain them and suggest a fix.
 - **It follows orders, not people.** Zones show who is assigned, but there are no performance figures per person.
 
+## Who does what (decided)
+
+- **KOS owns the orders.** Orders are picked from KOS and never typed into SOVA.
+- **One person, the dispatcher (the "SOVA"), runs the floor.** They direct parts to the work zones and enter their
+  status as they go. Other users can look but not change anything.
+- **GNEZDO reports nesting and cutting.** The dispatcher can still correct a status by hand, for example for a
+  part that was cut outside GNEZDO. A correction is marked as such in the history.
+- **An AI agent checks the drawings**, for example whether all parts of an order were processed in GNEZDO. It
+  reports what it finds to the dispatcher and changes nothing itself.
+
+The check has two layers. A plain rule compares the laser parts in KOS with GNEZDO, which is exact and always on.
+The AI agent takes what a rule cannot settle: unusual part names, a drawing without laser parts, or a drawing
+whose parts list looks incomplete.
+
+The colors and the layout of the prototype are approved as the starting point.
+
 ## Where the data comes from
 
 | Data | Source | State |
@@ -27,7 +43,7 @@
 The order number (`N26-0654`) links the apps: it is the order in KOS and the project in GNEZDO.
 GNEZDO's status API answers for one order at a time, so SOVA asks for each active order every few minutes.
 
-Nesting and cutting checkpoints close by themselves when GNEZDO reports them done. People confirm the others.
+Nesting and cutting checkpoints close by themselves when GNEZDO reports them done. The dispatcher confirms the others.
 
 ## Data SOVA keeps
 
@@ -47,14 +63,13 @@ its own database.
 
 1. Floor, zones, people, and orders read from KOS (proposed content of 0.1.0)
 2. Live nesting and cutting status from GNEZDO
-3. Checkpoints on a tablet or phone in the workshop
+3. A phone and tablet view for the dispatcher walking the floor
 4. Watch rules, then the AI agent
 
 ## Open questions
 
-1. Who confirms a checkpoint: each worker or one foreman?
-2. Is a sklop always the right card, or are single drawings needed too?
-3. Which zones does the hall have, and where?
-4. Is the interface in Slovenian, in English, or both?
-5. Technology as proposed above?
-6. License: AGPL-3.0, like GNEZDO?
+1. Can the dispatcher open a sklop card and send single drawings on, or do sklopi always move as a whole?
+2. Which zones does the hall have, and where?
+3. Is the interface in Slovenian, in English, or both?
+4. Technology as proposed above?
+5. License: AGPL-3.0, like GNEZDO?
