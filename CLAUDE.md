@@ -5,6 +5,14 @@
 - Keep the look of the family: Barlow fonts, GNEZDO's shell (top bar, left rail, docked panel) and icon style.
   SOVA's top bar is burnt orange (`#a8430f`).
 
+## Commits and builds
+
+- Commit finished work and push it. **Never make a build (packages, a release, a version tag) until the owner
+  gives the go.**
+- The first build is **0.1.0**.
+- Every change gets a line in `CHANGES.md` under `## Next build`. A build moves those lines under its own
+  heading, `## SOVA x.y.z · <date>`.
+
 ## What stays out of the repository
 
 The repository is public. Leave out company names, real people's names, other software's product names, server

@@ -45,7 +45,7 @@ its own database.
 
 ## Build order
 
-1. Floor, zones, people, and orders read from KOS
+1. Floor, zones, people, and orders read from KOS (proposed content of 0.1.0)
 2. Live nesting and cutting status from GNEZDO
 3. Checkpoints on a tablet or phone in the workshop
 4. Watch rules, then the AI agent
