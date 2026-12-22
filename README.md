@@ -20,7 +20,8 @@ SOVA (*owl*) is the third app of a family:
 Download [`prototype/index.html`](prototype/index.html) and open it in a browser. Nothing needs installing.
 
 - Drag a *sklop* (a production group of an order) from **Orders** onto a work zone.
-- Click a card to see its route, checkpoints and history.
+- Click a card to see its drawings, route, checkpoints and history.
+- Open a drawing to see the stage of each part, and the nest sheet it is on.
 - Drag people between zones.
 - **Edit layout** adds, moves, resizes and renames zones.
 - **Watch** lists bottlenecks, late orders, missing drawings and work standing still.

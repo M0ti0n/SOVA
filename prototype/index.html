@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SOVA shop floor prototype</title>
-<meta name="claude:search" content="Clickable prototype of a production overview app for a metal workshop. A top-down floor plan shows work zones such as nesting, cutting, welding and exit check; you drag order cards and workers between them, confirm checkpoints and edit the layout. A watch list flags bottlenecks, late orders and missing drawings. Similar to a kanban board or MES drawn on a floor plan.">
+<meta name="claude:search" content="Clickable prototype of a production overview app for a metal workshop. A top-down floor plan shows work zones such as nesting, cutting, welding and exit check; you drag order cards and workers between them, open drawings with their parts and nest sheets, confirm checkpoints and edit the layout. A watch list flags bottlenecks, late orders and missing drawings. Similar to a kanban board or MES drawn on a floor plan.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&display=swap">
 <style>
 :root{color-scheme:light dark;--ink:light-dark(#1b2a30,#e6ecee);--ink2:light-dark(#4f6168,#a9b8be);--line:light-dark(#d0dbdb,#3a474d);--floor:light-dark(#e3eae9,#141b1f);--dot:light-dark(#c3d1cf,#263238);--plate:light-dark(#fff,#1e272c);--soft:light-dark(#f1f5f5,#273238);--top:light-dark(#a8430f,#7c300a);--topd:light-dark(#86330a,#5c2307);--acc:light-dark(#a8430f,#ff9c66);--acct:light-dark(#fbe9df,#452413);--ok:light-dark(#2d6f1b,#8bd070);--okt:light-dark(#e2f2da,#22381b);--bad:light-dark(#b02a1a,#ff8c7d);--badt:light-dark(#fce5e1,#43201b);--warn:light-dark(#7a5600,#f3c74d);--warnt:light-dark(#fff1c4,#3d3110)}
@@ -68,11 +68,15 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer;background:
 dialog{border:0;border-radius:12px;padding:20px;width:min(430px,92vw);background:var(--plate);color:var(--ink);box-shadow:0 20px 60px #0007}dialog::backdrop{background:#0007}dialog h2{font-size:21px;margin-bottom:6px}dialog p{margin:0 0 16px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1b2a30;color:#fff;padding:9px 16px;border-radius:8px;z-index:50;max-width:92vw}#toast:empty{display:none}
 @media(max-width:1000px){#app{height:auto;min-height:100%;grid-template-rows:auto auto}#top{flex-wrap:wrap;padding:6px 10px;gap:4px}#body{flex-direction:column}#rail{width:100%;flex-direction:row;border:0;border-bottom:1px solid var(--line)}#rail button{flex:1;height:62px}#rail svg{width:28px;height:28px}#main{order:1;flex:none;padding:10px;width:100%}.side,#det{order:2;width:100%;border:0;border-top:1px solid var(--line)}#det{order:0}#top button{min-height:40px}}
+.dwg{display:grid;grid-template-columns:1fr auto;padding:7px 10px;border:1.5px solid var(--line);border-radius:8px;width:100%;font-size:14px}.dwg:hover{background:var(--soft)}.dwg span{grid-row:2;color:var(--ink2)}.dwg em{font-style:normal;font-weight:600;color:var(--warn);grid-row:1/3;grid-column:2;align-self:center}.dwg.ok em,.parts .ok small{color:var(--ok)}
+dialog.wide{width:min(1080px,96vw);max-height:92vh;overflow:auto}.wide h2{padding-inline-end:50px}.wide .x{position:absolute;top:14px;right:14px}.two{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px;align-items:start}.paper{width:100%;border:1px solid var(--line);border-radius:4px}
+.parts{list-style:none;margin:0 0 12px;padding:0}.parts li{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.parts li>div{flex:1}.parts small{display:block;font-size:13px;color:var(--ink2)}.parts i{width:13px;height:13px;border-radius:3px;flex:none}.parts .bad{color:var(--bad);font-weight:600}.lnk{color:var(--acc);text-decoration:underline;font-weight:600;min-height:24px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
 </style>
 <dialog id="dlg"></dialog><div id="toast" role="status"></div>
 <script>
 {
-const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),KEY='sova-proto-1';
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),KEY='sova-proto-2',OLD='sova-proto-1';
 const sv=(d,vb='0 0 24 24')=>`<svg viewBox="${vb}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 // phase: name, hours for a sklop of size 1, icon, top-down plan
 const P={
@@ -87,7 +91,16 @@ post:['Final assembly',8,'<path d="M14 7a4 4 0 005 5l-9 9-4-4 8-8zM14 7l3-3M4 4l
 exit:['Exit check',1.5,'<path d="M9 4h6v3H9zM6 5h3M15 5h3v16H6V5M9 14l2 2 4-5"/>','<rect x="30" y="25" width="140" height="50"/><path d="M45 35v8M60 35v5M75 35v8M90 35v5M105 35v8M120 35v5M135 35v8"/>'],
 ship:['Dispatch',.5,'<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 100-4 2 2 0 000 4zM17 19a2 2 0 100-4 2 2 0 000 4z"/>','<rect x="5" y="20" width="130" height="60"/><rect x="140" y="26" width="40" height="48"/>']};
 const ico=p=>sv(P[p][2]),PH=Object.keys(P);
-const seed=()=>({v:1,day:0,left:'orders',view:'floor',q:'',sel:null,edit:false,n:100,
+const DN={'Duct sections':'Duct section 1,Duct section 2','Trough':'Trough section,End plate,Cover','Screw shaft':'Shaft,Screw flight','Drive frame':'Frame,Motor plate','Flanges DN300':'Flange DN300,Blind flange','Hopper body':'Side wall,Sloped wall,Top frame,Outlet','Slide gate':'Gate plate,Guide frame','Support legs':'Leg,Foot plate','Head section':'Head housing,Cover,Motor console','Boot section':'Boot housing,Door','Casing':'Casing section,Inspection door','Platform':'Platform frame,Grating frame','Railing':'Post,Handrail'};
+// a drawing: no, name, parts. A part: position, kind (L laser/plasma, S sawn, B bought), material, pieces, sheet, done
+const gen=(c,i)=>DN[c.name].split(',').map((name,k)=>{const past=c.ok.cut!=null,z=c.z,T=[5,8,10,3,6],a=[['L',`S235, ${T[(i+k)%5]} mm`,2+(i+k)%4],['L',`S235, ${T[(i+k+2)%5]} mm`,4+(i*k)%5]];
+ if(c.name!=='Flanges DN300'){if(k%2===0)a.push(['S',['L 50x50x5','U 100','Tube 60x40x3'][(i+k)%3],2+k]);if(k%3===0)a.push(['B',['Bolt M12x40','Bearing UCF 207','Hinge 80'][i%3],4])}
+ return{no:`${1601+i}-10-0${k+1}`,name,parts:a.map(([kd,m,q],j)=>{const t={p:'P'+(j+1),kd,m,q,sh:null,d:0};
+  if(past){t.d=1;if(kd==='L')t.sh='L0'+(218+i)+'/'+(1+k%2)}
+  else if(z==='z2'){t.sh='L0231/'+(k+1);t.d=k?0:1}
+  else if(z==='z3'){if(kd==='L')t.sh=k===0?'P0104/1':j===1?'L0231/2':'P0104/'+(k<2?2:3);t.d=k===0?1:0}
+  if(c.miss&&k===0&&j===1)t.miss=1;return t})}});
+const seed=()=>({v:2,day:0,left:'orders',view:'floor',q:'',sel:null,edit:false,n:100,
 zones:[['z1','nest','Nesting',1.5,3,16.5,27],['z2','cut','Laser',19.5,3,25,27],['z3','cut','Plasma',46,3,20.5,27],['z4','mach','Machining',68,3,30.5,27],['z5','pre','Preassembly',1.5,38,24,29],['z6','weld','Welding 1',27,38,25,29],['z7','weld','Welding 2',53.5,38,21,29],['z8','post','Final assembly',76,38,22.5,59],['z9','exit','Exit check',45,71,29.5,26],['z10','ship','Dispatch',1.5,71,42,26]].map(([id,p,name,x,y,w,h])=>({id,p,name,x,y,w,h})),
 ppl:[['Technologist 1','z1'],['Laser operator','z2'],['Plasma operator','z3'],['Machinist 1','z4'],['Machinist 2','z4'],['Fitter 1','z5'],['Welder 1','z6'],['Welder 2','z6'],['Welder 3','z7'],['Fitter 2','z8'],['Fitter 3','z8'],['Inspector','z9'],['Helper',null]].map(([n,z],i)=>({id:'p'+i,n,z})),
 orders:[['N26-0649','Dust duct',1,'#a8683a'],['N26-0654','Screw conveyor 10 m',7,'#1e8db5'],['N26-0661','Flange set, spare part',3,'#8a4fb3'],['N26-0668','Hopper with gate',14,'#4c9a2a'],['N26-0672','Bucket elevator',21,'#d39b00'],['N26-0675','Platform and railing',16,'#d0503a']].map(([id,name,due,c])=>({id,name,due,c})),
@@ -105,10 +118,13 @@ cards:[
 ['N26-0672','Casing',44,2,'nest cut pre weld post exit ship',null,'wait',2,0],
 ['N26-0675','Platform',18,1.3,'nest cut pre weld exit ship',null,'wait',1,0],
 ['N26-0675','Railing',30,1,'nest cut weld exit ship',null,'wait',1,0]].map(([o,name,pcs,s,r,z,st,age,cut,miss],i)=>{r=r.split(' ');const c={id:'c'+i,o,name,pcs,s,r,z,st,age,cut,miss:miss||0,ok:{},w:st==='work'?.4:0,log:[]};
- const zp={z1:'nest',z2:'cut',z3:'cut',z4:'mach',z5:'pre',z6:'weld',z9:'exit'}[z];if(zp)r.slice(0,r.indexOf(zp)).forEach((p,k,a)=>{c.ok[p]=-age-(a.length-1-k)*2;c.log.unshift([-age-(a.length-1-k)*2,P[p][0]+' confirmed'])});return c})});
-let S;try{S=JSON.parse(localStorage.getItem(KEY));if(!S||S.v!==1)S=seed()}catch(e){S=seed()}
+ const zp={z1:'nest',z2:'cut',z3:'cut',z4:'mach',z5:'pre',z6:'weld',z9:'exit'}[z];if(zp)r.slice(0,r.indexOf(zp)).forEach((p,k,a)=>{c.ok[p]=-age-(a.length-1-k)*2;c.log.unshift([-age-(a.length-1-k)*2,P[p][0]+' confirmed'])});c.dw=gen(c,i,cut);delete c.pcs;delete c.cut;return c})});
+let S;try{S=JSON.parse(localStorage.getItem(KEY));if(!S||S.v!==2){const o=JSON.parse(localStorage.getItem(OLD));S=seed();if(o&&o.v===1){S.zones=o.zones;S.ppl=o.ppl;S.n=o.n;S.cards.forEach(c=>{if(!S.zones.some(z=>z.id===c.z))c.z=null})}}}catch(e){S=seed()}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 const zone=id=>S.zones.find(z=>z.id===id),card=id=>S.cards.find(c=>c.id===id),ord=id=>S.orders.find(o=>o.id===id);
+const plates=c=>c.dw.flatMap(d=>d.parts).filter(t=>t.kd==='L'),sum=a=>a.reduce((n,t)=>n+t.q,0),pcsN=c=>sum(plates(c)),cutN=c=>sum(plates(c).filter(t=>t.d));
+const full=d=>d.parts.every(t=>t.d),fullN=c=>c.dw.filter(full).length,shName=k=>`${k[0]==='L'?'Laser':'Plasma'} ${k.slice(1).replace('/',', sheet ')}`;
+const auto=()=>S.cards.forEach(c=>{const p=ph(c);if(p==='cut'&&c.ok.cut==null&&plates(c).every(t=>t.d)){c.ok.cut=S.day;log(c,'Cutting done')}if(p==='cut'&&c.ok.cut!=null&&!plates(c).every(t=>t.d))delete c.ok.cut;if(p==='nest'&&c.ok.nest==null&&!c.miss&&plates(c).every(t=>t.sh)){c.ok.nest=S.day;log(c,'Nesting done, reported by GNEZDO')}});
 const ph=c=>zone(c.z)?.p,hrs=(c,p)=>P[p][1]*c.s,left=(c,p)=>c.ok[p]!=null?0:hrs(c,p)*(p===ph(c)?1-c.w:1);
 const dt=d=>{const t=new Date();t.setDate(t.getDate()+S.day+d);return t.toLocaleDateString('en-GB',{day:'numeric',month:'short'})},when=d=>dt(d-S.day);
 const dueTxt=o=>{const d=o.due-S.day;return d<0?-d+' d late':d===0?'due today':'due '+dt(d)};
@@ -117,10 +133,10 @@ const loadD=z=>{const h=inZ(z).reduce((a,c)=>a+left(c,z.p),0),n=folk(z).length;r
 const skipped=c=>{const i=c.r.indexOf(ph(c));return i<0?[]:c.r.slice(0,i).filter(p=>c.ok[p]==null)};
 const say=t=>{$('toast').textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>$('toast').textContent='',3200)};
 const cardH=(c)=>{const o=ord(c.o),p=ph(c),sk=skipped(c).length;
- let st=!p?c.pcs+' pcs':c.miss&&p==='nest'?'<i class="bad">no drawing</i>':c.ok[p]!=null?`<i class="ready">${p==='ship'?'delivered':'ready'}</i>`:p==='cut'?`<i>${c.cut}/${c.pcs} cut</i>`:c.st==='work'?'<i>working</i>':`<i>waits ${c.age} d</i>`;
- if(sk)st='<i class="bad">check skipped</i>';
- const pr=p?(c.ok[p]!=null?1:p==='cut'?c.cut/c.pcs:c.w):0;
- return `<button class="card${S.sel===c.id?' sel':''}" data-c="${c.id}" style="--c:${o.c}"><b>${esc(c.name)}</b><span><i>${o.id.slice(4)}</i>${st}</span>${p?`<div class="bar"><u style="width:${pr*100}%"></u></div>`:''}</button>`};
+ let st=!p?`<i>${pcsN(c)} pcs</i>`:c.miss&&p==='nest'?'<i class="bad">missing</i>':p==='cut'&&c.ok.cut!=null&&fullN(c)<c.dw.length?'<i>needs parts</i>':c.ok[p]!=null?`<i class="ready">${p==='ship'?'delivered':'ready'}</i>`:p==='cut'?`<i>${cutN(c)}/${pcsN(c)} cut</i>`:c.st==='work'?'<i>working</i>':`<i>waits ${c.age} d</i>`;
+ if(sk)st='<i class="bad">skipped</i>';
+ const pr=p?(c.ok[p]!=null?1:p==='cut'?cutN(c)/pcsN(c):c.w):0;
+ return `<button class="card${S.sel===c.id?' sel':''}" data-c="${c.id}" style="--c:${o.c}"><b>${esc(c.name)}</b><span><i title="Complete drawings">${o.id.slice(4)} · ${fullN(c)}/${c.dw.length}</i>${st}</span>${p?`<div class="bar"><u style="width:${pr*100}%"></u></div>`:''}</button>`};
 const whoH=p=>`<span class="who" data-w="${p.id}">${sv('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/>')}${esc(p.n)}</span>`;
 
 function finds(){const F=[];
@@ -132,8 +148,10 @@ function finds(){const F=[];
   if(need-d>.2)F.push(['r',`${o.id} will be late`,`Needs about ${need.toFixed(1)} days, has ${Math.max(d,0)}.`,cs.sort((a,b)=>b.s-a.s)[0].id])}
  for(const c of S.cards){const p=ph(c),n=`${c.o} ${c.name}`;if(!p||delivered(c))continue;
   if(c.miss)F.push(['r',`${n}: drawing never imported`,'KOS lists a laser part that GNEZDO does not have.',c.id]);
+  if(c.r.indexOf(p)>c.r.indexOf('cut')&&fullN(c)<c.dw.length)F.push(['r',`${n}: in ${zone(c.z).name} but not complete`,`${c.dw.length-fullN(c)} of ${c.dw.length} drawings still miss parts.`,c.id]);
   if(skipped(c).length)F.push(['r',`${n}: checkpoint skipped`,skipped(c).map(x=>P[x][0]).join(', ')+' was never confirmed.',c.id]);
-  if(c.ok[p]!=null&&p!=='ship')F.push(['g',`${n}: ready to move`,`${P[p][0]} is confirmed. Next: ${P[c.r[c.r.indexOf(p)+1]]?.[0]||'done'}.`,c.id]);
+  if(p==='cut'&&c.ok.cut!=null&&fullN(c)<c.dw.length)F.push(['',`${n}: cut, but not complete`,`${c.dw.length-fullN(c)} of ${c.dw.length} drawings wait for sawn or bought parts.`,c.id]);
+  else if(c.ok[p]!=null&&p!=='ship')F.push(['g',`${n}: ready to move`,`${P[p][0]} is confirmed. Next: ${P[c.r[c.r.indexOf(p)+1]]?.[0]||'done'}.`,c.id]);
   else if(c.st==='wait'&&c.age>=4)F.push(['',`${n}: standing still`,`${c.age} days in ${zone(c.z).name} and nobody has started.`,c.id])}
  return F.sort((a,b)=>'r g'.indexOf(a[0]||' ')-'r g'.indexOf(b[0]||' '))}
 
@@ -149,7 +167,7 @@ const ordersH=()=>{const q=S.q.toLowerCase();return S.orders.map(o=>{const all=S
 function drawMain(F){$('vfloor').setAttribute('aria-pressed',S.view==='floor');$('vflow').setAttribute('aria-pressed',S.view==='flow');$('edit').setAttribute('aria-pressed',S.edit);$('edit').textContent=S.edit?'Done editing':'Edit layout';
  const m=$('main'),sx=m.scrollLeft,sy=m.scrollTop,cs={};m.querySelectorAll('.zone').forEach(e=>cs[e.dataset.z]=e.querySelector('.cards').scrollTop);
  if(S.view==='flow'){const used=PH.filter(p=>S.cards.some(c=>c.r.includes(p)));
-  m.innerHTML=`<table id="flow"><thead><tr><th>Order / sklop</th>${used.map(p=>`<th>${P[p][0]}</th>`).join('')}</tr></thead><tbody>${S.orders.map(o=>`<tr class="o"><td colspan="${used.length+1}">${o.id} ${esc(o.name)}, ${dueTxt(o)}</td></tr>`+S.cards.filter(c=>c.o===o.id).map(c=>`<tr data-r="${c.id}"><td><button data-r="${c.id}">${esc(c.name)}, ${c.pcs} pcs</button></td>${used.map(p=>{if(!c.r.includes(p))return'<td></td>';const now=ph(c)===p,k=c.ok[p]!=null?'d':skipped(c).includes(p)?'s':now?'n':'t';return`<td><span class="pip ${k}">${{d:'✓ '+when(c.ok[p]||0),s:'skipped',n:p==='cut'?c.cut+'/'+c.pcs:c.st==='work'?'working':'waiting',t:'–'}[k]}</span></td>`}).join('')}</tr>`).join('')).join('')}</tbody></table>`;return}
+  m.innerHTML=`<table id="flow"><thead><tr><th>Order / sklop</th><th>Complete drawings</th>${used.map(p=>`<th>${P[p][0]}</th>`).join('')}</tr></thead><tbody>${S.orders.map(o=>`<tr class="o"><td colspan="${used.length+2}">${o.id} ${esc(o.name)}, ${dueTxt(o)}</td></tr>`+S.cards.filter(c=>c.o===o.id).map(c=>`<tr data-r="${c.id}"><td><button data-r="${c.id}">${esc(c.name)}</button></td><td>${fullN(c)}/${c.dw.length}</td>${used.map(p=>{if(!c.r.includes(p))return'<td></td>';const now=ph(c)===p,k=c.ok[p]!=null?'d':skipped(c).includes(p)?'s':now?'n':'t';return`<td><span class="pip ${k}">${{d:'✓ '+when(c.ok[p]||0),s:'skipped',n:p==='cut'?cutN(c)+'/'+pcsN(c):c.st==='work'?'working':'waiting',t:'–'}[k]}</span></td>`}).join('')}</tr>`).join('')).join('')}</tbody></table>`;return}
  m.innerHTML=(S.edit?`<div class="row" style="margin-bottom:10px"><b>Add zone:</b>${PH.map(p=>`<button class="btn" data-add="${p}">${P[p][0]}</button>`).join('')}</div>`:'')+
  `<div id="hall" class="${S.edit?'editing':''}">${S.zones.map(z=>{const l=loadD(z),hot=z.p!=='ship'&&(l.d>2.5);return`<section class="zone${hot?' hot':''}" data-z="${z.id}" style="left:${z.x}%;top:${z.y}%;width:${z.w}%;height:${z.h}%"><svg class="plan" viewBox="0 0 200 92" fill="none" stroke="currentColor" stroke-width="2">${P[z.p][3]}</svg><header>${ico(z.p)}${S.edit?`<input id="n-${z.id}" aria-label="Zone name" value="${esc(z.name)}"><button class="del" data-del="${z.id}" aria-label="Delete ${esc(z.name)}">✕</button>`:`<h3>${esc(z.name)}</h3><span class="load" title="Work waiting here, in days for the people assigned">${z.p==='ship'||!l.h?'':l.n?l.d.toFixed(1)+' days':'nobody'}</span>`}</header><div class="ppl">${folk(z).map(whoH).join('')}</div><div class="cards">${inZ(z).map(cardH).join('')}</div>${S.edit?`<span class="grip" data-g="${z.id}"></span>`:''}</section>`}).join('')}<svg id="lines" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg></div>`;
  m.querySelectorAll('.zone').forEach(e=>e.querySelector('.cards').scrollTop=cs[e.dataset.z]||0);m.scrollLeft=sx;m.scrollTop=sy;
@@ -158,29 +176,44 @@ function drawMain(F){$('vfloor').setAttribute('aria-pressed',S.view==='floor');$
   const col=ord(c.o).c;$('lines').innerHTML=`<polyline points="${pts.join(' ')}" fill="none" stroke="${col}" stroke-width="5" stroke-dasharray="11 8" stroke-linejoin="round" opacity=".55" vector-effect="non-scaling-stroke"/>`+pts.map(p=>`<path d="M${p} l.01 0" stroke="${col}" stroke-width="17" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`).join('')}}
 
 function drawDet(){const c=card(S.sel),d=$('det');d.hidden=!c;if(!c)return;const o=ord(c.o),p=ph(c),sk=skipped(c),i=c.r.indexOf(p);
- d.innerHTML=`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2>${esc(c.name)}</h2><button class="btn" id="cl" aria-label="Close details">✕</button></div><p>${o.id} ${esc(o.name)}, ${c.pcs} pcs, ${dueTxt(o)}</p>
+ d.innerHTML=`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2>${esc(c.name)}</h2><button class="btn" id="cl" aria-label="Close details">✕</button></div><p>${o.id} ${esc(o.name)}, ${dueTxt(o)}</p>
+ <div class="grp" style="margin-top:0">Drawings<small>${fullN(c)} of ${c.dw.length} complete</small></div><div class="list" style="margin-bottom:14px">${c.dw.map((w,k)=>`<button class="dwg ${full(w)?'ok':''}" data-d="${c.id}|${k}"><b>${w.no}</b><span>${esc(w.name)}</span><em>${full(w)?'✓ complete':w.parts.filter(t=>t.d).length+'/'+w.parts.length+' parts'}</em></button>`).join('')}</div>
  ${p?`<button class="btn main" id="okb" style="width:100%;text-align:center"${c.ok[p]!=null||c.miss?' disabled':''}>${c.ok[p]!=null?P[p][0]+' confirmed':c.st==='wait'?'Start '+P[p][0].toLowerCase():p==='ship'?'Mark as delivered':'Confirm '+P[p][0].toLowerCase()}</button>`:''}
  <ol class="steps">${c.r.map((x,k)=>{const cl=c.ok[x]!=null?'d':sk.includes(x)?'s':x===p?'n':'';const src=x==='nest'||x==='cut'?' (from GNEZDO)':'';
- return`<li class="${cl}"><b>${P[x][0]}</b><small>${cl==='d'?'Confirmed '+when(c.ok[x]):cl==='s'?'Skipped, never confirmed':cl==='n'?(c.miss?'1 laser part missing in GNEZDO':x==='cut'?`${c.cut} of ${c.pcs} cut`+src:zone(c.z).name+(c.st==='work'?', working':', waiting '+c.age+' d')):'About '+hrs(c,x).toFixed(1)+' h'+src}</small></li>`}).join('')}</ol>
+ return`<li class="${cl}"><b>${P[x][0]}</b><small>${cl==='d'?'Confirmed '+when(c.ok[x]):cl==='s'?'Skipped, never confirmed':cl==='n'?(c.miss?'1 laser part missing in GNEZDO':x==='cut'?`${cutN(c)} of ${pcsN(c)} cut`+src:zone(c.z).name+(c.st==='work'?', working':', waiting '+c.age+' d')):'About '+hrs(c,x).toFixed(1)+' h'+src}</small></li>`}).join('')}</ol>
  <label for="to"><b>Send to</b></label><select id="to"><option value="">${p?'Now in '+esc(zone(c.z).name):'Choose a zone'}</option>${S.zones.filter(z=>z.id!==c.z).map(z=>`<option value="${z.id}">${esc(z.name)}</option>`).join('')}${c.z?'<option value="-">Back to the order list</option>':''}</select>
  <div class="grp">History</div><ul class="log">${c.log.slice(0,8).map(l=>`<li>${when(l[0])}: ${esc(l[1])}</li>`).join('')||'<li>Nothing yet</li>'}</ul>`;
  $('cl').onclick=()=>{S.sel=null;draw()};$('to').onchange=e=>{const v=e.target.value;if(v)drop(c.id,v==='-'?null:v);e.target.value=''};
- if($('okb'))$('okb').onclick=()=>{if(c.st==='wait'){c.st='work';log(c,'Started in '+zone(c.z).name)}else if(p==='nest'){ask('GNEZDO confirms nesting','This checkpoint closes by itself when all laser parts of the sklop are nested. In this prototype, press Next day.',[['OK',()=>{}]]);return}else if(p==='cut'&&c.cut<c.pcs){ask('Not all parts are cut',`GNEZDO shows ${c.cut} of ${c.pcs} pieces cut. This checkpoint closes by itself when the operator marks the last sheet as cut.`,[['OK',()=>{}]]);return}else{c.ok[p]=S.day;log(c,P[p][0]+' confirmed');say(P[p][0]+' confirmed for '+c.name)}draw()}}
+ if($('okb'))$('okb').onclick=()=>{if(c.st==='wait'){c.st='work';log(c,'Started in '+zone(c.z).name)}else if(p==='nest'){ask('GNEZDO confirms nesting','This checkpoint closes by itself when all laser parts of the sklop are nested. In this prototype, press Next day.',[['OK',()=>{}]]);return}else if(p==='cut'&&cutN(c)<pcsN(c)){ask('Not all parts are cut',`${cutN(c)} of ${pcsN(c)} pieces are cut. Open a drawing or its nest sheet to confirm the rest by hand, or wait for GNEZDO.`,[['OK',()=>{}]]);return}else{c.ok[p]=S.day;log(c,P[p][0]+' confirmed');say(P[p][0]+' confirmed for '+c.name)}draw()}}
 const log=(c,t)=>c.log.unshift([S.day,t]);
 function draw(){const F=finds();$('rail').innerHTML=[['orders','Orders','<path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h4"/>'],['people','People','<circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0114 0M16 5a3.5 3.5 0 010 6.5M18 14a7 7 0 014 6"/>'],['watch','Watch','<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>']].map(([k,n,d])=>`<button data-l="${k}" aria-pressed="${S.left===k}">${sv(d)}${n}${k==='watch'&&F.some(f=>f[0]==='r')?`<b>${F.filter(f=>f[0]==='r').length}</b>`:''}</button>`).join('');
  drawLeft(F);drawMain(F);drawDet();save()}
-function ask(t,p,bs){const d=$('dlg');d.innerHTML=`<h2>${esc(t)}</h2><p>${esc(p)}</p><div class="row">${bs.map((b,i)=>`<button class="btn${i?'':' main'}">${esc(b[0])}</button>`).join('')}</div>`;[...d.querySelectorAll('button')].forEach((b,i)=>b.onclick=()=>{d.close();bs[i][1]()});d.showModal()}
+function ask(t,p,bs){const d=$('dlg');if(d.open)d.close();d.className='';d.innerHTML=`<h2>${esc(t)}</h2><p>${esc(p)}</p><div class="row">${bs.map((b,i)=>`<button class="btn${i?'':' main'}">${esc(b[0])}</button>`).join('')}</div>`;[...d.querySelectorAll('button')].forEach((b,i)=>b.onclick=()=>{d.close();bs[i][1]()});d.showModal()}
 function put(c,z){const from=zone(c.z);c.z=z?.id||null;c.age=0;c.w=0;c.st='wait';log(c,z?(from?from.name+' → ':'Assigned to ')+z.name:'Taken off the floor');
  if(z){if(!c.r.includes(z.p)){const i=from?c.r.indexOf(from.p)+1:0;c.r.splice(i,0,z.p);log(c,P[z.p][0]+' added to the route')}
   const i=c.r.indexOf(z.p);c.r.slice(i).forEach(p=>delete c.ok[p]);
-  const tw=S.cards.find(x=>x!==c&&x.o===c.o&&x.name===c.name&&x.z===c.z);if(tw){tw.pcs+=c.pcs;tw.cut+=c.cut;tw.s+=c.s;S.cards=S.cards.filter(x=>x!==c);log(tw,'Joined with the split part, now '+tw.pcs+' pcs');if(S.sel===c.id)S.sel=tw.id}}draw()}
-function drop(id,zid){const c=card(id),z=zone(zid),p=ph(c);if(c.z===(zid||null))return;if(!z||!p){put(c,z);return}
+  const tw=S.cards.find(x=>x!==c&&x.o===c.o&&x.name===c.name&&x.z===c.z);if(tw){tw.dw.push(...c.dw);tw.dw.sort((a,b)=>a.no<b.no?-1:1);tw.s+=c.s;S.cards=S.cards.filter(x=>x!==c);log(tw,'Joined, now '+tw.dw.length+' drawings');if(S.sel===c.id)S.sel=tw.id}}draw()}
+function drop(id,zid){const c=card(id),z=zone(zid),p=ph(c);if(c.z===(zid||null))return;
+ if(z&&(!p||p==='nest'||p==='cut')&&PH.indexOf(z.p)>PH.indexOf('cut')&&fullN(c)<c.dw.length){const k=fullN(c),bs=[];
+  if(k)bs.push([`Move the ${k} complete`,()=>{const n=JSON.parse(JSON.stringify(c)),f=k/c.dw.length;n.id='c'+S.n++;n.dw=n.dw.filter(full);n.s=c.s*f;n.ok.nest??=S.day;n.ok.cut=S.day;c.dw=c.dw.filter(d=>!full(d));c.s*=1-f;S.cards.push(n);log(c,`${k} complete drawing${k>1?'s':''} moved on, ${c.dw.length} stay`);S.sel=n.id;put(n,z)}]);
+  bs.push(['Move all anyway',()=>put(c,z)],['Cancel',()=>{}]);ask('Drawings are not complete',`${k} of ${c.dw.length} drawings of ${c.name} have all their parts. ${P[z.p][0]} needs complete drawings.`,bs);return}
+ if(!z||!p){put(c,z);return}
  const a=c.r.indexOf(p),b=c.r.indexOf(z.p);if(z.p===p){put(c,z);return}
  if(b>=0&&b<a){ask('Send back for rework?',`${c.name} goes back to ${z.name}. Checkpoints from there on must be confirmed again.`,[['Send back',()=>put(c,z)],['Cancel',()=>{}]]);return}
  const mid=(b>a?c.r.slice(a+1,b):[]).filter(x=>c.ok[x]==null);
- if(p==='cut'&&c.cut<c.pcs){const bs=[];if(c.cut)bs.push([`Move the ${c.cut} cut pieces`,()=>{const k=c.cut/c.pcs,n=JSON.parse(JSON.stringify(c));n.id='c'+S.n++;n.pcs=n.cut=c.cut;n.s=c.s*k;n.ok.cut=S.day;c.pcs-=c.cut;c.cut=0;c.s*=1-k;S.cards.push(n);log(c,`Split: ${n.pcs} pcs moved on, ${c.pcs} still to cut`);S.sel=n.id;put(n,z)}]);bs.push(['Move all anyway',()=>put(c,z)],['Cancel',()=>{}]);ask('Not everything is cut yet',`GNEZDO shows ${c.cut} of ${c.pcs} pieces of ${c.name} cut.`,bs);return}
  if(c.ok[p]==null||mid.length){const l=[...(c.ok[p]==null?[p]:[]),...mid].map(x=>P[x][0]);ask('Checkpoint not confirmed',`${l.join(', ')} ${l.length>1?'are':'is'} still open for ${c.name}.`,[...(c.ok[p]==null&&!mid.length&&!c.miss&&p!=='cut'&&p!=='nest'?[[`Confirm ${P[p][0].toLowerCase()} and move`,()=>{c.ok[p]=S.day;log(c,P[p][0]+' confirmed');put(c,z)}]]:[]),['Skip and move',()=>put(c,z)],['Cancel',()=>{}]]);return}
  put(c,z)}
+// a drawing with its parts, and a nest sheet
+const DONE={L:['cut','Confirm cut'],S:['sawn','Confirm sawn'],B:['in stock','Confirm in stock']};
+function wide(h){const d=$('dlg');if(d.open)d.close();d.className='wide';d.innerHTML=h+'<button class="btn x" aria-label="Close">✕</button>';d.querySelector('.x').onclick=()=>d.close();d.showModal()}
+const paper=w=>`<svg class="paper" viewBox="0 0 420 297" role="img" aria-label="Sample drawing ${w.no}"><rect width="420" height="297" fill="#fff"/><g fill="none" stroke="#1b2a30"><rect x="10" y="10" width="400" height="277" stroke-width="1.4"/><rect x="40" y="50" width="170" height="110" stroke-width="1.6"/><circle cx="125" cy="105" r="28" stroke-width="1.6"/>${[[55,65],[195,65],[55,145],[195,145]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="5"/>`).join('')}<path d="M85 105h80M125 65v80" stroke-dasharray="9 3 2 3" stroke-width=".6"/><rect x="250" y="50" width="16" height="110" stroke-width="1.6"/><path d="M40 176h170M40 164v16M210 164v16M24 50v110M20 50h16M20 160h16" stroke-width=".6"/><path d="M40 205h170v14H40z" stroke-width="1.6"/></g><g stroke="#1b2a30" fill="none" stroke-width=".8"><path d="M250 ${287-20-(w.parts.length+1)*13}H410M250 ${287-20-(w.parts.length+1)*13}V287M250 267H410"/>${w.parts.map((t,i)=>`<path d="M250 ${267-13*(i+1)}H410"/>`).join('')}</g><g fill="#1b2a30" font-family="Barlow,sans-serif" font-size="9"><text x="112" y="174">850</text><text x="256" y="280" font-size="12" font-weight="600">${w.no}  ${esc(w.name)}</text>${w.parts.map((t,i)=>`<text x="256" y="${263-13*i}">${t.p}   ${t.q} pcs   ${esc(t.m)}</text>`).join('')}<text x="20" y="280" fill="#7b8c92">Sample drawing</text></g></svg>`;
+function dwgView(id,k){const c=card(id),w=c?.dw[k];if(!w)return;
+ wide(`<h2>${w.no} ${esc(w.name)}</h2><p>${c.o} ${esc(c.name)}. ${full(w)?'Complete: ready for preassembly and welding.':'Not complete: '+w.parts.filter(t=>!t.d).map(t=>t.p).join(', ')+' still missing.'}</p><div class="two">${paper(w)}<ul class="parts">${w.parts.map((t,i)=>`<li class="${t.d?'ok':''}"><b>${t.p}</b><div>${esc(t.m)}, ${t.q} pcs<small>${t.d?'✓ '+DONE[t.kd][0]+(t.by==='SOVA'?' (confirmed by hand)':''):t.miss?'<span class="bad">Not imported in GNEZDO</span>':t.kd==='L'?(t.sh?'Nested, not cut yet':'Not nested yet'):t.kd==='S'?'Not sawn yet':'Not in stock yet'}${t.sh?` <button class="lnk" data-s="${t.sh}" data-b="${id}|${k}">${shName(t.sh)}</button>`:''}</small></div><button class="btn" data-t="${i}">${t.d?'Undo':DONE[t.kd][1]}</button></li>`).join('')}</ul></div>`);
+ $('dlg').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const t=w.parts[b.dataset.t];t.d=t.d?0:1;t.by='SOVA';log(c,`${w.no} ${t.p}: ${t.d?DONE[t.kd][0]+', confirmed by hand':'confirmation removed'}`);auto();draw();dwgView(id,k)})}
+function sheetView(key,back){const L=S.cards.flatMap(c=>c.dw.flatMap(w=>w.parts.filter(t=>t.sh===key).map(t=>({c,w,t})))),done=L.every(x=>x.t.d);let x=6,y=6,h=0,g='';
+ L.forEach(({c,w,t},n)=>{const a=30+(n*17+w.no.charCodeAt(3)*7)%34,b=22+(n*11)%22;for(let i=0;i<t.q;i++){if(x+a>294){x=6;y+=h+4;h=0}if(y+b>145)return;g+=`<rect x="${x}" y="${y}" width="${a}" height="${b}" rx="2" fill="${ord(c.o).c}" fill-opacity=".32" stroke="${ord(c.o).c}"/>${n%2?'':`<circle cx="${x+a/2}" cy="${y+b/2}" r="5" fill="#fff" stroke="${ord(c.o).c}"/>`}`;x+=a+4;h=Math.max(h,b)}});
+ wide(`<h2>${shName(key)}</h2><p>${done?'All parts on this sheet are cut.':'Not cut yet.'} The sheet carries parts of ${new Set(L.map(x=>x.c.o)).size} order(s). Sample nest.</p><div class="two"><svg class="paper" viewBox="0 0 300 150" role="img" aria-label="Nest of ${shName(key)}"><rect width="300" height="150" fill="#fff" stroke="#76858a" stroke-width="2"/>${g}</svg><div><ul class="parts">${L.map(({c,w,t})=>`<li class="${t.d?'ok':''}"><i style="background:${ord(c.o).c}"></i><div>${w.no} ${t.p}, ${t.q} pcs<small>${c.o} ${esc(c.name)}${t.d?', ✓ cut':''}</small></div></li>`).join('')}</ul><div class="row"><button class="btn main" id="sc">${done?'Mark as not cut':'Confirm sheet as cut'}</button>${back?`<button class="btn" data-d="${back}">Back to drawing</button>`:''}</div></div></div>`);
+ $('sc').onclick=()=>{L.forEach(({c,t})=>{t.d=done?0:1;t.by='SOVA'});new Set(L.map(x=>x.c)).forEach(c=>log(c,shName(key)+(done?' marked as not cut':' confirmed as cut by hand')));auto();draw();sheetView(key,back)}}
 // pointer drag: cards, people, zones
 let D=null;const hit=(x,y)=>{const e=document.elementFromPoint(x,y);return{z:e?.closest('.zone')?.dataset.z,l:!!e?.closest('#left')}};
 document.addEventListener('pointerdown',e=>{if(e.button)return;const t=e.target;if(t.closest('dialog'))return;
@@ -197,6 +230,8 @@ document.addEventListener('pointerup',end);document.addEventListener('pointercan
 document.addEventListener('click',e=>{const q=s=>e.target.closest(s);let t;
  if((t=q('.card'))&&e.detail===0){S.sel=t.dataset.c;draw()}
  else if(t=q('[data-l]')){S.left=t.dataset.l;draw()}
+ else if(t=q('[data-d]')){const[c,k]=t.dataset.d.split('|');dwgView(c,+k)}
+ else if(t=q('[data-s]'))sheetView(t.dataset.s,t.dataset.b)
  else if(t=q('[data-r]')){S.sel=t.dataset.r;draw()}
  else if(t=q('[data-f]')){const f=t.dataset.f;S.view='floor';if(f[0]==='z'){S.sel=null;draw();const z=document.querySelector(`[data-z="${f.slice(1)}"]`);z.classList.add('over');z.scrollIntoView({block:'nearest',inline:'nearest'})}else{S.sel=f;draw();document.querySelector(`#hall [data-c="${f}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'})}}
  else if(t=q('[data-add]')){const p=t.dataset.add,n=S.zones.filter(z=>z.p===p).length;S.zones.push({id:'n'+S.n++,p,name:P[p][0]+(n?' '+(n+1):''),x:38,y:36,w:24,h:28});draw();say(P[p][0]+' zone added in the middle. Drag it into place.')}
@@ -205,9 +240,9 @@ document.addEventListener('input',e=>{if(e.target.id?.startsWith('n-')){zone(e.t
 $('vfloor').onclick=()=>{S.view='floor';draw()};$('vflow').onclick=()=>{S.view='flow';S.edit=false;draw()};$('edit').onclick=()=>{S.edit=!S.edit;S.view='floor';draw()};
 $('reset').onclick=()=>ask('Start over?','The floor, people and orders go back to the sample data.',[['Start over',()=>{S=seed();draw()}],['Cancel',()=>{}]]);
 $('day').onclick=()=>{S.day++;for(const z of S.zones){let cap=folk(z).length*8;const cs=inZ(z).filter(c=>c.ok[z.p]==null&&!c.miss).sort((a,b)=>(b.st==='work')-(a.st==='work'));
- for(const c of cs){if(cap<=0||z.p==='ship')break;c.st='work';const use=Math.min(cap,left(c,z.p));cap-=use;c.w=Math.min(1,c.w+use/hrs(c,z.p));if(z.p==='cut'){c.cut=Math.min(c.pcs,Math.max(c.cut,Math.ceil(c.w*c.pcs)));if(c.w>.999)c.cut=c.pcs}
-  if(z.p==='nest'&&c.w>.999||z.p==='cut'&&c.cut===c.pcs){c.ok[z.p]=S.day;log(c,P[z.p][0]+' done, reported by GNEZDO')}}}
- S.cards.forEach(c=>c.age++);draw();say('Next working day. GNEZDO reported new cutting progress.')};
+ for(const c of cs){if(cap<=0||z.p==='ship')break;c.st='work';const use=Math.min(cap,left(c,z.p));cap-=use;c.w=Math.min(1,c.w+use/hrs(c,z.p));}
+ if(z.p==='nest')cs.forEach(c=>plates(c).forEach((t,k)=>{if(!t.sh)t.sh='L0'+(231+S.day)+'/'+(1+k%2)}));if(z.p==='cut'&&folk(z).length){const m=z.name.startsWith('Plasma')?'P':'L',k=S.cards.flatMap(plates).filter(t=>t.sh&&t.sh[0]===m&&!t.d).map(t=>t.sh).sort()[0];if(k)S.cards.flatMap(plates).forEach(t=>{if(t.sh===k){t.d=1;t.by='GNEZDO'}})}}
+ auto(); S.cards.forEach(c=>c.age++);draw();say('Next working day. GNEZDO reported new cutting progress.')};
 draw();
 }
 </script></body></html>
