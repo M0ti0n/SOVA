@@ -18,8 +18,8 @@
 
 | Level | Example | Done when |
 |---|---|---|
-| Part (a position in the drawing's bill of materials) | P2, S235 3 mm, 4 pcs | cut, sawn, or in stock, depending on its kind |
-| Drawing | 1606-10-02 Sloped wall | all its parts are done: the drawing is **complete** |
+| Part (a position in the drawing's bill of materials) | P2, S235 3 mm, 4 pcs | cut or sawn; hardware: arrived |
+| Drawing | 1606-10-02 Sloped wall | all its cut and sawn parts are done: the drawing is **complete** |
 | Sklop (an assembly of the machine) | Hopper body | all its drawings are done |
 | Order (the machine) | N26-0668 | all its sklopi are done |
 
@@ -28,6 +28,21 @@ SOVA shows the stage of each part, which parts a drawing still misses, and which
 
 **Preassembly and welding need complete drawings.** When a sklop is moved there too early, SOVA offers to move
 only the complete drawings. Moving everything is still possible, but it stays marked as not complete.
+
+## Delivery of an order (decided)
+
+The same machine can be ordered in different ways, so every order has a delivery type:
+
+| Delivery | Final assembly | Hardware (bolts, bearings, electrical components) |
+|---|---|---|
+| Assembled, hardware from customer | yes | SOVA waits for it to arrive from the customer |
+| Assembled, hardware from us | yes | SOVA waits for it to be in stock |
+| Welded parts only | no, the customer assembles | not needed, shown but never waited for |
+
+Hardware never holds back preassembly or welding. It is needed only before final assembly, and SOVA warns about it
+while the sklop is still in welding.
+
+KOS does not know the delivery type, so the dispatcher chooses it when picking the order.
 
 ## Drawings and nest reports (decided)
 
@@ -73,7 +88,7 @@ Nesting and cutting checkpoints close by themselves when GNEZDO reports them don
 
 - `zone`: name, phase, position and size on the floor
 - `person`: name, zone
-- `order`: number, due date, link to KOS
+- `order`: number, due date, delivery type, link to KOS
 - `work_item`: order, sklop, drawings on it, route, current zone, state (waiting, working, done)
 - `drawing` and `part`: what KOS lists for the order, with the stage of each part and where it came from (GNEZDO or
   by hand)
@@ -94,7 +109,7 @@ its own database.
 
 ## Open questions
 
-1. Are sawn and bought parts confirmed by the dispatcher by hand, or is there a list they could be read from?
+1. Can one order mix delivery types, with some sklopi assembled and others only welded?
 2. Which zones does the hall have, and where?
 3. Is the interface in Slovenian, in English, or both?
 4. Technology as proposed above?
