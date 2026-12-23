@@ -75,7 +75,7 @@ cp $APP/sova.service /etc/systemd/system/sova.service
 systemctl daemon-reload
 systemctl enable sova
 systemctl restart sova
-if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw allow "$PORT/tcp" >/dev/null; echo "požarni zid: vrata $PORT so odprta"; fi
+if command -v ufw >/dev/null && ufw status | grep "Status: active" >/dev/null; then ufw allow "$PORT/tcp" >/dev/null; echo "požarni zid: vrata $PORT so odprta"; fi
 install -d -o postgres -g postgres -m 700 /var/backups/sova
 cat > /usr/local/bin/sova-backup <<'BACKUP'
 #!/bin/bash

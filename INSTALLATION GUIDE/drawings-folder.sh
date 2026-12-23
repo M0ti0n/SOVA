@@ -18,6 +18,8 @@ cd /tmp
 step() { echo; echo "=== $* ==="; }
 T=$(mktemp -d); trap 'umount "$T/m" 2>/dev/null || true; rm -rf "$T"' EXIT; mkdir "$T/m"; chmod 711 "$T"   # sova goes through it to look; the password in it only root reads
 
+# not 'ls | grep -q': with thousands of folders grep stops reading, ls fails, and a good connection would look broken
+filled() { [ -n "$(timeout 60 "$@" ls $MP 2>/dev/null | head -1)" ]; }
 # what is in the folder, as SOVA sees it; exit 1: nothing that looks like an order
 look() {
   runuser -u sova -- timeout 90 python3 - "$1" <<'PY'
@@ -41,12 +43,12 @@ use_it() {
   step "SOVA"
   runuser -u postgres -- psql -q -v ON_ERROR_STOP=1 sova -c "INSERT INTO setting (key, value) VALUES ('drawings.root', '$MP') ON CONFLICT (key) DO UPDATE SET value = '$MP'"
   # the service lives in a view of the disk of its own: make sure that it sees the folder too
-  if ! nsenter -t "$(systemctl show -p MainPID --value sova)" -m runuser -u sova -- ls $MP 2>/dev/null | grep -q .; then systemctl restart sova; fi
+  if ! filled nsenter -t "$(systemctl show -p MainPID --value sova)" -m runuser -u sova --; then systemctl restart sova; fi
   echo "DELUJE. SOVA bere risbe iz $MP (Nastavitve -> Mapa z risbami)."
   echo "Za KOSOVNICE je mapa ista: Nastavitve -> Tiskanje -> Risbe naročila -> Mapa z naročili = $MP"
 }
 
-if [ -z "${SOVA_SHARE:-}" ] && awk -v m=$MP '$1 !~ /^#/ && $2 == m {f=1} END {exit !f}' /etc/fstab && timeout 60 ls $MP 2>/dev/null | grep -q .; then
+if [ -z "${SOVA_SHARE:-}" ] && awk -v m=$MP '$1 !~ /^#/ && $2 == m {f=1} END {exit !f}' /etc/fstab && filled env; then
   echo "Mapa $MP je že povezana:  $(awk -v m=$MP '$1 !~ /^#/ && $2 == m {print $1; exit}' /etc/fstab | sed 's/\\040/ /g')"
   if look $MP; then
     read -rp "Uporabim to? Enter = da, n = povežem drugo: " A
@@ -115,7 +117,7 @@ awk -v m=$MP '/^[[:space:]]*#/ || $2 != m' /etc/fstab.bak-sova > /etc/fstab
 echo "//${SHARE// /\\040} $MP cifs credentials=$CRED,$OPTS,vers=$VER,_netdev,nofail,x-systemd.automount,x-systemd.mount-timeout=15 0 0" >> /etc/fstab
 systemctl daemon-reload
 systemctl start "$AUTO" 2>"$T/err" || true
-if ! timeout 60 ls $MP | grep -q .; then
+if ! filled env; then
   echo "Stalna povezava ne dela:"; cat "$T/err"; journalctl -n 40 --no-pager -o cat | grep -iE "cifs|mount|depend" | tail -8 || true
   systemctl stop "$AUTO" 2>/dev/null || true; umount -l $MP 2>/dev/null || true
   cp /etc/fstab.bak-sova /etc/fstab; if [ -f "$T/cred.old" ]; then cp -p "$T/cred.old" $CRED; else rm -f $CRED; fi

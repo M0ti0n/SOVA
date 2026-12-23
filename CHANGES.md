@@ -10,6 +10,8 @@
   it, after asking, and returns to the version before when the new one does not start
 - No more reminder that the admin has no password; after the first sign-in the sign-in page no longer says how to get in
 - The installer no longer lets Ubuntu restart other programs on the server after it installs a package
+- **Drawings on another server:** `drawings-folder.sh` connects the orders folder of a Windows server or a NAS, for reading only,
+  tries it out, and tells SOVA. KOS uses the same connection. Orders sorted into folders, by year for example, are found too
 - DWG: uses the converter GNEZDO's `dwg-converter.sh` has set up on the same server
 - Links into KOS open on the address KOS has in the settings, also after it changes
 

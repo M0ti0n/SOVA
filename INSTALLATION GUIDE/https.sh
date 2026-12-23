@@ -96,7 +96,7 @@ if ! systemctl reload-or-restart caddy 2>/dev/null; then
     echo "NAPAKA: Caddy se s temi nastavitvami ne zažene. Vse je ostalo, kot je bilo."; exit 1
   fi
 fi
-if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
+if command -v ufw >/dev/null && ufw status | grep "Status: active" >/dev/null; then
   ufw allow "$HTTPS_PORT/tcp" comment "SOVA HTTPS" >/dev/null; [ $OWN = 0 ] || ufw allow 80/tcp comment "Caddy (CA)" >/dev/null
   echo "požarni zid: vrata $HTTPS_PORT so odprta"
 fi

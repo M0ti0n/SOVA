@@ -33,59 +33,28 @@ SOVA iz KOS samo bere.
 
 ## 4. Risbe
 
-SOVA odpira risbe iz mape naročil na strežniku Windows. Pričakuje mape `številka naročila …` in v njih mapo `RISBE`.
-Datotek nikoli ne spreminja.
+Risbe ostanejo na svojem strežniku (Windows ali NAS). SOVA jih samo bere, spremeniti ali izbrisati jih ne more. Pričakuje
+mape `številka naročila …`, v njih pa mapo `RISBE`. Mape naročil so lahko tudi razporejene v podmape, na primer po letih.
 
-1. Na strežniku Windows naredi uporabnika, na primer `sova-branje`, ki lahko mapo naročil **samo bere**.
-2. Na strežniku SOVE namesti podporo za mape Windows in naredi mapo, kamor bo priklopljena:
-
-```
-sudo apt-get install -y cifs-utils
-```
+1. Na tistem strežniku naredi uporabnika, na primer `sova-branje`, ki lahko mapo naročil **samo bere**.
+2. Na strežniku SOVE zaženi skripto, ki mapo poveže:
 
 ```
-sudo mkdir -p /mnt/narocila
-```
-
-3. Shrani ime in geslo tega uporabnika. Odpri datoteko:
-
-```
-sudo nano /etc/sova-risbe
-```
-
-   Vpiši dve vrstici in shrani (Ctrl+O, Enter, Ctrl+X):
-
-   ```
-   username=sova-branje
-   password=GESLO
-   ```
-
-```
-sudo chmod 600 /etc/sova-risbe
-```
-
-4. Dodaj priklop. Zamenjaj `STREZNIK` in `narocila` s svojima; presledek v imenu mape napiši kot `\040`:
-
-```
-echo '//STREZNIK/narocila /mnt/narocila cifs ro,credentials=/etc/sova-risbe,uid=sova,iocharset=utf8,soft,nofail,_netdev,x-systemd.automount 0 0' | sudo tee -a /etc/fstab
+wget -O sova-risbe.sh "https://raw.githubusercontent.com/M0ti0n/SOVA/main/INSTALLATION%20GUIDE/drawings-folder.sh"
 ```
 
 ```
-sudo systemctl daemon-reload
+sudo bash sova-risbe.sh
 ```
 
-```
-sudo mount /mnt/narocila
-```
+Vpraša za pot (na primer `\\streznik\narocila`), uporabnika in geslo, povezavo preizkusi in na koncu izpiše **DELUJE**. Če kaj
+ne gre, pove razlog in ne spremeni ničesar. Ko se geslo spremeni, jo zaženi znova.
 
-```
-ls /mnt/narocila
-```
-
-   Izpisati se morajo mape naročil.
-
-5. V SOVI odpri *Nastavitve → Mapa z risbami*, vpiši `/mnt/narocila` in klikni *Preveri in shrani*. Pod tem piše, katere
-   vrste risb delujejo.
+* Mapa je na strežniku SOVE vidna kot `/mnt/narocila`. **KOSOVNICE uporabljajo isto mapo**: če je tam že povezana, jo skripta
+  ponudi in ne sprašuje za geslo.
+* Računalniki in tablice dostopa do strežnika z risbami ne potrebujejo.
+* Če je tisti strežnik ugasnjen, se ne odprejo samo risbe. Vse drugo v SOVI dela.
+* Katere vrste risb delujejo, piše v SOVI: *Nastavitve → Mapa z risbami*.
 
 **DWG:** če na istem strežniku datoteke DWG že odpira GNEZDO, SOVA uporabi isti pretvornik in ni treba narediti ničesar.
 Sicer zaženi GNEZDOVO skripto
