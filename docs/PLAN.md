@@ -172,6 +172,21 @@ blueprints. Most are only printed here, not made here. So nothing may depend on 
 
 Left out on purpose: planning by dates, time and performance per worker, machine efficiency figures, costs, stock.
 
+## Viewing and inspecting drawings (wanted, not built)
+
+- SOVA reads the files itself, **read-only**, from the order's folder on the file server (`<orders>/<order number …>/RISBE`),
+  with the rules KOS uses for printing (`kos/risbe.py`: order folder, file names, ZR). No call in KOS is needed.
+- PDF is shown as it is; DWG and DXF are drawn (DWG through ODA). What cannot be drawn can be downloaded.
+- **Tools on the drawing:** dimension, diameter, radius, angle, and aid lines, with snapping. GNEZDO has them as modules
+  without a user interface: `frontend/src/import/measure.ts` and `draw.ts` (they need `geometry.ts` and
+  `job/detMath.ts`). They need lines, so they work on DWG, DXF and PDF made by CAD.
+- **Scale:** each view of a sheet has its own. From DWG and DXF it is read from the view; otherwise the user clicks two
+  points of a known dimension.
+- **Scans** have no lines to snap to and are often warped: measuring there is only approximate and is marked with ≈.
+- The dimension written on the drawing always counts, not the measured one. Every measured value looks different from
+  the drawing's own dimensions.
+- What is drawn is kept in SOVA, never in the file.
+
 ## Open questions
 
 1. Open source or not? Left open on purpose: SOVA and KOS are made mostly for one company. Until it is decided there is
