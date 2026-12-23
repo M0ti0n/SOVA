@@ -104,9 +104,9 @@ mv "$TMP/sova/program" $APP/program; [ ! -d "$TMP/sova/risbe" ] || mv "$TMP/sova
 cp $APP/sova.service "$TMP/service.old"
 cp "$TMP/sova/sova.service" "$TMP/sova/config.example.json" $APP/
 # the scripts only ever get newer: an older version must still find its way forward again
-[ $BACK = 1 ] || for f in update.sh https.sh; do [ ! -f "$TMP/sova/$f" ] || cp "$TMP/sova/$f" $APP/; done
+[ $BACK = 1 ] || for f in update.sh https.sh drawings-folder.sh; do [ ! -f "$TMP/sova/$f" ] || cp "$TMP/sova/$f" $APP/; done
 [ -f $APP/update.sh ] || cp "$SOVA_UPDATE_COPY" $APP/update.sh
-for f in program risbe sova.service config.example.json update.sh https.sh; do [ ! -e $APP/$f ] || chown -R root:root $APP/$f; done
+for f in program risbe sova.service config.example.json update.sh https.sh drawings-folder.sh; do [ ! -e $APP/$f ] || chown -R root:root $APP/$f; done
 chmod 755 $APP/program; [ ! -d $APP/risbe ] || chmod 755 $APP/risbe; chmod 644 $APP/*.sh
 [ ! -f $APP/risbe/setup.sh ] || bash $APP/risbe/setup.sh
 cp $APP/sova.service /etc/systemd/system/sova.service; systemctl daemon-reload

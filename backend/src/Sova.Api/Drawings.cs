@@ -24,6 +24,8 @@ public sealed partial class Drawings(NpgsqlDataSource ds, IConfiguration cfg, IL
 
     // ---- names ---------------------------------------------------------------------------------------------------
     [GeneratedRegex(@"[^\W\d_]+|\d+")] private static partial Regex Pieces();
+    [GeneratedRegex(@"^\s*[^\W\d_]*\d+\s?[-_]\s?\d+")] private static partial Regex AnOrder();
+    [GeneratedRegex(@"^\s*(19|20)\d\d[-_ ]+(19|20)\d\d\b")] private static partial Regex Years();   // 2025-2026
     [GeneratedRegex(@"[\s_\-.]+")] private static partial Regex Separators();
     [GeneratedRegex(@"^(.*?\d[0-9A-Z]*?)[\s_\-]*ZR$", RegexOptions.IgnoreCase)] private static partial Regex Mirrored();
 
@@ -59,7 +61,11 @@ public sealed partial class Drawings(NpgsqlDataSource ds, IConfiguration cfg, IL
     {
         var k = OrderKey(number);
         if (k.Length == 0) return null;
-        var dir = new DirectoryInfo(root).EnumerateDirectories("*", Flat).Where(d => OrderKey(d.Name.TrimStart().Split((char[])[' ', '\t'], 2)[0]) == k).MaxBy(d => d.LastWriteTimeUtc);
+        DirectoryInfo? Newest(IEnumerable<DirectoryInfo> l) => l.Where(d => OrderKey(d.Name.TrimStart().Split((char[])[' ', '\t'], 2)[0]) == k).MaxBy(d => d.LastWriteTimeUtc);
+        var top = new DirectoryInfo(root).EnumerateDirectories("*", Flat).ToList();
+        // not there: the orders may be sorted into folders, one for each year for example; those of other orders are not searched
+        var dir = Newest(top) ?? top.Where(d => Years().IsMatch(d.Name) || !AnOrder().IsMatch(d.Name)).OrderByDescending(d => d.Name, StringComparer.OrdinalIgnoreCase).Take(60)
+            .Select(g => Newest(g.EnumerateDirectories("*", Flat))).FirstOrDefault(d => d is not null);
         return dir?.EnumerateDirectories("*", Flat).FirstOrDefault(d => d.Name.Trim().Equals("RISBE", StringComparison.OrdinalIgnoreCase))?.FullName;
     }
 

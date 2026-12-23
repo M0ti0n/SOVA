@@ -33,7 +33,7 @@ jobs:
           dotnet publish backend/src/Sova.Api -c Release -r linux-x64 --self-contained true -p:DebugType=none -p:SourceRevisionId=$GITHUB_SHA -o out/sova/program
           cp packaging/config.example.json packaging/sova.service out/sova/
           mkdir out/sova/risbe && cp risbe/risba.py risbe/setup.sh out/sova/risbe/
-          cp "INSTALLATION GUIDE/update.sh" "INSTALLATION GUIDE/https.sh" out/sova/
+          cp "INSTALLATION GUIDE/"{update,https,drawings-folder}.sh out/sova/
           tar czf out/sova-server-linux.tar.gz -C out sova
           ls -la out
       - name: Install it as on a real server
@@ -73,6 +73,8 @@ jobs:
           DRAWINGS=/srv/narocila-test CHROME=$(which google-chrome) python3 tests/drawing_test.py
       - name: HTTPS
         run: sudo bash tests/https_test.sh
+      - name: Drawings on another server
+        run: sudo bash tests/folder_test.sh
       - name: Update, going back, and a version that does not start
         run: |
           echo "ALTER TABLE person ADD COLUMN only_in_the_test text;" > backend/src/Sova.Api/Data/900-test.sql
