@@ -174,5 +174,7 @@ Left out on purpose: planning by dates, time and performance per worker, machine
 
 ## Open questions
 
-1. License: AGPL-3.0, like GNEZDO?
+1. Open source or not? Left open on purpose: SOVA and KOS are made mostly for one company. Until it is decided there is
+   no license file, and none is added. If the repository becomes private, `install.sh` and `update.sh` can no longer
+   download from it and need another way.
 2. How many hours do the steps take, roughly? Without them every step counts the same in the progress.
