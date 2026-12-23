@@ -194,6 +194,10 @@ Left out on purpose: planning by dates, time and performance per worker, machine
   - `findSnap` takes its reach as a number: wider for a finger than for a mouse or a pen. The snap found is shown by name.
   - A placed point can be dragged to correct it. Buttons on the screen for Undo, Cancel, Done and Delete; big enough for
     a thumb. Numbers through the number keypad.
+  - **Settings, proposed:** SOVA tells mouse, finger and pen apart by itself at every touch, so nothing has to be chosen.
+    An override and the button size (normal / large, for gloves) are kept **per device**, not per user: the same person
+    uses a PC and a tablet. Override: automatic / mouse and keyboard / fingers / pen (fingers then never draw).
+    With a keyboard, the drawing also has shortcuts (Esc, Enter, Delete, Ctrl+Z), always next to buttons.
 
 ## Open questions
 
