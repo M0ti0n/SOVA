@@ -104,6 +104,7 @@ if ! look "$T/m"; then echo "Povezava dela, a to ni prava mapa ali pa jo $WUSER 
 umount "$T/m"
 
 step "4/4 Stalna povezava"
+[ ! -f $CRED ] || cp -p $CRED "$T/cred.old"
 install -m 600 "$T/cred" $CRED
 cp /etc/fstab /etc/fstab.bak-sova
 AUTO=$(systemd-escape -p --suffix=automount $MP)
@@ -113,10 +114,13 @@ awk -v m=$MP '/^[[:space:]]*#/ || $2 != m' /etc/fstab.bak-sova > /etc/fstab
 # after a restart it is connected when somebody first needs it; a server that is off never holds up the start
 echo "//${SHARE// /\\040} $MP cifs credentials=$CRED,$OPTS,vers=$VER,_netdev,nofail,x-systemd.automount,x-systemd.mount-timeout=15 0 0" >> /etc/fstab
 systemctl daemon-reload
-systemctl start "$AUTO"
+systemctl start "$AUTO" 2>"$T/err" || true
 if ! timeout 60 ls $MP | grep -q .; then
-  cp /etc/fstab.bak-sova /etc/fstab; systemctl daemon-reload
-  echo "Stalna povezava ne dela:"; journalctl -n 20 --no-pager | grep -iE "cifs|mount" || true; echo "/etc/fstab je spet, kot je bil."; exit 1
+  echo "Stalna povezava ne dela:"; cat "$T/err"; journalctl -n 40 --no-pager -o cat | grep -iE "cifs|mount|depend" | tail -8 || true
+  systemctl stop "$AUTO" 2>/dev/null || true; umount -l $MP 2>/dev/null || true
+  cp /etc/fstab.bak-sova /etc/fstab; if [ -f "$T/cred.old" ]; then cp -p "$T/cred.old" $CRED; else rm -f $CRED; fi
+  systemctl daemon-reload; systemctl start "$AUTO" 2>/dev/null || true
+  echo "Vse je spet, kot je bilo."; exit 1
 fi
 echo "//$SHARE  ->  $MP"
 use_it

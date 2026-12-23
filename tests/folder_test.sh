@@ -8,6 +8,8 @@ export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1; apt-get install -y 
 useradd -M reader 2>/dev/null || true; printf 'skrivno geslo#1\nskrivno geslo#1\n' | smbpasswd -s -a reader >/dev/null
 printf '[global]\nmap to guest = never\n[narocila]\npath = /srv/smb/orders\nvalid users = reader\nread only = no\n[RISBE NOVE]\npath = /srv/smb\nvalid users = reader\n' > /etc/samba/smb.conf; systemctl restart smbd
 api POST /auth/signin '{"name":"Admin","password":""}' >/dev/null; O=$(api GET /state | python3 -c "import json,sys;print(next(o['id'] for o in json.load(sys.stdin)['orders'] if o['number']=='N26-0668'))")
+# GitHub's machines have a disk of their own on /mnt that is not always there; an ordinary server does not
+grep -v '^#' /etc/fstab; systemctl --no-pager list-units --all 'mnt*' | head -5; sed -i -E 's#^([^\#]\S*\s+/mnt\s)#\#\1#' /etc/fstab; systemctl daemon-reload
 api PUT /settings/drawings '{"path":""}' >/dev/null; cp /etc/fstab /tmp/fstab
 export SOVA_SMB_USER=reader SOVA_SMB_PASSWORD='skrivno geslo#1'
 bad() { if SOVA_SHARE="$1" run > /tmp/out 2>&1; then cat /tmp/out; echo "must fail"; exit 1; fi; grep -E "$2" /tmp/out || { cat /tmp/out; exit 1; }; cmp /etc/fstab /tmp/fstab; }
