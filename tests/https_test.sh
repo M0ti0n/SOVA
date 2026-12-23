@@ -31,6 +31,7 @@ CADDY
 cp /etc/caddy/Caddyfile /tmp/before; run; run
 [ "$(curl -fs "https://$N/")" = GNEZDO ]; curl -fs "https://$N:8444/api/health" >/dev/null; [ "$(grep -c sova.caddy /etc/caddy/Caddyfile)" = 1 ]; head -n "$(wc -l < /tmp/before)" /etc/caddy/Caddyfile | cmp - /tmp/before; ok "joins GNEZDO's Caddy, changes nothing of GNEZDO, and can be run again"
 
+for i in $(seq 12); do cp /tmp/before /etc/caddy/Caddyfile; run > /tmp/out 2>&1 || { cat /tmp/out; exit 1; }; grep -A7 "prvem poskusu" /tmp/out || true; [ "$(curl -fs "https://$N/")" = GNEZDO ]; done; ok "twelve times in a row"
 api PUT /settings/kos "{\"url\":\"https://$N:8443\",\"key\":\"kos_test\"}" >/dev/null
 [ "$(api GET /state | grep -o '"url": *"https://[^"]*' | grep -c "https://$N:8443/#/")" -ge 1 ]; ok "reads from KOS over https, and its links open over https"
 

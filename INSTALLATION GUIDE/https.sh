@@ -51,6 +51,8 @@ $SITES {
 	reverse_proxy 127.0.0.1:$PORT
 }
 CADDY
+# GNEZDO and KOS go through the same Caddy: when something is wrong, everything is as it was
+put_back() { for f in $CADDYFILE $SITE; do if [ -f "$SAVED/$(basename $f)" ]; then cp "$SAVED/$(basename $f)" $f; else rm -f $f; fi; done; }
 OWN=0
 if ! grep -qs local_certs $CADDYFILE; then
   # no HTTPS of GNEZDO or KOS on this server: a Caddyfile of our own, which also hands out the CA certificate
@@ -78,16 +80,22 @@ CADDY
 fi
 grep -qxF "import $SITE" $CADDYFILE || printf '\n# SOVA (https.sh)\nimport %s\n' $SITE >> $CADDYFILE
 if ! caddy validate --config $CADDYFILE --adapter caddyfile > "$SAVED/log" 2>&1; then
-  # GNEZDO and KOS go through the same Caddy: put everything back as it was
-  tail -5 "$SAVED/log"
-  for f in $CADDYFILE $SITE; do if [ -f "$SAVED/$(basename $f)" ]; then cp "$SAVED/$(basename $f)" $f; else rm -f $f; fi; done
+  tail -5 "$SAVED/log"; put_back
   echo "NAPAKA: nastavitve za Caddy niso veljavne. Vse je ostalo, kot je bilo."; exit 1
 fi
 echo "v redu"
 
 echo "=== 3/3 Zagon in certifikat ==="
 systemctl enable -q caddy
-systemctl reload-or-restart caddy
+# a reload keeps the open connections of all apps; Caddy now and then refuses one although the settings are right
+if ! systemctl reload-or-restart caddy 2>/dev/null; then
+  echo "Caddy nastavitev ni prevzel v prvem poskusu:"; journalctl -u caddy -n 6 --no-pager -o cat | cut -c1-300
+  sleep 2
+  if ! systemctl reload-or-restart caddy 2>/dev/null && ! systemctl restart caddy; then
+    put_back; systemctl restart caddy || true
+    echo "NAPAKA: Caddy se s temi nastavitvami ne zažene. Vse je ostalo, kot je bilo."; exit 1
+  fi
+fi
 if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then
   ufw allow "$HTTPS_PORT/tcp" comment "SOVA HTTPS" >/dev/null; [ $OWN = 0 ] || ufw allow 80/tcp comment "Caddy (CA)" >/dev/null
   echo "požarni zid: vrata $HTTPS_PORT so odprta"
