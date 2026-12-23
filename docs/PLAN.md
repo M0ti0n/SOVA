@@ -106,10 +106,11 @@ Nesting and cutting checkpoints close by themselves when GNEZDO reports them don
 
 ## Data SOVA keeps
 
-- `zone`: name, phase, position and size on the floor
+- `zone`: name, kind (a phase, storage or outside work), position and size on the floor, stopped or not, and why
 - `person`: name, zone
-- `order`: number, due date, assembled here or shipped welded, hardware reminder on or off, link to KOS
-- `work_item`: order, sklop, drawings on it, route, current zone, state (waiting, working, done)
+- `absence`: person, vacation or absent, from, to
+- `order`: number, priority, due date, assembled here or shipped welded, hardware reminder on or off, link to KOS
+- `work_item`: order, sklop, drawings on it, route, current zone, location, state (waiting, working, done)
 - `drawing` and `part`: what KOS lists for the order, with the stage of each part and where it came from (GNEZDO or
   by hand)
 - `event`: work item, time, what happened, who recorded it. Only ever added to, so the history is complete and
@@ -124,19 +125,47 @@ its own database.
 
 1. Floor, zones, people, and orders with their drawings and parts read from KOS (proposed content of 0.1.0)
 2. Live nesting and cutting status and nest reports from GNEZDO; drawing pictures from KOS
-3. A phone and tablet view for the dispatcher walking the floor
+3. A phone and tablet view for the dispatcher walking the floor, with scanning of drawing numbers
 4. Watch rules, then the AI agent
 
-## Ideas from an open-source ERP's manufacturing module (not decided)
+## Priority (decided)
 
-Ideas only, no code taken.
+Every order can get a priority from 1 to 5, where 5 comes first. It is set in the order's settings and shown as a star
+with the number. Orders and the cards in every zone are sorted by it.
 
-1. **Priority star** on an order. Starred orders come first in the order list and in every zone.
-2. **Stop a zone with a reason**: machine fault, no material, no people. It shows on the floor and in Watch.
-3. **Report a problem** on a sklop, drawing or part: what is wrong, a photo, send back for rework.
-4. **QR code on the printed drawing.** Scanning it with a phone opens that drawing in SOVA.
-5. **Undo** right after a move or a confirmation.
-6. **Outside work**: a zone for parts that are away, for example for galvanizing or machining at another company.
+## Zones and people that are not available (decided)
+
+- A zone can be **stopped** with a reason (machine fault, no material, no people, maintenance, other) and a note. It is
+  shown on the floor and in Watch.
+- A person can be on **vacation or absent** from one date to another, or with no known end. They stay in their zone,
+  marked as away, and are not counted while away. SOVA stores only "vacation" or "absent", never why someone is absent.
+
+## Storage and outside work (decided)
+
+- Two kinds of zones are not steps of a route: **storage** (temporary, or for finished work) and **outside work** (at
+  another company, for example galvanizing). There can be several of each.
+- A sklop can go there at any point. SOVA asks for the location or the company, and shows it on the card, in the search
+  and in Flow. Its route and finished steps stay as they were.
+
+## Undo (decided)
+
+Every move, confirmation and setting can be undone, several steps back. In the real app an undo is a new entry in the
+history, so nothing disappears from it.
+
+## Finding a drawing by its number (decided)
+
+The drawings are very mixed: newer ones with a uniform title block, old CAD drawings, and scans of old hand-drawn
+blueprints. Most are only printed here, not made here. So nothing may depend on a code printed on the drawing.
+
+- **Typing** the number, or a part of it, finds the drawing. Spaces, dots and dashes do not matter.
+- **Scanning with a phone** reads only the drawing number, not the whole drawing. SOVA compares what it read with the
+  numbers it knows from KOS and shows the closest ones to pick from, so a badly read digit does no harm. When a number
+  cannot be read, it is typed.
+- The camera works only over HTTPS, so the server needs a certificate.
+
+## Ideas, not decided
+
+- **Report a problem** on a sklop, drawing or part: what is wrong, a photo, send back for rework.
 
 Left out on purpose: planning by dates, time and performance per worker, machine efficiency figures, costs, stock.
 

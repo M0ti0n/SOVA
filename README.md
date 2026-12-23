@@ -23,7 +23,9 @@ Download [`prototype/index.html`](prototype/index.html) and open it in a browser
 - Click a card to see its drawings, route, checkpoints and history.
 - Open a drawing to see the stage of each part, and the nest sheet it is on.
 - **…** on an order opens its settings.
-- Drag people between zones.
+- Drag people between zones. Click a person to enter vacation or absence, or a zone's name to stop it.
+- Drag a sklop to **Storage** or **Outside** and enter where it is.
+- Search for a drawing by its number.
 - **Edit layout** adds, moves, resizes and renames zones.
 - **Watch** lists bottlenecks, missing drawings and work standing still.
 - **Flow** shows the same data as a table.
