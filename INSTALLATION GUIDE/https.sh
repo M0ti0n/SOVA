@@ -87,7 +87,7 @@ echo "v redu"
 
 echo "=== 3/3 Zagon in certifikat ==="
 systemctl enable -q caddy
-# a reload keeps the open connections of all apps; Caddy now and then refuses one although the settings are right
+# a reload keeps the open connections of all apps; when it is refused (a port in use, for example), say why and try a restart
 if ! systemctl reload-or-restart caddy 2>/dev/null; then
   echo "Caddy nastavitev ni prevzel v prvem poskusu:"; journalctl -u caddy -n 6 --no-pager -o cat | cut -c1-300
   sleep 2
