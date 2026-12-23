@@ -7,12 +7,16 @@ ok() { echo "ok  $*"; }; ver() { curl -fs http://localhost:8095/api/health | gre
 q() { runuser -u postgres -- psql -tAc "$1" sova; }; last() { q "SELECT max(name) FROM migration"; }; is() { [ "$1" = "$2" ] || { echo "expected '$2', got '$1'"; exit 1; }; }
 cd /tmp
 tar czf /tmp/next.tar.gz -C "$NEXT" sova
+# start as on a server that has the real 0.1.0: its database (without the later steps) and its program
+q "DROP TRIGGER track ON hall; ALTER TABLE zone DROP COLUMN hall_id; DROP TABLE hall; DELETE FROM migration WHERE name > '002-drawings.sql'"
+SOVA_URL=https://github.com/M0ti0n/SOVA/releases/download/v0.1.0/sova-server-linux.tar.gz $U > /tmp/out 2>&1 || { cat /tmp/out; exit 1; }
+is "$(last)" 002-drawings.sql; rm -f /var/backups/sova/before-update-*; ZONES=$(q "SELECT count(*) FROM zone"); ok "0.1.0 from GitHub, as the first servers have it"
 FIRST=$(ver); BASE=$(last); q "INSERT INTO person (name) VALUES ('before the update')"; P=$(q "SELECT count(*) FROM person")
 
 $U --check | tee /tmp/out; grep -q "Nameščena:   $FIRST, teče" /tmp/out; grep -qE '^  0\.1\.0 ' /tmp/out; is "$(ver)" "$FIRST"; ok "--check tells the version and the list, and changes nothing"
 if $U 7.7.7 > /tmp/out 2>&1; then exit 1; fi; grep -q "Različice 7.7.7 ni. Zadnje različice: .*0.1.0" /tmp/out; if $U nazaj > /tmp/out 2>&1; then exit 1; fi; is "$(ver)" "$FIRST"; ok "a version that does not exist"
 
-SOVA_URL=file:///tmp/next.tar.gz $U; is "$(ver)" 9.9.9; is "$(last)" 900-test.sql; is "$(q "SELECT count(*) FROM person")" "$P"; ok "updates; the database is changed, the data stays"
+SOVA_URL=file:///tmp/next.tar.gz $U; is "$(ver)" 9.9.9; is "$(last)" 900-test.sql; is "$(q "SELECT count(*) FROM person")" "$P"; is "$(q "SELECT count(*) FROM zone JOIN hall ON hall.id = hall_id WHERE hall.name = 'Hala 1'")" "$ZONES"; ok "updates; the database is changed, the data stays"
 q "INSERT INTO person (name) VALUES ('after the update')"
 if SOVA_YES=ne $U 0.1.0 > /tmp/out 2>&1; then exit 1; fi; cat /tmp/out; grep -q "Nič ni spremenjeno" /tmp/out; is "$(ver)" 9.9.9; is "$(q "SELECT count(*) FROM person")" $((P + 1)); ok "going back over a changed database asks first; without a yes nothing happens"
 python3 - <<'PY'   # as a person at a terminal: sees the question and types the answer
