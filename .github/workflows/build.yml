@@ -10,7 +10,9 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    # 26.04 is what the owner's server runs (PostgreSQL 18); 24.04 so that the older one keeps working
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-26.04, ubuntu-24.04] } }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     outputs:
       version: ${{ steps.server.outputs.version }}
@@ -35,6 +37,9 @@ jobs:
           ls -la out
       - name: Install it as on a real server
         run: sudo SOVA_URL=file://$PWD/out/sova-server-linux.tar.gz bash "INSTALLATION GUIDE/install.sh"
+      - name: What it runs on
+        run: |
+          . /etc/os-release; echo "$PRETTY_NAME"; sudo -u postgres psql -tAc "SELECT version()"; /opt/sova/risbe-env/bin/python --version
       - name: Test the server
         run: |
           python3 tests/fake_kos.py 8099 & sleep 1
@@ -70,8 +75,9 @@ jobs:
         run: sudo journalctl -u sova --no-pager | tail -60
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: screenshots, path: tests/shots, if-no-files-found: ignore }
+        with: { name: "screenshots-${{ matrix.os }}", path: tests/shots, if-no-files-found: ignore }
       - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-26.04'
         with: { name: sova-server-linux, path: out/sova-server-linux.tar.gz }
   release:
     needs: build
