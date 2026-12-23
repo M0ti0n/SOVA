@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."; run() { bash "INSTALLATION GUIDE/drawings-folder.sh" "$@"; }
 ok() { echo "ok  $*"; }; J=$(mktemp); api() { curl -sS --max-time 40 -b $J -c $J -H 'Content-Type: application/json' -X "$1" "http://localhost:8095/api$2" ${3:+-d "$3"}; }
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1; apt-get install -y -q samba cifs-utils >/dev/null
-python3 tests/sample_drawings.py /srv/smb/orders; mkdir -p "/srv/smb/by year/NAROCILA 2025/N25-0001 STARO/RISBE" "/srv/smb/by year/NAROCILA 2026" "/srv/smb/nothing/slike"; cp -r "/srv/smb/orders/N26-0668 HOPPER" "/srv/smb/by year/NAROCILA 2026/"; chmod -R a+rX /srv/smb
+/opt/sova/risbe-env/bin/python tests/sample_drawings.py /srv/smb/orders; mkdir -p "/srv/smb/by year/NAROCILA 2025/N25-0001 STARO/RISBE" "/srv/smb/by year/NAROCILA 2026" "/srv/smb/nothing/slike"; cp -r "/srv/smb/orders/N26-0668 HOPPER" "/srv/smb/by year/NAROCILA 2026/"; chmod -R a+rX /srv/smb
 useradd -M reader 2>/dev/null || true; printf 'skrivno geslo#1\nskrivno geslo#1\n' | smbpasswd -s -a reader >/dev/null
 printf '[global]\nmap to guest = never\n[narocila]\npath = /srv/smb/orders\nvalid users = reader\nread only = no\n[RISBE NOVE]\npath = /srv/smb\nvalid users = reader\n' > /etc/samba/smb.conf; systemctl restart smbd
 api POST /auth/signin '{"name":"Admin","password":""}' >/dev/null; O=$(api GET /state | python3 -c "import json,sys;print(next(o['id'] for o in json.load(sys.stdin)['orders'] if o['number']=='N26-0668'))")
