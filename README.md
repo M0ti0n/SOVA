@@ -15,6 +15,8 @@ SOVA (*owl*) is the third app of a family:
 
 **Newest build: 0.1.0.** Every change is in [CHANGES.md](CHANGES.md).
 
+The user interface is in **Slovenian**. The user manual (Slovenian) is in [NAVODILA.md](NAVODILA.md).
+
 ## Install
 
 SOVA runs on a Linux server with PostgreSQL, for example the one GNEZDO is on. People open it in a browser. See the
@@ -29,7 +31,9 @@ SOVA runs on a Linux server with PostgreSQL, for example the one GNEZDO is on. P
 | `frontend` | the web app: React and TypeScript. `npm run build` puts it into the server's `wwwroot` |
 | `tests` | `api_test.py` and `ui_test.py` need a SOVA with an empty database, and `fake_kos.py` |
 
-## Try the prototype
+## The first prototype
+
+The sketch the app was made from, in English and with made-up data. The app itself has moved on.
 
 Download [`prototype/index.html`](prototype/index.html) and open it in a browser. Nothing needs installing.
 

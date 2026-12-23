@@ -12,14 +12,14 @@ URL=${SOVA_URL:-https://github.com/M0ti0n/SOVA/releases/latest/download/sova-ser
 APP=/opt/sova
 CFG=$APP/config.json
 
-if [ "$(id -u)" -ne 0 ]; then echo "Run it with sudo:  sudo bash $0"; exit 1; fi
+if [ "$(id -u)" -ne 0 ]; then echo "Zaženi s sudo:  sudo bash $0"; exit 1; fi
 cd /tmp
 step() { echo; echo "=== $* ==="; }
 if ! systemctl is-active --quiet sova 2>/dev/null && ss -ltn "sport = :$PORT" | grep -q LISTEN; then
-  echo "Port $PORT is used by another program. Choose another:  sudo SOVA_PORT=8096 bash $0"; exit 1
+  echo "Vrata $PORT uporablja drug program. Izberi druga:  sudo SOVA_PORT=8096 bash $0"; exit 1
 fi
 
-step "1/6 Packages"
+step "1/6 Paketi"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get install -y -q postgresql curl openssl python3
@@ -27,13 +27,13 @@ systemctl enable --now postgresql
 for i in $(seq 1 30); do pg_isready -q && break; sleep 1; done
 pg_isready
 
-step "2/6 Download"
+step "2/6 Prenos"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 curl -fL --retry 3 -o "$TMP/sova.tar.gz" "$URL"
 tar tzf "$TMP/sova.tar.gz" sova/program/Sova.Api >/dev/null
 
-step "3/6 SOVA's own database"
+step "3/6 Baza podatkov za SOVO"
 PW=$(openssl rand -hex 24)
 sudo -u postgres psql -v ON_ERROR_STOP=1 -q <<SQL
 DO \$\$ BEGIN
@@ -42,13 +42,13 @@ END \$\$;
 ALTER ROLE sova LOGIN PASSWORD '$PW';
 SQL
 if sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'sova'" | grep -q 1; then
-  echo "database sova is there already: kept"
+  echo "baza sova že obstaja: ostane"
 else
   sudo -u postgres createdb -O sova -E UTF8 -T template0 sova
-  echo "database sova created"
+  echo "baza sova je narejena"
 fi
 
-step "4/6 Program and settings"
+step "4/6 Program in nastavitve"
 id sova >/dev/null 2>&1 || useradd --system --home-dir $APP --shell /usr/sbin/nologin sova
 systemctl stop sova 2>/dev/null || true
 rm -rf $APP/program
@@ -68,12 +68,12 @@ chown -R root:root $APP; chown -R sova:sova $APP/data "$CFG"
 chmod 700 $APP/data; chmod 600 "$CFG"
 unset PW
 
-step "5/6 Service, firewall, nightly backup"
+step "5/6 Storitev, požarni zid, nočna kopija"
 cp $APP/sova.service /etc/systemd/system/sova.service
 systemctl daemon-reload
 systemctl enable sova
 systemctl restart sova
-if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw allow "$PORT/tcp" >/dev/null; echo "firewall: port $PORT opened"; fi
+if command -v ufw >/dev/null && ufw status | grep -q "Status: active"; then ufw allow "$PORT/tcp" >/dev/null; echo "požarni zid: vrata $PORT so odprta"; fi
 install -d -o postgres -g postgres -m 700 /var/backups/sova
 cat > /usr/local/bin/sova-backup <<'BACKUP'
 #!/bin/bash
@@ -84,22 +84,22 @@ DIR=/var/backups/sova; DAY=$(date +%F)
 log() { logger -t sova-backup "$*"; echo "$*"; }
 cd /tmp
 if runuser -u postgres -- pg_dump -Fc sova > "$DIR/sova-$DAY.dump.part" && mv "$DIR/sova-$DAY.dump.part" "$DIR/sova-$DAY.dump"; then
-  log "database saved: $DIR/sova-$DAY.dump"
+  log "baza shranjena: $DIR/sova-$DAY.dump"
 else
-  rm -f "$DIR/sova-$DAY.dump.part"; log "ERROR: database backup failed"; exit 1
+  rm -f "$DIR/sova-$DAY.dump.part"; log "NAPAKA: varnostna kopija baze ni uspela"; exit 1
 fi
-tar czf "$DIR/sova-files-$DAY.tar.gz" -C /opt/sova config.json data && log "settings saved"
+tar czf "$DIR/sova-files-$DAY.tar.gz" -C /opt/sova config.json data && log "nastavitve shranjene"
 find "$DIR" -maxdepth 1 -name 'sova-*' -mtime +30 -delete
 BACKUP
 chmod 755 /usr/local/bin/sova-backup
 echo '30 2 * * * root /usr/local/bin/sova-backup >/dev/null 2>&1' > /etc/cron.d/sova-backup
-echo "nightly backup at 2:30 into /var/backups/sova"
+echo "varnostna kopija vsako noč ob 2:30 v /var/backups/sova"
 
-step "6/6 Check"
+step "6/6 Preverjanje"
 for i in $(seq 1 60); do curl -fs "http://localhost:$PORT/api/health" && break; sleep 1; done; echo
 if curl -fs "http://localhost:$PORT/api/health" >/dev/null; then
-  echo; echo "SOVA IS RUNNING:  http://$(hostname -I | awk '{print $1}'):$PORT"
-  echo "Sign in as Admin (no password) and set a password at once: SOVA menu -> Nastavitve -> Osebno"
+  echo; echo "SOVA TEČE:  http://$(hostname -I | awk '{print $1}'):$PORT"
+  echo "Prijavi se kot Admin (brez gesla) in takoj nastavi geslo: meni SOVA -> Nastavitve -> Osebno"
 else
-  echo "SOVA DID NOT ANSWER. Last messages:"; journalctl -u sova -n 60 --no-pager; exit 1
+  echo "SOVA NE ODGOVARJA. Zadnja sporočila:"; journalctl -u sova -n 60 --no-pager; exit 1
 fi

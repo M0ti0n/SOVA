@@ -21,7 +21,7 @@ export function Settings({ version, tab: first, reload }: { version: string; tab
 }
 
 function Personal({ reload }: { reload: () => Promise<void> }) {
-  const { t, lang, setLang, theme, setTheme, me, say, fail } = useSova(), [cur, setCur] = useState(""), [pw, setPw] = useState("");
+  const { t, theme, setTheme, me, say, fail } = useSova(), [cur, setCur] = useState(""), [pw, setPw] = useState("");
   const save = async (e: FormEvent) => {
     e.preventDefault();
     try { await api("POST", "/auth/password", { current: cur, password: pw }); setCur(""); setPw(""); await reload(); say(t("passwordSaved")); } catch (x) { fail(x); }
@@ -29,7 +29,6 @@ function Personal({ reload }: { reload: () => Promise<void> }) {
   return (
     <>
       <h2>{t("personal")}</h2>
-      <label>{t("language")}<select value={lang} onChange={(e) => setLang(e.target.value as "sl")}><option value="sl">Slovenščina</option><option value="en">English</option></select></label>
       <label>{t("theme")}<select value={theme} onChange={(e) => setTheme(e.target.value)}>{(["auto", "light", "dark"] as const).map((k) => <option key={k} value={k}>{t(`th.${k}`)}</option>)}</select></label>
       <form onSubmit={(e) => void save(e)}>
         <h3>{t("yourPassword")}</h3>

@@ -59,9 +59,9 @@ with sync_playwright() as p:
     expect(zone("Barvanje")).to_have_count(0); expect(zone("Laser").locator(".card")).to_have_count(0); expect(left.locator(".card")).to_have_count(2); ok(f"undo, {n} steps back to the start")
     expect(zone("Barvanje", v)).to_have_count(0)
 
-    btn("SOVA", exact=False).first.click(); btn("Nastavitve").click(); g.get_by_label("Jezik").select_option("en"); expect(btn("Personal")).to_be_visible(); g.get_by_label("Appearance").select_option("dark"); btn("History").click(); expect(g.get_by_text("Undone:", exact=False).first).to_be_visible(); shot("10-history-en-dark"); btn("Floor").click(); shot("11-floor-dark"); ok("English and dark")
+    btn("SOVA", exact=False).first.click(); btn("Nastavitve").click(); g.get_by_label("Videz").select_option("dark"); btn("Zgodovina").click(); expect(g.get_by_text("Razveljavljeno:", exact=False).first).to_be_visible(); shot("10-history-dark"); btn("Hala").click(); shot("11-floor-dark"); ok("history, and the dark look")
     m = page(390, 844); m.get_by_label("Ime").fill("Dispečer"); btn("Prijava", m).click(); expect(zone("Laser", m)).to_be_visible(); assert m.evaluate("document.documentElement.scrollWidth") <= 390; shot("12-phone", m); ok("fits a phone")
-    btn("SOVA", g, False).first.click(); btn("Sign out").click(); expect(btn("Sign in")).to_be_visible(); ok("signs out")
+    btn("SOVA", g, False).first.click(); btn("Odjava").click(); expect(btn("Prijava")).to_be_visible(); ok("signs out")
     b.close()
 assert not errors, errors
 print("\nall screens work")

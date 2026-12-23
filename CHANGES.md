@@ -18,6 +18,6 @@ The first build: the real app, with a server and a database.
 - **Undo**, many steps back, and a history of who did what
 - **Users:** only people an admin added can sign in; three kinds of rights
 - **Live:** all open screens update by themselves
-- Slovenian and English, light and dark
+- In Slovenian, with a manual ([NAVODILA.md](NAVODILA.md)); light and dark
 
 Not in it yet: cutting status and nest reports from GNEZDO, drawings as pictures, scanning drawing numbers with a phone, the AI agent.

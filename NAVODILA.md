@@ -1,0 +1,71 @@
+# SOVA
+
+Pregled proizvodnje v delavnici: hala od zgoraj, delovne cone, ljudje v njih in naročila, ki potujejo skozi. Teče na
+vašem strežniku, uporabniki jo odprejo v brskalniku. Namestitev je opisana v
+[INSTALLATION GUIDE](INSTALLATION%20GUIDE/README.md).
+
+## Kako je razdeljeno
+
+**Del → risba → sklop → naročilo.** Del je pozicija v kosovnici. Risba je **kompletna**, ko so vsi njeni razrezani in
+žagani deli potrjeni. Kartica v hali je en sklop naročila (naročilo brez sklopov ima eno kartico, »Brez sklopa«).
+
+## Prijava in uporabniki
+
+* Prijavijo se lahko samo ljudje, ki jih doda skrbnik (meni **SOVA → Nastavitve → Uporabniki**).
+* **Skrbnik** lahko vse in ureja uporabnike ter povezavo s KOS. **SOVA** vodi halo: premika, potrjuje in razporeja.
+  **Samo ogled** ne more ničesar spremeniti, zato je primeren za zaslon v hali.
+* Svoje geslo zamenjaš v **Nastavitve → Osebno**. Prijava velja 30 dni v istem brskalniku.
+* Ko skrbnik nekomu spremeni ime, geslo ali pravice, se mora ta prijaviti znova.
+
+## Naročila
+
+* **+ Dodaj naročilo iz KOS:** poišči po številki, nazivu ali kupcu in klikni **Dodaj**. SOVA prebere sklope, risbe s
+  podsestavi in dele. V KOS nikoli ničesar ne spremeni.
+* Klik na naročilo pokaže vse njegove sklope in kje so.
+* Iskanje najde naročilo, sklop ali risbo. Številko risbe lahko vpišeš po delih; presledki, pike in vezaji niso pomembni.
+* Gumb **…** ob naročilu odpre njegove nastavitve:
+  * **Prioriteta** od 1 do 5 (5 je prva). Po njej so razvrščena naročila in kartice v conah.
+  * **Ko bo zvarjeno:** sestavi tukaj, odpremi kot varjene dele ali še ni odločeno. Velja za celo naročilo in jo lahko
+    kadarkoli spremeniš.
+  * **Opozarjaj na vijake in opremo**, če se naročilo sestavlja tukaj. To je samo opomnik.
+  * **Osveži iz KOS**, ko se naročilo v KOS spremeni. Kar je potrjeno, ostane potrjeno. Če je kosov dela več kot prej, je
+    del spet odprt.
+  * **Odstrani iz hale**, ko je naročilo končano. V bazi ostane.
+
+## Hala
+
+* **Sklop povleci v cono.** Na telefonu ali brez miške: klikni kartico in izberi **Pošlji v**.
+* Če risbe niso kompletne ali korak ni potrjen, SOVA vpraša. Lahko premakneš **samo kompletne risbe**; ostale pridejo za
+  njimi in se v isti coni spet združijo. Nič ni nikoli zaklenjeno, vedno lahko premakneš vse.
+* **Skladišče** in **Zunaj** nista korak poti. SOVA vpraša za lokacijo (regal, dvorišče) ali podjetje (cinkanje). Ko se
+  sklop vrne, nadaljuje, kjer je ostal.
+* **Klik na ime cone** jo ustavi z razlogom: okvara, ni materiala, ni ljudi, vzdrževanje.
+* **Uredi halo:** dodaj, premakni, povečaj, preimenuj ali izbriši cone.
+* **Razveljavi** (ali Ctrl+Z) vrne tvoje zadnje dejanje, tudi več korakov nazaj. Če je isto stvar medtem spremenil nekdo
+  drug, SOVA to pove in ne spremeni ničesar.
+
+## Kartica sklopa
+
+* **Začni** in **Potrdi** za korak, v katerem je sklop.
+* **Risbe:** klik odpre dele. Del potrdiš, ko je razrezan, nažagan ali prispel. Dele, razrezane drugje, potrdiš enako.
+* **Vrsta dela** (pločevina, žagano, oprema, neznano, ni potrebno) pride iz KOS in jo lahko popraviš. Oprema ne zadržuje
+  risbe, »ni potrebno« pa sploh ne šteje.
+* **Risba je kompletna:** za risbe, ki v KOS nimajo kosovnice.
+* **Uredi pot:** kateri koraki veljajo za ta sklop. Če ga povlečeš v cono, ki je ni v poti, se korak doda sam.
+
+## Ljudje
+
+* Osebo povleci v cono. Klik nanjo odpre **dopust ali odsotnost** od–do; konec lahko ostane prazen.
+* Kdor je odsoten, ostane v svoji coni, a se ne šteje. SOVA ne hrani razloga odsotnosti.
+
+## Potek in Opozorila
+
+* **Potek** je ista slika kot tabela: napredek, deli, risbe in koraki vsakega sklopa.
+* **Opozorila** SOVA izračuna sproti: cona stoji ali je brez ljudi, ozko grlo, nekompleten sklop v predmontaži ali
+  varjenju, preskočen korak, risbe brez kosovnice, sklop, ki stoji, in sklopi, pripravljeni za naprej.
+* **Napredek:** vsak korak poti šteje enako, gnezdenje in razrez rasteta z vsakim končanim delom.
+
+## Povezava s KOS
+
+V KOS odpri **Administracija → AI dostop (MCP)**, ga vklopi in naredi ključ z imenom SOVA. V SOVI odpri **Nastavitve →
+Povezava s KOS**, vpiši naslov in ključ ter klikni **Preveri in shrani**.

@@ -122,7 +122,7 @@ its own database and port. People open it in a browser on the company network.
 ## Users (decided)
 
 Only people an admin added can sign in. Three rights: **admin** (users, connections, and everything else), **SOVA** (runs
-the floor) and **view only**. The interface is in Slovenian and English, with Slovenian as the default.
+the floor) and **view only**. The interface is in Slovenian, as in KOSOVNICE.
 
 ## Build order
 

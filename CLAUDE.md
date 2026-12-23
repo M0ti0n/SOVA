@@ -14,7 +14,10 @@
   Actions → *Build* → *Run workflow* on `main`. GitHub installs and tests the package and publishes the release only when
   everything passes. A push alone only tests.
 - Before a push, run `tests/api_test.py` and `tests/ui_test.py`, each on an empty database.
-- Texts of the app are in `frontend/src/i18n.ts`, always in both languages.
+- **SOVA is in Slovenian**, like KOSOVNICE: the app (all texts in `frontend/src/i18n.ts`), `NAVODILA.md`, the installation
+  guide and the installer's messages. Use the words KOSOVNICE uses (naročilo, sklop, risba, skrbnik). Code, comments,
+  `README.md` and `CHANGES.md` are in English.
+- When something the user sees changes, change `NAVODILA.md` too.
 - Every change gets a line in `CHANGES.md` under `## Next build`. A build moves those lines under its own
   heading, `## SOVA x.y.z · <date>`.
 

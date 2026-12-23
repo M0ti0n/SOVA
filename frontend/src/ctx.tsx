@@ -1,10 +1,10 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { Item, State, User, Zone } from "./api";
-import type { Lang, T } from "./i18n";
+import type { T } from "./i18n";
 
 export type Choice = [label: string, run: () => void];
 export interface Ctx {
-  t: T; lang: Lang; setLang: (l: Lang) => void; theme: string; setTheme: (v: string) => void;
+  t: T; theme: string; setTheme: (v: string) => void;
   s: State; me: User; can: boolean;
   sel: number | null; select: (id: number | null) => void;
   /** one act of the dispatcher; false when it was refused (the reason is shown) */

@@ -1,4 +1,4 @@
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { StrictMode, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { api, ApiError, type State, type User } from "./api";
 import { C, type Choice, type Ctx } from "./ctx";
@@ -6,7 +6,7 @@ import { Detail } from "./Detail";
 import { PlaceDialog } from "./Dialogs";
 import { Floor } from "./Floor";
 import { Flow } from "./Flow";
-import { isKey, translator, type Lang, type T } from "./i18n";
+import { isKey, t } from "./i18n";
 import { Icon, Owl } from "./icons";
 import { eventText, finds } from "./logic";
 import { moveItem } from "./move";
@@ -17,7 +17,7 @@ import "./styles.css";
 
 const read = (k: string, d: string) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const keep = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
-const errorText = (t: T, e: unknown) => {
+const errorText = (e: unknown) => {
   if (!(e instanceof ApiError)) { console.error(e); return t("e.other", { status: "?" }); }
   const k = `e.${e.code}`;
   return t(isKey(k) ? k : "e.other", e.args);
@@ -26,23 +26,21 @@ interface AuthState { user: User | null; fresh: boolean; version: string }
 
 function Root() {
   const [auth, setAuth] = useState<AuthState | null>(null), [lost, setLost] = useState(false);
-  const [lang, setL] = useState<Lang>(() => (read("sova.lang", "sl") === "en" ? "en" : "sl")), [theme, setTh] = useState(() => read("sova.theme", "auto"));
-  const t = useMemo(() => translator(lang), [lang]);
+  const [theme, setTh] = useState(() => read("sova.theme", "auto"));
   const load = useCallback(async () => { try { setAuth(await api<AuthState>("GET", "/auth/state")); setLost(false); } catch { setLost(true); } }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { if (!lost || auth) return; const h = setTimeout(() => void load(), 3000); return () => clearTimeout(h); });   // the server is starting
-  useEffect(() => { document.documentElement.lang = lang; keep("sova.lang", lang); }, [lang]);
   useEffect(() => { if (theme === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme; keep("sova.theme", theme); }, [theme]);
   if (!auth) return lost ? <p className="band">{t("offline")}</p> : null;
-  if (!auth.user) return <SignIn t={t} fresh={auth.fresh} done={load} lang={lang} setLang={setL} />;
-  return <App key={auth.user.id} me={auth.user} version={auth.version} t={t} lang={lang} setLang={setL} theme={theme} setTheme={setTh} reloadUser={load} />;
+  if (!auth.user) return <SignIn fresh={auth.fresh} done={load} />;
+  return <App key={auth.user.id} me={auth.user} version={auth.version} theme={theme} setTheme={setTh} reloadUser={load} />;
 }
 
-function SignIn({ t, fresh, done, lang, setLang }: { t: T; fresh: boolean; done: () => Promise<void>; lang: Lang; setLang: (l: Lang) => void }) {
+function SignIn({ fresh, done }: { fresh: boolean; done: () => Promise<void> }) {
   const [name, setName] = useState(fresh ? "Admin" : read("sova.name", "")), [password, setPw] = useState(""), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const go = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setErr("");
-    try { await api("POST", "/auth/signin", { name, password }); keep("sova.name", name); await done(); } catch (x) { setErr(errorText(t, x)); setBusy(false); }
+    try { await api("POST", "/auth/signin", { name, password }); keep("sova.name", name); await done(); } catch (x) { setErr(errorText(x)); setBusy(false); }
   };
   return (
     <main className="signin"><form onSubmit={(e) => void go(e)}>
@@ -52,23 +50,21 @@ function SignIn({ t, fresh, done, lang, setLang }: { t: T; fresh: boolean; done:
       <label>{t("password")}<input type="password" value={password} autoComplete="current-password" autoFocus={!!name} onChange={(e) => setPw(e.target.value)} /></label>
       {err && <p className="bad" role="alert">{err}</p>}
       <button className="btn main wide" disabled={busy}>{t("signIn")}</button>
-      <button type="button" className="lnk" onClick={() => setLang(lang === "sl" ? "en" : "sl")}>{lang === "sl" ? "English" : "Slovenščina"}</button>
     </form></main>
   );
 }
 
 type View = "floor" | "flow" | "settings";
 type Panel = "orders" | "people" | "watch";
-function App(p: { me: User; version: string; t: T; lang: Lang; setLang: (l: Lang) => void; theme: string; setTheme: (v: string) => void; reloadUser: () => Promise<void> }) {
-  const { me, t } = p, can = me.role !== "viewer";
+function App(p: { me: User; version: string; theme: string; setTheme: (v: string) => void; reloadUser: () => Promise<void> }) {
+  const { me } = p, can = me.role !== "viewer";
   const [s, setS] = useState<State | null>(null), [lost, setLost] = useState(false), [view, setView] = useState<View>("floor"), [panel, setPanel] = useState<Panel>("orders"), [edit, setEdit] = useState(false);
   const [sel, select] = useState<number | null>(null), [hot, setHot] = useState<number | null>(null), [menu, setMenu] = useState(false), [toast, setToast] = useState("");
-  const [dlg, setDlg] = useState<{ n: ReactNode; wide?: boolean } | null>(null), dref = useRef<HTMLDialogElement>(null), th = useRef(0), seq = useRef(0), tr = useRef(t);
-  tr.current = t;
+  const [dlg, setDlg] = useState<{ n: ReactNode; wide?: boolean } | null>(null), dref = useRef<HTMLDialogElement>(null), th = useRef(0), seq = useRef(0);
 
   const say = useCallback((x: string) => { setToast(x); clearTimeout(th.current); th.current = window.setTimeout(() => setToast(""), 4500); }, []);
   const { reloadUser } = p;
-  const fail = useCallback((e: unknown) => { if (e instanceof ApiError && e.status === 401) void reloadUser(); else say(errorText(tr.current, e)); }, [say, reloadUser]);
+  const fail = useCallback((e: unknown) => { if (e instanceof ApiError && e.status === 401) void reloadUser(); else say(errorText(e)); }, [say, reloadUser]);
   const reload = useCallback(async () => {
     const n = ++seq.current;
     try { const x = await api<State>("GET", "/state"); if (n === seq.current) { setS(x); setLost(false); } }
@@ -103,7 +99,7 @@ function App(p: { me: User; version: string; t: T; lang: Lang; setLang: (l: Lang
   const undo = useCallback(async () => {
     const u = s?.undo;
     if (!u) return;
-    try { await api("POST", "/undo"); await reload(); say(tr.current("undoneToast", { x: eventText(tr.current, u.act, u.args) })); } catch (e) { fail(e); }
+    try { await api("POST", "/undo"); await reload(); say(t("undoneToast", { x: eventText(t, u.act, u.args) })); } catch (e) { fail(e); }
   }, [s, reload, say, fail]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && can && !dlg && !(e.target as Element).matches("input,textarea,select")) { e.preventDefault(); void undo(); } };
@@ -111,7 +107,7 @@ function App(p: { me: User; version: string; t: T; lang: Lang; setLang: (l: Lang
     return () => document.removeEventListener("keydown", k);
   }, [undo, can, dlg]);
 
-  const base = s && { t, lang: p.lang, setLang: p.setLang, theme: p.theme, setTheme: p.setTheme, s, me, can, sel, select, act, reload, open, close, ask, say, fail };
+  const base = s && { t, theme: p.theme, setTheme: p.setTheme, s, me, can, sel, select, act, reload, open, close, ask, say, fail };
   const move: Ctx["move"] = (i, z) => { if (base) moveItem(base, i, z, (to) => open(<PlaceDialog i={i} z={to} to />)); };
   useDrag(can && view === "floor" && !edit && !dlg, (d, to) => {
     if (!s) return;
