@@ -186,6 +186,14 @@ Left out on purpose: planning by dates, time and performance per worker, machine
 - The dimension written on the drawing always counts, not the measured one. Every measured value looks different from
   the drawing's own dimensions.
 - What is drawn is kept in SOVA, never in the file.
+- **Mouse, fingers and pen from the start.** Only the geometry comes from GNEZDO; its screen leans on right click, Ctrl,
+  Shift and Esc, so the controls are written new:
+  - Fingers: one moves the sheet, two zoom, also while a tool is on. With a tool on, a finger that rests brings up a
+    **magnifier above it** with a cross; sliding moves the cross, lifting places the point. A second finger cancels.
+  - Pen: places points directly, fingers then only move and zoom, so a resting palm draws nothing.
+  - `findSnap` takes its reach as a number: wider for a finger than for a mouse or a pen. The snap found is shown by name.
+  - A placed point can be dragged to correct it. Buttons on the screen for Undo, Cancel, Done and Delete; big enough for
+    a thumb. Numbers through the number keypad.
 
 ## Open questions
 

@@ -52,6 +52,11 @@ jobs:
           python3 tests/fake_kos.py 8099 &
           for i in $(seq 30); do curl -fs localhost:8095/api/health && break; sleep 1; done
           CHROME=$(which google-chrome) python3 tests/ui_test.py
+      - name: The floor with fingers and a pen
+        run: |
+          sudo systemctl stop sova && sudo -u postgres dropdb sova && sudo -u postgres createdb -O sova -E UTF8 -T template0 sova && sudo systemctl start sova
+          for i in $(seq 30); do curl -fs localhost:8095/api/health && break; sleep 1; done
+          CHROME=$(which google-chrome) python3 tests/touch_test.py
       - name: Messages of the server
         if: always()
         run: sudo journalctl -u sova --no-pager | tail -60

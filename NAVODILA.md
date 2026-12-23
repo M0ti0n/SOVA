@@ -34,7 +34,9 @@ vašem strežniku, uporabniki jo odprejo v brskalniku. Namestitev je opisana v
 
 ## Hala
 
-* **Sklop povleci v cono.** Na telefonu ali brez miške: klikni kartico in izberi **Pošlji v**.
+* **Sklop povleci v cono.** S prstom ali pisalom kartico najprej na kratko **pridrži**, da se dvigne, nato jo povleci; hiter
+  poteg pomika seznam. Pri robu zaslona se hala pomika sama. Drugi prst vlečenje prekliče.
+* **Brez vlečenja:** klikni kartico in izberi **Pošlji v**.
 * Če risbe niso kompletne ali korak ni potrjen, SOVA vpraša. Lahko premakneš **samo kompletne risbe**; ostale pridejo za
   njimi in se v isti coni spet združijo. Nič ni nikoli zaklenjeno, vedno lahko premakneš vse.
 * **Skladišče** in **Zunaj** nista korak poti. SOVA vpraša za lokacijo (regal, dvorišče) ali podjetje (cinkanje). Ko se
