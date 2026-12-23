@@ -55,6 +55,41 @@ vašem strežniku, uporabniki jo odprejo v brskalniku. Namestitev je opisana v
 * **Risba je kompletna:** za risbe, ki v KOS nimajo kosovnice.
 * **Uredi pot:** kateri koraki veljajo za ta sklop. Če ga povlečeš v cono, ki je ni v poti, se korak doda sam.
 
+## Risbe
+
+V sklopu klikni risbo in nato **Odpri risbo**. SOVA jo poišče v mapi naročila, v mapi RISBE, po številki. Risbe »…ZR«
+išče tudi pod osnovno številko. V nastavitvah naročila (…) vidiš, katere risbe **nimajo datoteke** in katere datoteke ne
+ustrezajo nobeni risbi.
+
+| Orodje | |
+|---|---|
+| **Izberi** | premikaš list ali izbereš oznako |
+| **Mera** | razdalja med točkama, črtama ali krožnicama |
+| **Ø in R** | premer kroga ali polmer loka |
+| **Kot** | kot med dvema črtama |
+| **Pomožna črta** | ravna črta čez cel list; nanjo se lovijo tudi mere |
+| **Opomba** | puščica z besedilom |
+| **Merilo** | izbereš dve točki znane mere in vpišeš pravo vrednost |
+
+* **Vedno velja mera, zapisana na risbi.** Mere iz SOVE so vijolične. Na skenih so približne in imajo znak **≈**.
+* **Merilo:** pri DWG in DXF ga SOVA prebere sama, za vsak pogled posebej. Primerjaj ga z glavo risbe. Pri PDF in skenu ga
+  najprej nastavi z orodjem Merilo.
+* **Shrani:** dokler ne shraniš, vidiš oznake samo ti (črtkan okvir). Shranjene vidijo vsi. Shranjuje in briše jih lahko
+  skrbnik ali SOVA, meri pa lahko vsak. V datoteko risbe se nič ne zapiše.
+* **Popravek:** z **Izberi** klikni svojo neshranjeno oznako in povleci točko ali napis.
+
+**Miška:** kolešček poveča, vlečenje premika list. **Prst:** en prst premika, dva povečata. Za točko prst **pridrži**: nad
+njim se pokaže povečevalo; zapelji na pravo mesto in spusti. Drugi prst prekliče. **Pisalo:** riše takoj, prsti pa potem
+samo še premikajo list.
+
+## Ta naprava
+
+**Nastavitve → Ta naprava** velja za to napravo, ne za uporabnika:
+
+* **Način dela:** Samodejno (priporočeno), Miška in tipkovnica, Prsti ali Pisalo.
+* **Velikost gumbov:** Običajna ali Velika, za rokavice.
+* **Videz:** svetel ali temen.
+
 ## Ljudje
 
 * Osebo povleci v cono. Klik nanjo odpre **dopust ali odsotnost** od–do; konec lahko ostane prazen.

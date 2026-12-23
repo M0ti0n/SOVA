@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
-import type { Item, State, User, Zone } from "./api";
-import type { T } from "./i18n";
+import { ApiError, type Item, type State, type User, type Zone } from "./api";
+import { isKey, t, type T } from "./i18n";
 
 export type Choice = [label: string, run: () => void];
 export interface Ctx {
@@ -13,7 +13,14 @@ export interface Ctx {
   open: (n: ReactNode, wide?: boolean) => void; close: () => void;
   ask: (title: string, text: string, choices: Choice[]) => void;
   say: (text: string) => void; fail: (e: unknown) => void;
+  /** opens a drawing file of an order */
+  view: (ord: number, file: string) => void;
   move: (i: Item, z: Zone | null) => void;
 }
 export const C = createContext<Ctx>(null!);
 export const useSova = () => useContext(C);
+export const errorText = (e: unknown) => {
+  if (!(e instanceof ApiError)) { console.error(e); return t("e.other", { status: "?" }); }
+  const k = `e.${e.code}`;
+  return t(isKey(k) ? k : "e.other", e.args);
+};

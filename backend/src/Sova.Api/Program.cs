@@ -24,6 +24,7 @@ public static class Program
         b.Services.AddSingleton<Live>();
         b.Services.AddSingleton<Floor>();
         b.Services.AddSingleton<Kos>();
+        b.Services.AddSingleton<Drawings>();
         // KOS answers as HTTP/1.0 and hangs up after every answer without saying so: a reused connection fails about one call
         // in five, so each call gets a connection of its own. It is on the company network: never through a proxy.
         b.Services.AddHttpClient("kos", h => h.Timeout = TimeSpan.FromSeconds(30))
@@ -45,7 +46,7 @@ public static class Program
             x.Response.Headers.XContentTypeOptions = "nosniff";
             x.Response.Headers.XFrameOptions = "DENY";
             x.Response.Headers["Referrer-Policy"] = "same-origin";
-            x.Response.Headers.ContentSecurityPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+            x.Response.Headers.ContentSecurityPolicy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
             try { await next(x); }
             catch (Refused r) when (!x.Response.HasStarted) { await Error(x, r.Status, r.Code, r.Args); }
             catch (BadHttpRequestException e) when (!x.Response.HasStarted) { await Error(x, e.StatusCode, "badRequest", null); }
@@ -53,8 +54,12 @@ public static class Program
             catch (NpgsqlException e) when (!x.Response.HasStarted) { log.LogError(e, "Database: {Path}", x.Request.Path); await Error(x, 503, "database", null); }
         });
         app.UseDefaultFiles();
+        var types = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+        foreach (var e in new[] { ".bcmap", ".pfb", ".icc" }) types.Mappings[e] = "application/octet-stream";   // fonts of PDF drawings
+        types.Mappings[".mjs"] = "text/javascript";
         app.UseStaticFiles(new StaticFileOptions
         {
+            ContentTypeProvider = types,
             // the built files have a hash in their names; the page itself is always asked for again
             OnPrepareResponse = f => f.Context.Response.Headers.CacheControl = f.Context.Request.Path.StartsWithSegments("/assets") ? "public, max-age=31536000, immutable" : "no-cache",
         });
@@ -83,6 +88,7 @@ public static class Program
             return Results.NoContent();
         });
         Kos.MapKos(app);
+        Drawings.MapDrawings(app);
         app.Map("/api/{**rest}", () => { throw new Refused("notFound", null, 404); });
         app.MapFallbackToFile("index.html");
         await app.RunAsync();

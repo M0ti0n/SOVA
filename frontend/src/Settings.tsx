@@ -2,26 +2,27 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, type Role, type User } from "./api";
 import { useSova } from "./ctx";
 import { History } from "./Detail";
+import { device, INPUTS, setDevice, SIZES } from "./device";
 import { Form } from "./Dialogs";
 import { Owl } from "./icons";
 import { when } from "./logic";
 import type { Key } from "./i18n";
 
-type Tab = "personal" | "administration" | "kosConnection" | "history" | "about";
+type Tab = "personal" | "thisDevice" | "administration" | "kosConnection" | "drawingsFolder" | "history" | "about";
 export function Settings({ version, tab: first, reload }: { version: string; tab?: Tab; reload: () => Promise<void> }) {
   const { t, me } = useSova(), [tab, setTab] = useState<Tab>(first ?? "personal");
-  const tabs: Tab[] = ["personal", ...(me.role === "admin" ? ["administration", "kosConnection"] as Tab[] : []), "history", "about"];
+  const tabs: Tab[] = ["personal", "thisDevice", ...(me.role === "admin" ? ["administration", "kosConnection", "drawingsFolder"] as Tab[] : []), "history", "about"];
   return (
     <div className="set">
       <nav aria-label={t("settings")}>{tabs.map((k) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(k)}</button>)}</nav>
-      <section>{tab === "personal" ? <Personal reload={reload} /> : tab === "administration" ? <Users reload={reload} /> : tab === "kosConnection" ? <KosSet /> : tab === "history" ? <><h2>{t("history")}</h2><History path="" /></>
+      <section>{tab === "personal" ? <Personal reload={reload} /> : tab === "thisDevice" ? <Device /> : tab === "drawingsFolder" ? <DrawingsSet /> : tab === "administration" ? <Users reload={reload} /> : tab === "kosConnection" ? <KosSet /> : tab === "history" ? <><h2>{t("history")}</h2><History path="" /></>
         : <><Owl size={72} /><h2>SOVA</h2><p>{t("version", { v: version })}</p><p>{t("aboutT")}</p></>}</section>
     </div>
   );
 }
 
 function Personal({ reload }: { reload: () => Promise<void> }) {
-  const { t, theme, setTheme, me, say, fail } = useSova(), [cur, setCur] = useState(""), [pw, setPw] = useState("");
+  const { t, me, say, fail } = useSova(), [cur, setCur] = useState(""), [pw, setPw] = useState("");
   const save = async (e: FormEvent) => {
     e.preventDefault();
     try { await api("POST", "/auth/password", { current: cur, password: pw }); setCur(""); setPw(""); await reload(); say(t("passwordSaved")); } catch (x) { fail(x); }
@@ -29,7 +30,6 @@ function Personal({ reload }: { reload: () => Promise<void> }) {
   return (
     <>
       <h2>{t("personal")}</h2>
-      <label>{t("theme")}<select value={theme} onChange={(e) => setTheme(e.target.value)}>{(["auto", "light", "dark"] as const).map((k) => <option key={k} value={k}>{t(`th.${k}`)}</option>)}</select></label>
       <form onSubmit={(e) => void save(e)}>
         <h3>{t("yourPassword")}</h3>
         <input type="text" autoComplete="username" value={me.name} readOnly hidden />
@@ -39,6 +39,41 @@ function Personal({ reload }: { reload: () => Promise<void> }) {
         <button className="btn main">{t("save")}</button>
       </form>
     </>
+  );
+}
+
+function Device() {
+  const { t, theme, setTheme } = useSova(), [d, setD] = useState({ ...device });
+  const set = (p: Partial<typeof device>) => { setDevice(p); setD({ ...device }); };
+  return (
+    <>
+      <h2>{t("thisDevice")}</h2>
+      <p>{t("deviceHint")}</p>
+      <label>{t("input")}<select value={d.input} onChange={(e) => set({ input: e.target.value as typeof d.input })}>{INPUTS.map((k) => <option key={k} value={k}>{t(`in.${k}`)}</option>)}</select></label>
+      <p className="sm">{t(`inT.${d.input}`)}</p>
+      <label>{t("buttons")}<select value={d.size} onChange={(e) => set({ size: e.target.value as typeof d.size })}>{SIZES.map((k) => <option key={k} value={k}>{t(`sz.${k}`)}</option>)}</select></label>
+      <label>{t("theme")}<select value={theme} onChange={(e) => setTheme(e.target.value)}>{(["auto", "light", "dark"] as const).map((k) => <option key={k} value={k}>{t(`th.${k}`)}</option>)}</select></label>
+    </>
+  );
+}
+
+function DrawingsSet() {
+  const { t, say, fail } = useSova(), [path, setPath] = useState(""), [tools, setTools] = useState<{ dxf: boolean; dwg: boolean } | null>(null), [busy, setBusy] = useState(false);
+  useEffect(() => { api<{ path: string; tools: { dxf: boolean; dwg: boolean } }>("GET", "/settings/drawings").then((r) => { setPath(r.path); setTools(r.tools); }).catch(fail); }, [fail]);
+  if (!tools) return null;
+  const save = async () => { setBusy(true); try { const r = await api<{ folders: number }>("PUT", "/settings/drawings", { path }); say(path.trim() ? t("drawingsOk", { n: r.folders }) : t("drawingsOff")); } catch (e) { fail(e); } setBusy(false); };
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <h2>{t("drawingsFolder")}</h2>
+      <p>{t("drawingsHint")}</p>
+      <label>{t("drawingsPathL")}<input value={path} placeholder="/mnt/narocila" onChange={(e) => setPath(e.target.value)} /></label>
+      <button className="btn main" disabled={busy}>{t("kosTest")}</button>
+      <ul className="parts">
+        <li><div>PDF, PNG, JPG<small className="good">✓ {t("works")}</small></div></li>
+        <li><div>DXF<small className={tools.dxf ? "good" : "bad"}>{tools.dxf ? `✓ ${t("works")}` : t("e.noEzdxf")}</small></div></li>
+        <li><div>DWG<small className={tools.dwg ? "good" : "bad"}>{tools.dwg ? `✓ ${t("works")}` : t("e.noOda")}</small></div></li>
+      </ul>
+    </form>
   );
 }
 

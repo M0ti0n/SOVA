@@ -15,9 +15,14 @@ The first build: the real app, with a server and a database.
 - **Assembled here or shipped as welded parts:** one choice for the whole order, at any time
 - **Priority** 1 to 5, storage and outside work with a location, people with vacation and absence
 - **Progress** of parts, drawings, sklopi and orders, a table of the whole flow, and warnings worked out live
+- **Drawings:** read straight from the orders folder, never changed. PDF, DWG, DXF and pictures open in the browser; an order
+  lists drawings without a file and files that belong to no drawing
+- **Tools on a drawing:** dimension, diameter and radius, angle, aid line, note and scale, with snapping as in GNEZDO. For a
+  mouse, fingers (with a magnifier) and a pen. Kept in SOVA, seen by everybody once saved
+- **Settings of a device:** how you work (automatic, mouse and keyboard, fingers, pen) and large buttons for gloves
 - **Undo**, many steps back, and a history of who did what
 - **Users:** only people an admin added can sign in; three kinds of rights
 - **Live:** all open screens update by themselves
 - In Slovenian, with a manual ([NAVODILA.md](NAVODILA.md)); light and dark
 
-Not in it yet: cutting status and nest reports from GNEZDO, drawings as pictures, scanning drawing numbers with a phone, the AI agent.
+Not in it yet: cutting status and nest reports from GNEZDO, scanning drawing numbers with a phone, the AI agent.

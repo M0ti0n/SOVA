@@ -1,27 +1,23 @@
 import { StrictMode, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { api, ApiError, type State, type User } from "./api";
-import { C, type Choice, type Ctx } from "./ctx";
+import { C, errorText, type Choice, type Ctx } from "./ctx";
 import { Detail } from "./Detail";
+import { keep, read, setDevice } from "./device";
 import { PlaceDialog } from "./Dialogs";
 import { Floor } from "./Floor";
 import { Flow } from "./Flow";
-import { isKey, t } from "./i18n";
+import { t } from "./i18n";
 import { Icon, Owl } from "./icons";
 import { eventText, finds } from "./logic";
 import { moveItem } from "./move";
 import { OrdersPanel, PeoplePanel, WatchPanel } from "./Panels";
 import { Settings } from "./Settings";
 import { useDrag } from "./useDrag";
+import { Viewer } from "./Viewer";
 import "./styles.css";
 
-const read = (k: string, d: string) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
-const keep = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
-const errorText = (e: unknown) => {
-  if (!(e instanceof ApiError)) { console.error(e); return t("e.other", { status: "?" }); }
-  const k = `e.${e.code}`;
-  return t(isKey(k) ? k : "e.other", e.args);
-};
+setDevice({});
 interface AuthState { user: User | null; fresh: boolean; version: string }
 
 function Root() {
@@ -60,6 +56,7 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
   const { me } = p, can = me.role !== "viewer";
   const [s, setS] = useState<State | null>(null), [lost, setLost] = useState(false), [view, setView] = useState<View>("floor"), [panel, setPanel] = useState<Panel>("orders"), [edit, setEdit] = useState(false);
   const [sel, select] = useState<number | null>(null), [hot, setHot] = useState<number | null>(null), [menu, setMenu] = useState(false), [toast, setToast] = useState("");
+  const [file, setFile] = useState<{ ord: number; name: string } | null>(null);
   const [dlg, setDlg] = useState<{ n: ReactNode; wide?: boolean } | null>(null), dref = useRef<HTMLDialogElement>(null), th = useRef(0), seq = useRef(0);
 
   const say = useCallback((x: string) => { setToast(x); clearTimeout(th.current); th.current = window.setTimeout(() => setToast(""), 4500); }, []);
@@ -102,14 +99,14 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
     try { await api("POST", "/undo"); await reload(); say(t("undoneToast", { x: eventText(t, u.act, u.args) })); } catch (e) { fail(e); }
   }, [s, reload, say, fail]);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && can && !dlg && !(e.target as Element).matches("input,textarea,select")) { e.preventDefault(); void undo(); } };
+    const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z" && can && !dlg && !file && !(e.target as Element).matches("input,textarea,select")) { e.preventDefault(); void undo(); } };
     document.addEventListener("keydown", k);
     return () => document.removeEventListener("keydown", k);
-  }, [undo, can, dlg]);
+  }, [undo, can, dlg, file]);
 
-  const base = s && { t, theme: p.theme, setTheme: p.setTheme, s, me, can, sel, select, act, reload, open, close, ask, say, fail };
+  const base = s && { t, theme: p.theme, setTheme: p.setTheme, s, me, can, sel, select, act, reload, open, close, ask, say, fail, view: (ord: number, name: string) => setFile({ ord, name }) };
   const move: Ctx["move"] = (i, z) => { if (base) moveItem(base, i, z, (to) => open(<PlaceDialog i={i} z={to} to />)); };
-  useDrag(can && view === "floor" && !edit && !dlg, (d, to) => {
+  useDrag(can && view === "floor" && !edit && !dlg && !file, (d, to) => {
     if (!s) return;
     if (d.person) { const w = s.people.find((x) => x.id === d.person); if (w && (to.zone ?? null) !== w.zoneId && (to.zone || to.list)) void act("person.zone", { id: d.person, zoneId: to.zone ?? null }); }
     else { const i = s.items.find((x) => x.id === d.item); if (i && (to.zone || to.list)) move(i, s.zones.find((z) => z.id === to.zone) ?? null); }
@@ -138,6 +135,7 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
           </div>)}
       </div>
       <dialog ref={dref} className={dlg?.wide ? "wide" : ""} onClose={close} onClick={(e) => { if (e.target === dref.current) close(); }}>{dlg && <><button className="x" aria-label={t("close")} onClick={close}>✕</button>{dlg.n}<div className="toast" role="status">{toast}</div></>}</dialog>
+      {file && <Viewer ord={file.ord} first={file.name} close={() => setFile(null)} />}
       {!dlg && <div className="toast" role="status">{toast}</div>}
     </C.Provider>
   );

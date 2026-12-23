@@ -51,7 +51,7 @@ fi
 step "4/6 Program in nastavitve"
 id sova >/dev/null 2>&1 || useradd --system --home-dir $APP --shell /usr/sbin/nologin sova
 systemctl stop sova 2>/dev/null || true
-rm -rf $APP/program
+rm -rf $APP/program $APP/risbe
 tar xzf "$TMP/sova.tar.gz" -C /opt
 [ -f "$CFG" ] || cp $APP/config.example.json "$CFG"
 SOVA_PW="$PW" SOVA_PORT="$PORT" SOVA_TZ="$(timedatectl show -p Timezone --value 2>/dev/null || echo UTC)" python3 - "$CFG" <<'PY'
@@ -67,6 +67,7 @@ mkdir -p $APP/data
 chown -R root:root $APP; chown -R sova:sova $APP/data "$CFG"
 chmod 700 $APP/data; chmod 600 "$CFG"
 unset PW
+bash $APP/risbe/setup.sh
 
 step "5/6 Storitev, požarni zid, nočna kopija"
 cp $APP/sova.service /etc/systemd/system/sova.service
@@ -88,7 +89,7 @@ if runuser -u postgres -- pg_dump -Fc sova > "$DIR/sova-$DAY.dump.part" && mv "$
 else
   rm -f "$DIR/sova-$DAY.dump.part"; log "NAPAKA: varnostna kopija baze ni uspela"; exit 1
 fi
-tar czf "$DIR/sova-files-$DAY.tar.gz" -C /opt/sova config.json data && log "nastavitve shranjene"
+tar czf "$DIR/sova-files-$DAY.tar.gz" -C /opt/sova --exclude=data/cache config.json data && log "nastavitve shranjene"
 find "$DIR" -maxdepth 1 -name 'sova-*' -mtime +30 -delete
 BACKUP
 chmod 755 /usr/local/bin/sova-backup

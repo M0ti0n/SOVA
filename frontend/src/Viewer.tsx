@@ -1,0 +1,386 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { api } from "./api";
+import { errorText, useSova } from "./ctx";
+import { kindOf, device } from "./device";
+import { add, clipLine, dist, findSnap, foot, mul, orthoSnap, pickEntity, sub, unit, type Aid, type Pick, type Pt, type SnapKind } from "./draw/geo";
+import { across, labelAt, measure, moveLabel, pickPoint, anchor, scaleAt, scaleText, valueText, viewAt, type Mark, type MarkData, type Tool } from "./draw/marks";
+import { fileUrl, loadSheets, nearby, type FileInfo, type Sheet, type View } from "./draw/sheet";
+import type { Key } from "./i18n";
+import { when } from "./logic";
+
+const ALL: ReadonlySet<SnapKind> = new Set<SnapKind>(["end", "mid", "center", "quadrant", "intersection", "perpendicular", "tangent", "nearest"]);
+/** How near a point the pointer has to be [px]: a fingertip covers more than an arrow. */
+const REACH = { mouse: 11, pen: 13, touch: 26 };
+const HOLD = 220, LOUPE = 150, ZOOM = 3;
+type Kind = keyof typeof REACH;
+interface Hit { p: Pt; snap: SnapKind | null; pick: Pick }
+type Gesture =
+  | { g: "pan" }
+  | { g: "pinch"; d: number; at: Pt }
+  /** pressed; not known yet whether it is a tap, a drag or a rest */
+  | { g: "press"; at: Pt; hold: number; grab?: Grab }
+  /** a point is being placed (tool) or corrected (grab): lifting sets it */
+  | { g: "aim"; grab?: Grab }
+  | { g: "label"; id: number };
+interface Grab { id: number; i: number }
+
+const ICON: Record<Tool, ReactNode> = {
+  hand: <path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11m0-6.5a1.5 1.5 0 0 1 3 0V11m0-5a1.5 1.5 0 0 1 3 0v6m0-3.500a1.5 1.5 0 0 1 3 0V15c0 4-2.500 6-6 6-3.500 0-4.800-1.500-6.500-4.500L5.300 14c-1-1.800 1-3 2.200-1.600L8 13" />,
+  dim: <path d="M4 5v14M20 5v14M4 12h16M7.500 9 4 12l3.500 3M16.500 9l3.500 3-3.500 3" />,
+  round: <><circle cx="12" cy="12" r="7" /><path d="M5 19 19 5" /></>,
+  ang: <path d="M5 19 17 5M5 19h15M13.500 19a8.500 8.500 0 0 0-3-6.500" />,
+  aid: <path d="M3 20 21 4" strokeDasharray="4 2.500" />,
+  note: <path d="M9 4h11v9h-8l-3 0zM9 13l-5 7M4 20l.500-4M4 20l3.500-1.500" />,
+  scale: <path d="M3 9h18v7H3zM7 9v3M11 9v4M15 9v3M19 9v0" />,
+};
+const TOOLS: Tool[] = ["hand", "dim", "round", "ang", "aid", "note", "scale"];
+
+export function Viewer({ ord, first, close }: { ord: number; first: string; close: () => void }) {
+  const { t, can, s: state } = useSova(), o = state.orders.find((x) => x.id === ord);
+  const [files, setFiles] = useState<FileInfo[]>([]), [name, setName] = useState(first), [sheets, setSheets] = useState<Sheet[] | null>(null), [bad, setBad] = useState(""), [page, setPage] = useState(0);
+  const [saved, setSaved] = useState<Mark[]>([]), [own, setOwn] = useState<Mark[]>([]), [sel, setSel] = useState<number | null>(null);
+  const [tool, setTool] = useState<Tool>("hand"), [picks, setPicks] = useState<Hit[]>([]), [hit, setHit] = useState<Hit | null>(null), [lens, setLens] = useState<Pt | null>(null);
+  const [msg, setMsg] = useState(""), [form, setForm] = useState<{ kind: "note"; at: Pt; id?: number } | { kind: "scale"; mm: number; at: Pt } | { kind: "leave"; go: () => void } | null>(null), [text, setText] = useState("");
+  const [v, setV] = useState<View | null>(null), [size, setSize] = useState({ w: 0, h: 0 }), [penSeen, setPenSeen] = useState(false);
+  const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), glass = useRef<HTMLCanvasElement>(null), dref = useRef<HTMLDialogElement>(null), next = useRef(-1);
+  const sheet = sheets?.[page], info = files.find((f) => f.name === name);
+
+  const marks = useMemo(() => [...saved, ...own].filter((m) => m.page === page), [saved, own, page]);
+  const near = useMemo(() => nearby(sheet?.ents ?? []), [sheet]);
+  const say = (k: Key, a?: Record<string, unknown>) => setMsg(t(k, a));
+
+  // ---- the file ----
+  useEffect(() => { const d = dref.current!; if (!d.open) d.showModal(); }, []);
+  useEffect(() => { api<{ files: FileInfo[] }>("GET", `/orders/${ord}/files`).then((r) => setFiles(r.files)).catch((e: unknown) => setBad(errorText(e))); }, [ord]);
+  const readMarks = useCallback(() => api<Mark[]>("GET", `/orders/${ord}/marks?name=${encodeURIComponent(name)}`).then(setSaved).catch((e: unknown) => setMsg(errorText(e))), [ord, name]);
+  const kind = info?.kind;
+  useEffect(() => {
+    if (!info) return;
+    let off = false, end = () => {};
+    setSheets(null); setBad(""); setPage(0); setV(null); setOwn([]); setSaved([]); setSel(null); setPicks([]); setHit(null); setMsg("");
+    loadSheets(ord, info).then((r) => {
+      if ("error" in r) { if (!off) { const k = `e.${r.error}`; setBad(t(k as Key)); } return; }
+      if (off) { r.close(); return; }
+      end = r.close; setSheets(r.sheets);
+      if (r.sheets[0]?.exact === 0) setMsg(t("scanNote"));
+    }).catch((e: unknown) => { if (!off) setBad(errorText(e)); });
+    void readMarks();
+    return () => { off = true; end(); };
+  }, [ord, name, kind]);   // eslint-disable-line
+
+  // ---- the picture ----
+  const fit = useCallback(() => {
+    if (!sheet || !size.w) return;
+    const s = Math.min((size.w - 16) / sheet.w, (size.h - 16) / sheet.h);
+    setV({ s, ox: (size.w - sheet.w * s) / 2, oy: (size.h + sheet.h * s) / 2 });
+  }, [sheet, size]);
+  useEffect(() => { const b = box.current!; const r = new ResizeObserver(() => setSize({ w: b.clientWidth, h: b.clientHeight })); r.observe(b); return () => r.disconnect(); }, []);
+  useEffect(() => { if (!v) fit(); }, [v, fit]);
+  const shown = useRef<{ whole?: { c: HTMLCanvasElement; s: number }; part?: { c: HTMLCanvasElement; v: View } }>({}), dpr = Math.min(2, window.devicePixelRatio || 1), [drawn, setDrawn] = useState(0);
+  // once the whole sheet small, then the visible part sharp each time the view comes to rest
+  useEffect(() => {
+    shown.current = {};
+    if (!sheet) return;
+    const stop = new AbortController(), k = Math.min(1600 / Math.max(sheet.w, sheet.h), 8), c = document.createElement("canvas");
+    c.width = Math.ceil(sheet.w * k); c.height = Math.ceil(sheet.h * k);
+    sheet.paint(c, { s: k, ox: 0, oy: sheet.h * k }, stop.signal).then(() => { if (!stop.signal.aborted) { shown.current.whole = { c, s: k }; setDrawn((n) => n + 1); } }).catch(() => {});
+    return () => stop.abort();
+  }, [sheet]);
+  useEffect(() => {
+    if (!sheet || !v || !size.w) return;
+    const stop = new AbortController(), h = setTimeout(() => {
+      const c = document.createElement("canvas");
+      c.width = size.w * dpr; c.height = size.h * dpr;
+      sheet.paint(c, { s: v.s * dpr, ox: v.ox * dpr, oy: v.oy * dpr }, stop.signal).then(() => { if (!stop.signal.aborted) { shown.current.part = { c, v }; setDrawn((n) => n + 1); } }).catch(() => {});
+    }, 140);
+    return () => { clearTimeout(h); stop.abort(); };
+  }, [sheet, v, size, dpr]);
+  useEffect(() => {
+    const c = canvas.current;
+    if (!c || !size.w) return;
+    if (c.width !== size.w * dpr || c.height !== size.h * dpr) { c.width = size.w * dpr; c.height = size.h * dpr; }
+    const g = c.getContext("2d")!;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, size.w, size.h);
+    if (!sheet || !v) return;
+    g.fillStyle = "#fff"; g.fillRect(v.ox, v.oy - sheet.h * v.s, sheet.w * v.s, sheet.h * v.s);
+    const { whole, part } = shown.current;
+    if (part && part.v === v) { g.drawImage(part.c, 0, 0, size.w, size.h); return; }
+    if (whole) g.drawImage(whole.c, v.ox, v.oy - sheet.h * v.s, sheet.w * v.s, sheet.h * v.s);
+    if (part) {
+      const k = v.s / part.v.s, x = v.ox - part.v.ox * k, y = v.oy - part.v.oy * k;
+      g.fillStyle = "#fff"; g.save(); g.beginPath(); g.rect(v.ox, v.oy - sheet.h * v.s, sheet.w * v.s, sheet.h * v.s); g.clip();
+      g.fillRect(x, y, size.w * k, size.h * k); g.drawImage(part.c, x, y, size.w * k, size.h * k); g.restore();
+    }
+  }, [v, size, sheet, drawn, dpr]);
+
+  // ---- points ----
+  const px = useCallback((p: Pt) => ({ x: v!.ox + p.x * v!.s, y: v!.oy - p.y * v!.s }), [v]);
+  const mm = (q: Pt): Pt => ({ x: (q.x - v!.ox) / v!.s, y: (v!.oy - q.y) / v!.s });
+  const aids = useMemo<Aid[]>(() => marks.flatMap((m) => (m.t === "aid" ? [{ id: `aid${m.id}`, kind: "xline" as const, p: m.a, d: unit(sub(m.b, m.a)) }] : [])), [marks]);
+
+  /** What is under a screen point, for the tool in use. */
+  const find = (q: Pt, k: Kind, use: Tool, from?: Pt): Hit | null => {
+    const p = mm(q), tol = REACH[k] / v!.s, ents = near(p, tol);
+    const line = () => {   // the nearest line, arc or circle; or an aid line
+      let best: Pick | null = null, d = tol;
+      for (const e of ents) {
+        const s = findSnap(p, tol, [e], [], new Set(["nearest"]));
+        if (s && dist(s.p, p) <= d) { const x = pickEntity(e, s.p); if (x && (use !== "round" || x.kind === "round") && (use !== "ang" || x.kind === "line")) { d = dist(s.p, p); best = x; } }
+      }
+      if (use !== "round") for (const a of aids) { const b = add(a.p, a.d), f = foot(p, a.p, b); if (dist(f, p) < d) { d = dist(f, p); best = { kind: "line", id: a.id, a: a.p, b, at: f }; } }
+      return best;
+    };
+    if (use === "round" || use === "ang") { const x = line(); return x && { p: pickPoint(x), snap: "nearest", pick: x }; }
+    // a hole smaller than the reach is meant as a whole: its center, not one of the points around it
+    const hole = ents.flatMap((e) => (e.kind === "circle" && e.r < tol && dist(e.c, p) <= tol ? [e.c] : [])).sort((x, y) => dist(x, p) - dist(y, p))[0];
+    const s = hole ? { p: hole, kind: "center" as SnapKind } : findSnap(p, tol, ents, aids, ALL, from);
+    if (use === "dim" && s?.kind === "nearest") { const x = line(); if (x) return { p: pickPoint(x), snap: "nearest", pick: x }; }
+    const o = !s && from ? orthoSnap(from, p) : null, at = s?.p ?? o?.p ?? p;
+    return { p: at, snap: s?.kind ?? (o ? "ortho" : null), pick: { kind: "point", p: at } };
+  };
+
+  // ---- marks ----
+  const put = (d: MarkData) => { const id = next.current--; setOwn((x) => [...x, { ...d, id, page }]); return id; };
+  const change = (id: number, f: (m: Mark) => MarkData | null) => setOwn((x) => x.map((m) => { const n = m.id === id ? f(m) : null; return n ? { ...n, id, page: m.page } : m; }));
+  const reset = () => { setPicks([]); setHit(null); setLens(null); };
+  const choose = (x: Tool) => {
+    reset(); setSel(null); setMsg("");
+    const scaled = sheet && (sheet.scale !== null || sheet.views.length > 0 || marks.some((m) => m.t === "scale"));
+    if ((x === "dim" || x === "round") && !scaled) { setTool("scale"); say("scaleFirst"); return; }
+    setTool(x); if (x !== "hand") say(`t.${x}Hint`);
+  };
+  const place = (h: Hit) => {
+    if (!sheet) return;
+    setMsg("");
+    if (tool === "note") { setText(""); setForm({ kind: "note", at: h.p }); return; }
+    const got = [...picks, h];
+    if (tool === "aid") {
+      if (got.length < 2) { setPicks(got); return; }
+      if (dist(got[0].p, h.p) < 1e-6) return;
+      put({ t: "aid", a: got[0].p, b: h.p }); reset(); return;
+    }
+    if (got.length < (tool === "round" ? 1 : 2)) { setPicks(got); return; }
+    const at = anchor(sheet, got.map((x) => x.pick));
+    if (!at && tool !== "ang") { say("m.views"); reset(); return; }
+    const use = tool === "scale" ? "dim" : (tool as "dim" | "round" | "ang"), r = measure(use, got.map((x) => x.pick));
+    if (!r.ok) { say(r.message); reset(); return; }
+    if (tool === "scale") { if (r.m.kind === "distance") { setText(""); setForm({ kind: "scale", mm: r.m.value, at: at! }); } return; }
+    const k = (at && scaleAt(sheet, marks, at)) ?? 1, away = 26 / v!.s;
+    put({ t: use, picks: got.map((x) => x.pick), m: r.m, k, off: r.m.kind === "distance" ? away : r.m.kind === "angle" ? away * 2 : r.m.kind === "radius" ? r.m.r + away : r.m.d / 2 + away }); reset();
+  };
+  const setScale = (value: number) => {
+    if (form?.kind !== "scale" || !sheet) return;
+    const w = viewAt(sheet, form.at), k = form.mm / value, b = w?.box ?? null;
+    setOwn((x) => [...x.filter((m) => !(m.t === "scale" && m.page === page && String(m.box) === String(b))).map((m) => ((m.t === "dim" || m.t === "round") && m.page === page && viewAt(sheet, anchor(sheet, m.picks)!) === w ? { ...m, k } : m)), { t: "scale", box: b, k, id: next.current--, page }]);
+    setForm(null); reset(); setTool("dim"); setMsg(t("scaleSet", { s: scaleText(k) }));
+  };
+  const save = async () => {
+    try {
+      for (const pg of new Set(own.map((m) => m.page))) {
+        await api("POST", `/orders/${ord}/marks`, { file: name, page: pg, marks: own.filter((m) => m.page === pg).map(({ id: _i, page: _p, ...d }) => d) });
+        setOwn((x) => x.filter((m) => m.page !== pg));
+      }
+      await readMarks(); setSel(null); say("marksSaved"); return true;
+    } catch (e) { setMsg(errorText(e)); return false; }
+  };
+  const chosen = marks.find((m) => m.id === sel);
+  const remove = async () => {
+    if (!chosen) return;
+    if (chosen.id < 0) setOwn((x) => x.filter((m) => m.id !== chosen.id));
+    else try { await api("DELETE", `/marks/${chosen.id}`); await readMarks(); } catch (e) { setMsg(errorText(e)); }
+    setSel(null);
+  };
+  const undo = () => { if (picks.length) reset(); else { setOwn((x) => x.slice(0, -1)); setSel(null); } };
+  const leave = (go: () => void) => { if (can && own.length) setForm({ kind: "leave", go }); else go(); };
+
+  // ---- mouse, fingers, pen ----
+  const down = useRef(new Map<number, Pt>()), ges = useRef<Gesture | null>(null);
+  const fingersMove = device.input === "pen" || (device.input === "auto" && penSeen);   // with a pen in hand, fingers only move the sheet
+  const here = (e: { clientX: number; clientY: number }): Pt => { const r = box.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const from = () => (picks.length && (tool === "aid" || tool === "dim" || tool === "scale") ? picks[picks.length - 1].p : undefined);
+  const aim = (q: Pt, k: Kind, g?: Grab) => {
+    const m = g && own.find((x) => x.id === g.id);
+    const h = find(q, k, m ? (m.t === "round" || m.t === "ang" || m.t === "dim" ? m.t : "aid") : tool, m ? undefined : from());
+    setHit(h); setLens(k === "touch" ? q : null);
+    if (m && h) change(m.id, (x) => {
+      if (x.t === "aid") return g!.i ? { ...x, b: h.p } : { ...x, a: h.p };
+      if (x.t === "note") return { ...x, at: h.p };
+      if (x.t === "scale") return null;
+      const p = x.picks.map((y, i) => (i === g!.i ? h.pick : y)), r = measure(x.t, p);
+      const to = anchor(sheet!, p);
+      return r.ok && (to || x.t === "ang") ? { ...x, picks: p, m: r.m, k: (to && scaleAt(sheet!, marks, to)) ?? x.k } : null;
+    });
+    return h;
+  };
+  const handles = (m: Mark): Pt[] => (m.id > 0 ? [] : m.t === "aid" ? [m.a, m.b] : m.t === "note" ? [m.at] : m.t === "scale" ? [] : m.picks.map(pickPoint));
+  /** the mark under a screen point */
+  const markAt = (q: Pt, k: Kind) => {
+    const r = REACH[k] + 5;
+    return [...marks].reverse().find((m) => {
+      const l = labelAt(m);
+      if (l) { const w = px(l), half = m.t === "note" ? Math.min(110, 12 + m.text.length * 4) : 34; if (Math.abs(q.x - w.x) < half && Math.abs(q.y - w.y) < r) return true; }
+      if (m.t === "aid") return dist(foot(mm(q), m.a, m.b), mm(q)) * v!.s < r / 2;
+      return false;
+    });
+  };
+  const zoom = (at: Pt, k: number, to = at) => setV((w) => {
+    if (!w || !sheet) return w;
+    const low = Math.min(size.w / sheet.w, size.h / sheet.h) * 0.5, s = Math.max(low, Math.min(w.s * k, 400)), f = s / w.s;
+    return { s, ox: to.x - (at.x - w.ox) * f, oy: to.y - (at.y - w.oy) * f };
+  });
+
+  const onDown = (e: React.PointerEvent) => {
+    if (!v || !sheet || form) return;
+    const k = kindOf(e.nativeEvent), q = here(e);
+    if (k === "pen" && !penSeen) setPenSeen(true);
+    box.current!.setPointerCapture(e.pointerId);
+    down.current.set(e.pointerId, q);
+    const g = ges.current;
+    if (g?.g === "press") clearTimeout(g.hold);
+    if (down.current.size === 2) {   // a second finger: nothing is placed, both move the sheet
+      const [a, b] = [...down.current.values()];
+      setHit(null); setLens(null);
+      ges.current = { g: "pinch", d: Math.max(20, dist(a, b)), at: mul(add(a, b), 0.5) };
+      return;
+    }
+    if (down.current.size > 2) return;
+    if (e.button === 1 || e.button === 2) { ges.current = { g: "pan" }; return; }
+    let grab: Grab | undefined;
+    if (tool === "hand") {
+      const m = chosen;
+      if (m && m.id < 0) {
+        const i = handles(m).findIndex((p) => dist(px(p), q) < REACH[k] + 3);
+        if (i >= 0) grab = { id: m.id, i };
+        else if (markAt(q, k)?.id === m.id && labelAt(m) && dist(px(labelAt(m)!), q) < 110) { ges.current = { g: "label", id: m.id }; return; }
+      }
+    }
+    const draws = tool !== "hand" || !!grab;
+    if (draws && k === "pen") { ges.current = { g: "aim", grab }; aim(q, k, grab); return; }
+    if (grab) { ges.current = { g: "aim", grab }; aim(q, k, grab); return; }
+    const rests = draws && k === "touch" && !fingersMove;
+    ges.current = { g: "press", at: q, hold: rests ? window.setTimeout(() => { ges.current = { g: "aim" }; aim(q, k); navigator.vibrate?.(12); }, HOLD) : 0 };
+  };
+  const onMove = (e: React.PointerEvent) => {
+    if (!v || !sheet || form) return;
+    const k = kindOf(e.nativeEvent), q = here(e), old = down.current.get(e.pointerId), g = ges.current;
+    if (!old) { if (tool !== "hand" && k !== "touch" && !down.current.size) setHit(find(q, k, tool, from())); return; }   // a mouse or a pen above the sheet: the point shows before the press
+    down.current.set(e.pointerId, q);
+    if (g?.g === "pinch") {
+      const [a, b] = [...down.current.values()], d = Math.max(20, dist(a, b)), at = mul(add(a, b), 0.5);
+      zoom(g.at, d / g.d, at); ges.current = { g: "pinch", d, at };
+    } else if (g?.g === "press") {
+      if (dist(q, g.at) > (k === "mouse" ? 5 : 10)) { clearTimeout(g.hold); ges.current = { g: "pan" }; const a = g.at; setV((w) => w && { ...w, ox: w.ox + q.x - a.x, oy: w.oy + q.y - a.y }); }
+    } else if (g?.g === "pan") setV((w) => w && { ...w, ox: w.ox + q.x - old.x, oy: w.oy + q.y - old.y });
+    else if (g?.g === "aim") aim(q, k, g.grab);
+    else if (g?.g === "label") change(g.id, (m) => moveLabel(m, mm(q)));
+  };
+  const onUp = (e: React.PointerEvent) => {
+    if (!down.current.delete(e.pointerId)) return;
+    const g = ges.current, k = kindOf(e.nativeEvent), q = here(e);
+    if (g?.g === "press") clearTimeout(g.hold);
+    ges.current = g?.g === "pinch" && down.current.size ? { g: "pan" } : null;
+    setLens(null);
+    if (e.type === "pointercancel" || !g || !sheet || !v) { setHit(null); return; }
+    if (g.g === "aim") { const h = aim(q, k, g.grab); setLens(null); setHit(null); if (!g.grab) { if (h) place(h); else say("m.nothing"); } return; }
+    if (g.g !== "press") return;
+    if (tool !== "hand" && !(k === "touch" && fingersMove)) { const h = find(q, k, tool, from()); setHit(null); if (h) place(h); else say(tool === "round" ? "m.round" : "m.lines"); return; }
+    setSel(markAt(q, k)?.id ?? null);
+  };
+  useEffect(() => {
+    const b = box.current!, wheel = (e: WheelEvent) => { e.preventDefault(); zoom(here(e), Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015))); };
+    b.addEventListener("wheel", wheel, { passive: false });
+    return () => b.removeEventListener("wheel", wheel);
+  });
+  const onKey = (e: React.KeyboardEvent) => {
+    if ((e.target as Element).matches("input,select,textarea")) return;
+    if (e.key === "Delete" || e.key === "Backspace") void remove();
+    else if (e.key === "Enter" && tool !== "hand" && !(e.target as Element).matches("button")) choose("hand");
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") undo();
+    else return;
+    e.preventDefault(); e.stopPropagation();
+  };
+  const back = () => { if (form) { setForm(null); reset(); } else if (picks.length) reset(); else if (tool !== "hand") choose("hand"); else if (sel !== null) setSel(null); else leave(close); };
+
+  // the magnifier: what is under the finger, above it
+  useEffect(() => {
+    const c = glass.current, b = canvas.current;
+    if (!c || !b || !lens) return;
+    const g = c.getContext("2d")!, r = LOUPE / ZOOM, m = hit ? px(hit.p) : lens;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = "#e3eae9"; g.fillRect(0, 0, LOUPE, LOUPE);
+    g.drawImage(b, (lens.x - r / 2) * dpr, (lens.y - r / 2) * dpr, r * dpr, r * dpr, 0, 0, LOUPE, LOUPE);
+    const x = (m.x - lens.x) * ZOOM + LOUPE / 2, y = (m.y - lens.y) * ZOOM + LOUPE / 2;
+    g.strokeStyle = "#c2188f"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x - 22, y); g.lineTo(x + 22, y); g.moveTo(x, y - 22); g.lineTo(x, y + 22); if (hit?.snap) g.rect(x - 7, y - 7, 14, 14); g.stroke();
+  }, [lens, hit, px, dpr]);
+
+  const scales = sheet ? [...new Set((sheet.views.length ? sheet.views.map((w) => scaleAt(sheet, marks, { x: (w.box[0] + w.box[2]) / 2, y: (w.box[1] + w.box[3]) / 2 }) ?? w.k) : [scaleAt(sheet, marks, { x: 0, y: 0 })]).filter((k) => k !== null).map(scaleText))] : [];
+  const edge = v && { minX: -20, minY: -20, maxX: size.w + 20, maxY: size.h + 20 };
+  const endless = (a: Pt, b: Pt) => { const p = px(a), q = px(b), l = edge && dist(p, q) > 0.01 ? clipLine(p, unit(sub(q, p)), edge) : null; return l && <line x1={l[0].x} y1={l[0].y} x2={l[1].x} y2={l[1].y} />; };
+
+  return (
+    <dialog ref={dref} className="view" onCancel={(e) => { e.preventDefault(); back(); }} onKeyDown={onKey} aria-label={name}>
+      <header>
+        <b>{o?.number}</b>
+        <select aria-label={t("file")} value={name} onChange={(e) => { const n = e.target.value; leave(() => setName(n)); }}>{files.map((f) => <option key={f.name} value={f.name}>{f.name}{f.marks ? ` (${t("nMarks", { n: f.marks })})` : ""}</option>)}</select>
+        {sheets && sheets.length > 1 && <select className="pg_" aria-label={t("sheet")} value={page} onChange={(e) => { setPage(+e.target.value); setV(null); setSel(null); reset(); }}>{sheets.map((x, i) => <option key={i} value={i}>{t("sheetN", { n: x.name })}</option>)}</select>}
+        {sheet && <span className="sc">{t("t.scale")}: {scales.length ? scales.slice(0, 4).join(", ") : t("notSet")}</span>}
+        <span className="sp" />
+        <button onClick={() => zoom({ x: size.w / 2, y: size.h / 2 }, 1 / 1.4)} aria-label={t("zoomOut")}>−</button><button onClick={() => zoom({ x: size.w / 2, y: size.h / 2 }, 1.4)} aria-label={t("zoomIn")}>+</button><button onClick={fit}>{t("fit")}</button>
+        <a href={fileUrl(ord, name, true)} download>{t("download")}</a>
+        <button onClick={() => leave(close)}>{t("close")}</button>
+      </header>
+      <nav aria-label={t("tools")}>{TOOLS.map((x) => <button key={x} aria-pressed={tool === x} disabled={!sheet} onClick={() => choose(x)}><svg viewBox="0 0 24 24" aria-hidden="true">{ICON[x]}</svg>{t(`t.${x}`)}</button>)}</nav>
+      <div ref={box} className={`sheet${tool === "hand" ? "" : " cross"}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => { if (!down.current.size) setHit(null); }} onContextMenu={(e) => e.preventDefault()}>
+        <canvas ref={canvas} />
+        {v && sheet && <svg className="over" width={size.w} height={size.h}>
+          {marks.map((m) => <MarkView key={m.id} m={m} exact={sheet.exact} px={px} endless={endless} on={m.id === sel} handles={m.id === sel ? handles(m) : []} />)}
+          <g className="now">{picks.map((h, i) => { const p = px(h.p); return <circle key={i} cx={p.x} cy={p.y} r={5} />; })}
+            {picks.length === 1 && hit && (tool === "aid" ? endless(picks[0].p, hit.p) : <line x1={px(picks[0].p).x} y1={px(picks[0].p).y} x2={px(hit.p).x} y2={px(hit.p).y} />)}
+            {hit && <g transform={`translate(${px(hit.p).x} ${px(hit.p).y})`}><path d="M-12 0H12M0-12V12" />{hit.snap && <><rect x={-6} y={-6} width={12} height={12} />{!lens && <text x={13} y={-10}>{t(`sn.${hit.snap}`)}</text>}</>}</g>}</g>
+        </svg>}
+        {lens && <div className="lens" style={{ left: Math.max(4, Math.min(size.w - LOUPE - 4, lens.x - LOUPE / 2)), top: lens.y > LOUPE + 60 ? lens.y - LOUPE - 50 : lens.y + 70 }}><canvas ref={glass} width={LOUPE * dpr} height={LOUPE * dpr} /><b>{hit?.snap ? t(`sn.${hit.snap}`) : t("sn.free")}</b></div>}
+        {!sheet && <div className="wait">{bad ? <><p>{bad}</p><a className="btn main" href={fileUrl(ord, name, true)} download>{t("download")}</a></> : <p>{t("openingDrawing")}</p>}</div>}
+      </div>
+      {form && <form className="ask" onSubmit={(e) => {
+        e.preventDefault();
+        if (form.kind === "scale") { const n = Number(text.trim().replace(",", ".")); if (n > 0) setScale(n); }
+        else if (form.kind === "note" && text.trim()) { const x = text.trim(); if (form.id) change(form.id, (m) => (m.t === "note" ? { ...m, text: x } : null)); else setSel(put({ t: "note", at: form.at, to: add(form.at, { x: 60 / v!.s, y: 50 / v!.s }), text: x })); setForm(null); reset(); choose("hand"); }
+      }}>
+        {form.kind === "leave" ? <><p>{t("unsaved", { n: own.length })}</p><div className="row"><button type="button" className="btn main" onClick={() => { const go = form.go; void save().then((ok) => { setForm(null); if (ok) go(); }); }}>{t("save")}</button><button type="button" className="btn" onClick={() => { const go = form.go; setOwn([]); setForm(null); go(); }}>{t("dontSave")}</button><button type="button" className="btn" onClick={() => setForm(null)}>{t("cancel")}</button></div></>
+          : <><label>{t(form.kind === "scale" ? "realSize" : "t.note")}<input autoFocus inputMode={form.kind === "scale" ? "decimal" : "text"} maxLength={form.kind === "scale" ? 12 : 200} value={text} onChange={(e) => setText(e.target.value)} /></label>
+            <div className="row"><button className="btn main">{t("ok")}</button><button type="button" className="btn" onClick={() => { setForm(null); reset(); }}>{t("cancel")}</button></div></>}
+      </form>}
+      <footer>
+        <p role="status">{chosen ? (chosen.id > 0 ? t("markBy", { n: chosen.by, d: when(chosen.at_ ?? "") }) : t("markOwn")) : msg || (sheet ? t(tool === "hand" ? "t.handHint" : `t.${tool}Hint`) : "")}</p>
+        {chosen?.t === "note" && chosen.id < 0 && <button className="btn" onClick={() => { setText(chosen.text); setForm({ kind: "note", at: chosen.at, id: chosen.id }); }}>{t("editText")}</button>}
+        {chosen && (chosen.id < 0 || can) && <button className="btn" onClick={() => void remove()}>{t("delete")}</button>}
+        {picks.length > 0 && <button className="btn" onClick={reset}>{t("cancel")}</button>}
+        {tool !== "hand" && <button className="btn" onClick={() => choose("hand")}>{t("finish")}</button>}
+        <button className="btn" disabled={!own.length && !picks.length} onClick={undo}>{t("undo")}</button>
+        {can && <button className="btn main" disabled={!own.length} onClick={() => void save()}>{t("save")}{own.length > 0 && ` (${own.length})`}</button>}
+      </footer>
+    </dialog>
+  );
+}
+
+function MarkView({ m, exact, px, endless, on, handles }: { m: Mark; exact: 0 | 1 | 2; px: (p: Pt) => Pt; endless: (a: Pt, b: Pt) => ReactNode; on: boolean; handles: Pt[] }) {
+  const { t } = useSova(), L = (a: Pt, b: Pt, c = "") => { const p = px(a), q = px(b); return <line className={c} x1={p.x} y1={p.y} x2={q.x} y2={q.y} />; };
+  const arrow = (tip: Pt, tail: Pt) => { const p = px(tip), q = px(tail); if (dist(p, q) < 1) return null; const u = unit(sub(q, p)), n = { x: -u.y, y: u.x }, b = add(p, mul(u, 11)); return <polygon points={[p, add(b, mul(n, 3.5)), add(b, mul(n, -3.5))].map((x) => `${x.x},${x.y}`).join(" ")} />; };
+  const l = labelAt(m), w = l && px(l);
+  let body: ReactNode = null;
+  if (m.t === "scale") return null;
+  if (m.t === "aid") body = endless(m.a, m.b);
+  else if (m.t === "note") body = <>{L(m.to, m.at)}{arrow(m.at, m.to)}</>;
+  else if (m.m.kind === "distance") {
+    const o = mul(across(m.m), m.off), a = add(m.m.from, o), b = add(m.m.to, o);
+    body = <>{m.m.ext.map(([p, q], i) => <g key={i}>{L(p, q, "thin")}</g>)}{L(m.m.from, a, "thin")}{L(m.m.to, b, "thin")}{L(a, b)}{arrow(a, b)}{arrow(b, a)}</>;
+  } else if (m.m.kind === "radius") body = <>{L(m.m.c, m.m.to)}{L(m.m.to, l!)}{arrow(m.m.to, m.m.c)}</>;
+  else if (m.m.kind === "diameter") body = <>{L(m.m.a, m.m.b)}{L(m.m.b, l!)}{arrow(m.m.a, m.m.b)}{arrow(m.m.b, m.m.a)}</>;
+  else {
+    const c = px(m.m.at), r = m.off * (px({ x: 1, y: 0 }).x - px({ x: 0, y: 0 }).x), a = { x: c.x + m.m.u1.x * r, y: c.y - m.m.u1.y * r }, b = { x: c.x + m.m.u2.x * r, y: c.y - m.m.u2.y * r }, side = m.m.u1.x * m.m.u2.y - m.m.u1.y * m.m.u2.x > 0 ? 0 : 1;
+    body = <>{m.m.ext.map(([p, q], i) => <g key={i}>{L(p, q, "thin")}</g>)}<line className="thin" x1={c.x} y1={c.y} x2={a.x} y2={a.y} /><line className="thin" x1={c.x} y1={c.y} x2={b.x} y2={b.y} /><path d={`M${a.x} ${a.y}A${r} ${r} 0 0 ${side} ${b.x} ${b.y}`} /></>;
+  }
+  const words = m.t === "note" ? m.text : valueText(m, exact);
+  return <g className={`mk ${m.t}${m.id < 0 ? " own" : ""}${on ? " on" : ""}`}>{body}
+    {w && <foreignObject x={w.x - 115} y={w.y - 60} width={230} height={120}><div><span title={m.by && t("markBy", { n: m.by, d: when(m.at_ ?? "") })}>{words}</span></div></foreignObject>}
+    {handles.map((h, i) => <circle key={i} className="hd" cx={px(h).x} cy={px(h).y} r={8} />)}</g>;
+}

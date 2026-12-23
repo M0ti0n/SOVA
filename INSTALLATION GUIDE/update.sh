@@ -23,7 +23,8 @@ echo "=== 3/3 Namestitev in zagon ==="
 systemctl stop sova
 rm -rf $APP/program.old; mv $APP/program $APP/program.old
 tar xzf "$TMP/sova.tar.gz" -C /opt
-chown -R root:root $APP/program
+chown -R root:root $APP/program $APP/risbe
+bash $APP/risbe/setup.sh
 cp $APP/sova.service /etc/systemd/system/sova.service; systemctl daemon-reload
 systemctl start sova
 for i in $(seq 1 60); do health >/dev/null && break; sleep 1; done

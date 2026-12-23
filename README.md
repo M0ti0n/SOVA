@@ -29,7 +29,8 @@ SOVA runs on a Linux server with PostgreSQL, for example the one GNEZDO is on. P
 | `backend/src/Sova.Api` | the server: ASP.NET Core (.NET 10) with PostgreSQL. It serves the web app too |
 | `backend/src/Sova.Api/Data` | the database, as numbered SQL files; each runs once, by itself, when SOVA starts |
 | `frontend` | the web app: React and TypeScript. `npm run build` puts it into the server's `wwwroot` |
-| `tests` | `api_test.py`, `ui_test.py` and `touch_test.py` (fingers and a pen) need a SOVA with an empty database, and `fake_kos.py` |
+| `risbe` | prepares DXF and DWG drawings for the browser: Python with ezdxf; DWG through the free ODA File Converter |
+| `tests` | `api_test.py`, `ui_test.py`, `touch_test.py` (fingers and a pen) and `drawing_test.py` need a SOVA with an empty database, and `fake_kos.py` |
 
 ## The first prototype
 

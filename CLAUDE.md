@@ -1,7 +1,7 @@
 # SOVA: rules for working on this repository
 
 - Read `docs/PLAN.md` first. When a decision is made, move it out of "Open questions" and write it down there.
-- SOVA only reads from KOS and GNEZDO. Never add anything that writes to them.
+- SOVA only reads from KOS, GNEZDO and the orders folder with the drawings. Never add anything that writes to them.
 - Keep the look of the family: Barlow fonts, GNEZDO's shell (top bar, left rail, docked panel) and icon style.
   SOVA's top bar is burnt orange (`#a8430f`).
 - Lead with progress (parts, drawings, sklopi, orders), not with dates. Rarely used settings go behind a … button.
@@ -13,7 +13,7 @@
 - A build: the version in `Sova.Api.csproj` and `frontend/package.json`, the heading in `CHANGES.md`, then GitHub →
   Actions → *Build* → *Run workflow* on `main`. GitHub installs and tests the package and publishes the release only when
   everything passes. A push alone only tests.
-- Before a push, run `tests/api_test.py`, `tests/ui_test.py` and `tests/touch_test.py`, each on an empty database.
+- Before a push, run `tests/api_test.py`, `tests/ui_test.py`, `tests/touch_test.py` and `tests/drawing_test.py`, each on an empty database.
 - Everything must work with a mouse, a finger and a pen: no action only by hover, right click, double click or a key.
 - **SOVA is in Slovenian**, like KOSOVNICE: the app (all texts in `frontend/src/i18n.ts`), `NAVODILA.md`, the installation
   guide and the installer's messages. Use the words KOSOVNICE uses (naročilo, sklop, risba, skrbnik). Code, comments,

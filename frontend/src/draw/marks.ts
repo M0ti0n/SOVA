@@ -1,0 +1,71 @@
+// What is drawn on a drawing in SOVA: dimensions, aid lines, notes and a scale. Positions in mm on the sheet, y up.
+import { add, angleOf, diameterOf, dimensionOf, dist, dot, mul, radiusOf, sub, unit, type Measure, type MeasureResult, type Pick, type Pt } from "./geo";
+import type { Box, Sheet } from "./sheet";
+
+export type Tool = "hand" | "dim" | "round" | "ang" | "aid" | "note" | "scale";
+export type MarkData =
+  /** k: mm on the sheet for 1 mm of the part when it was measured; off: how far the dimension line stands off */
+  | { t: "dim" | "round" | "ang"; picks: Pick[]; m: Measure; k: number; off: number }
+  | { t: "aid"; a: Pt; b: Pt }
+  | { t: "note"; at: Pt; to: Pt; text: string }
+  /** the scale set by hand: of one view, or (box null) of the sheet */
+  | { t: "scale"; box: Box | null; k: number };
+export type Mark = MarkData & { id: number; page: number; by?: string; at_?: string };
+
+const inside = (p: Pt, b: Box) => p.x >= b[0] && p.x <= b[2] && p.y >= b[1] && p.y <= b[3];
+const area = (b: Box) => (b[2] - b[0]) * (b[3] - b[1]);
+export function viewAt(s: Sheet, p: Pt) { return s.views.filter((v) => inside(p, v.box)).sort((a, b) => area(a.box) - area(b.box))[0]; }
+
+/** The scale at a point: set by hand for its view, the view's own, set by hand for the sheet, the sheet's own. */
+export function scaleAt(s: Sheet, marks: Mark[], p: Pt): number | null {
+  const v = viewAt(s, p), by = marks.filter((x) => x.t === "scale");
+  const last = (box: Box | null) => by.filter((x) => String(x.box) === String(box)).at(-1)?.k;
+  return v ? last(v.box) ?? v.k : last(null) ?? s.scale;
+}
+export const pickPoint = (p: Pick): Pt => (p.kind === "point" ? p.p : p.at);
+/**
+ * The point that says which view was measured, so which scale counts; null: the picks lie in different views.
+ * An aid line runs through all views and decides nothing.
+ */
+export function anchor(s: Sheet, picks: Pick[]): Pt | null {
+  const on = picks.filter((p) => !(p.kind === "line" && p.id.startsWith("aid"))).map(pickPoint);
+  if (!on.length) return pickPoint(picks[0]);
+  return on.every((p) => viewAt(s, p) === viewAt(s, on[0])) ? on[0] : null;
+}
+export function measure(t: "dim" | "round" | "ang", p: Pick[]): MeasureResult {
+  if (t === "ang") return angleOf(p[0], p[1]);
+  if (t === "dim") return dimensionOf(p[0], p[1]);
+  return p[0].kind === "round" && p[0].full ? diameterOf(p[0]) : radiusOf(p[0]);
+}
+
+export const scaleText = (k: number) => { const f = (x: number) => String(+x.toFixed(x < 10 ? 2 : 0)).replace(".", ","); return k <= 1 ? `1:${f(1 / k)}` : `${f(k)}:1`; };
+export function valueText(d: MarkData, exact: 0 | 1 | 2): string {
+  if (d.t !== "dim" && d.t !== "round" && d.t !== "ang") return "";
+  const n = (x: number, k: number) => String(+x.toFixed(k)).replace(".", ","), about = exact ? "" : "≈ ", m = d.m;
+  if (m.kind === "angle") return `${about}${n(m.deg, exact)}°`;
+  const mm = (m.kind === "distance" ? m.value : m.kind === "radius" ? m.r : m.d) / d.k;
+  return `${about}${m.kind === "radius" ? "R " : m.kind === "diameter" ? "Ø " : ""}${n(mm, exact)}`;
+}
+
+/** The direction a dimension line stands off to. */
+export const across = (m: Measure): Pt => { if (m.kind !== "distance") return { x: 0, y: 0 }; const d = unit(sub(m.to, m.from)); return { x: -d.y, y: d.x }; };
+/** Where the text of a mark is. */
+export function labelAt(d: MarkData): Pt | null {
+  if (d.t === "note") return d.to;
+  if (d.t === "aid" || d.t === "scale") return null;
+  const m = d.m;
+  if (m.kind === "distance") return add(mul(add(m.from, m.to), 0.5), mul(across(m), d.off));
+  if (m.kind === "radius") return add(m.c, mul(unit(sub(m.to, m.c)), Math.max(m.r / 2, d.off)));
+  if (m.kind === "diameter") return add(mul(add(m.a, m.b), 0.5), mul(unit(sub(m.b, m.a)), d.off));
+  return add(m.at, mul(unit(add(m.u1, m.u2)), d.off));
+}
+/** The label was dragged to p. */
+export function moveLabel(d: MarkData, p: Pt): MarkData {
+  if (d.t === "note") return { ...d, to: p };
+  if (d.t === "aid" || d.t === "scale") return d;
+  const m = d.m;
+  if (m.kind === "distance") return { ...d, off: dot(sub(p, m.from), across(m)) };
+  if (m.kind === "radius") return { ...d, off: Math.max(0, dot(sub(p, m.c), unit(sub(m.to, m.c)))) };
+  if (m.kind === "diameter") return { ...d, off: dot(sub(p, mul(add(m.a, m.b), 0.5)), unit(sub(m.b, m.a))) };
+  return { ...d, off: Math.max(1, dist(p, m.at)) };
+}

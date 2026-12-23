@@ -172,20 +172,25 @@ blueprints. Most are only printed here, not made here. So nothing may depend on 
 
 Left out on purpose: planning by dates, time and performance per worker, machine efficiency figures, costs, stock.
 
-## Viewing and inspecting drawings (wanted, not built)
+## Viewing and inspecting drawings (built, before real drawings were tried)
 
 - SOVA reads the files itself, **read-only**, from the order's folder on the file server (`<orders>/<order number …>/RISBE`),
   with the rules KOS uses for printing (`kos/risbe.py`: order folder, file names, ZR). No call in KOS is needed.
 - PDF is shown as it is; DWG and DXF are drawn (DWG through ODA). What cannot be drawn can be downloaded.
-- **Tools on the drawing:** dimension, diameter, radius, angle, and aid lines, with snapping. GNEZDO has them as modules
-  without a user interface: `frontend/src/import/measure.ts` and `draw.ts` (they need `geometry.ts` and
-  `job/detMath.ts`). They need lines, so they work on DWG, DXF and PDF made by CAD.
-- **Scale:** each view of a sheet has its own. From DWG and DXF it is read from the view; otherwise the user clicks two
-  points of a known dimension.
+- **Tools on the drawing:** dimension, diameter, radius, angle, and aid lines, with snapping. The geometry is
+  GNEZDO's (`frontend/src/import/measure.ts` and `draw.ts` there, `frontend/src/draw/geo.ts` here). It needs lines, so it
+  works on DWG, DXF and PDF made by CAD.
+- **Scale:** each view of a sheet has its own. From DWG and DXF it is read from the view, and the drawing's own
+  dimensions decide when they agree on another one; otherwise the user clicks two points of a known dimension.
+  SOVA refuses to measure from one view to another.
 - **Scans** have no lines to snap to and are often warped: measuring there is only approximate and is marked with ≈.
 - The dimension written on the drawing always counts, not the measured one. Every measured value looks different from
   the drawing's own dimensions.
-- What is drawn is kept in SOVA, never in the file.
+- What is drawn is kept in SOVA (table `mark`), never in the file. It is temporary until someone who runs the floor presses
+  *Shrani*; then everybody sees it. Everybody can measure. (Proposed and built so; not confirmed by the owner yet.)
+- `risbe/risba.py` prepares DWG and DXF on the server: the picture, the lines and the scales. The Inventor part comes from
+  KOS. The results are kept in `data/cache` and left out of the backup.
+- **To check with real drawings:** the scale of Inventor views, DWG through ODA, old drawings with many sheets in one file.
 - **Mouse, fingers and pen from the start.** Only the geometry comes from GNEZDO; its screen leans on right click, Ctrl,
   Shift and Esc, so the controls are written new:
   - Fingers: one moves the sheet, two zoom, also while a tool is on. With a tool on, a finger that rests brings up a
@@ -194,7 +199,7 @@ Left out on purpose: planning by dates, time and performance per worker, machine
   - `findSnap` takes its reach as a number: wider for a finger than for a mouse or a pen. The snap found is shown by name.
   - A placed point can be dragged to correct it. Buttons on the screen for Undo, Cancel, Done and Delete; big enough for
     a thumb. Numbers through the number keypad.
-  - **Settings, proposed:** SOVA tells mouse, finger and pen apart by itself at every touch, so nothing has to be chosen.
+  - **Settings (decided):** SOVA tells mouse, finger and pen apart by itself at every touch, so nothing has to be chosen.
     An override and the button size (normal / large, for gloves) are kept **per device**, not per user: the same person
     uses a PC and a tablet. Override: automatic / mouse and keyboard / fingers / pen (fingers then never draw).
     With a keyboard, the drawing also has shortcuts (Esc, Enter, Delete, Ctrl+Z), always next to buttons.

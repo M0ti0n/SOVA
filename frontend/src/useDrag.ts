@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
+import { device, kindOf } from "./device";
 
-interface Drag { el: HTMLElement; item?: number; person?: number; id: number; x: number; y: number; hold?: number; ghost?: HTMLElement }
+interface Drag { el: HTMLElement; item?: number; person?: number; id: number; x: number; y: number; hold?: number; ghost?: HTMLElement; now: boolean }
 /** How long a finger or a pen rests on a card to pick it up [ms]; moving sooner scrolls the list under it. */
 const HOLD = 220;
 /** So near the edge of the floor [px] a drag scrolls it, to reach zones that are off the screen. */
@@ -10,6 +11,7 @@ const SPEED = 600;
 
 /**
  * Dragging cards and people. A mouse drags at once; a finger or a pen holds for a moment first, so that a swipe still scrolls.
+ * With "pen" chosen in the settings of the device, the pen drags at once too.
  * A second finger drops the drag and nothing moves. Elements carry data-c (card), data-w (person), data-z (zone), data-list (the panel).
  */
 export function useDrag(on: boolean, drop: (d: { item?: number; person?: number }, target: { zone?: number; list: boolean }) => void) {
@@ -76,7 +78,7 @@ export function useDrag(on: boolean, drop: (d: { item?: number; person?: number 
       const el = (e.target as Element).closest<HTMLElement>("[data-c],[data-w]");
       if (e.button || !e.isPrimary || !el || el.closest("dialog,.editing")) return;
       at = { x: e.clientX, y: e.clientY };
-      d = { el, item: el.dataset.c ? +el.dataset.c : undefined, person: el.dataset.w ? +el.dataset.w : undefined, id: e.pointerId, ...at };
+      d = { el, item: el.dataset.c ? +el.dataset.c : undefined, person: el.dataset.w ? +el.dataset.w : undefined, id: e.pointerId, ...at, now: e.pointerType === "mouse" || (device.input === "pen" && kindOf(e) === "pen") };
       if (e.pointerType !== "mouse") d.hold = window.setTimeout(lift, HOLD);
     };
     const move = (e: PointerEvent) => {
@@ -84,7 +86,7 @@ export function useDrag(on: boolean, drop: (d: { item?: number; person?: number 
       at = { x: e.clientX, y: e.clientY };
       if (!d.ghost) {
         const far = Math.hypot(at.x - d.x, at.y - d.y);
-        if (e.pointerType === "mouse") { if (far >= 6) lift(); }
+        if (d.now) { if (far >= 6) lift(); }
         else if (far > 10) stop();   // a swipe: the list scrolls
         return;
       }
@@ -96,7 +98,7 @@ export function useDrag(on: boolean, drop: (d: { item?: number; person?: number 
       if (x && e.type === "pointerup") cb.current(x, under());
     };
     const click = (e: MouseEvent) => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } };   // the end of a drag is not a click
-    const still = (e: TouchEvent) => { if (d?.ghost && e.cancelable) e.preventDefault(); };   // a picked up card moves, the page does not
+    const still = (e: TouchEvent) => { if ((d?.ghost || d?.now) && e.cancelable) e.preventDefault(); };   // a picked up card moves, the page does not
     const menu = (e: Event) => { if (d) e.preventDefault(); };   // holding a finger down opens no menu
     const quiet = { capture: true, passive: false };
     document.addEventListener("pointerdown", down); document.addEventListener("pointermove", move);

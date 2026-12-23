@@ -31,6 +31,76 @@ Na koncu se izpiše naslov, na primer `http://192.168.1.10:8095`.
 
 SOVA iz KOS samo bere.
 
+## 4. Risbe
+
+SOVA odpira risbe iz mape naročil na strežniku Windows. Pričakuje mape `številka naročila …` in v njih mapo `RISBE`.
+Datotek nikoli ne spreminja.
+
+1. Na strežniku Windows naredi uporabnika, na primer `sova-branje`, ki lahko mapo naročil **samo bere**.
+2. Na strežniku SOVE namesti podporo za mape Windows in naredi mapo, kamor bo priklopljena:
+
+```
+sudo apt-get install -y cifs-utils
+```
+
+```
+sudo mkdir -p /mnt/narocila
+```
+
+3. Shrani ime in geslo tega uporabnika. Odpri datoteko:
+
+```
+sudo nano /etc/sova-risbe
+```
+
+   Vpiši dve vrstici in shrani (Ctrl+O, Enter, Ctrl+X):
+
+   ```
+   username=sova-branje
+   password=GESLO
+   ```
+
+```
+sudo chmod 600 /etc/sova-risbe
+```
+
+4. Dodaj priklop. Zamenjaj `STREZNIK` in `narocila` s svojima; presledek v imenu mape napiši kot `\040`:
+
+```
+echo '//STREZNIK/narocila /mnt/narocila cifs ro,credentials=/etc/sova-risbe,uid=sova,iocharset=utf8,soft,nofail,_netdev,x-systemd.automount 0 0' | sudo tee -a /etc/fstab
+```
+
+```
+sudo systemctl daemon-reload
+```
+
+```
+sudo mount /mnt/narocila
+```
+
+```
+ls /mnt/narocila
+```
+
+   Izpisati se morajo mape naročil.
+
+5. V SOVI odpri *Nastavitve → Mapa z risbami*, vpiši `/mnt/narocila` in klikni *Preveri in shrani*. Pod tem piše, katere
+   vrste risb delujejo.
+
+**Za DWG** prenesi brezplačni *ODA File Converter* za Ubuntu (datoteka `.deb`, 64-bit) z
+<https://www.opendesign.com/guestfiles/oda_file_converter> na strežnik in ga namesti. V zadnjem ukazu vpiši pravo ime
+datoteke:
+
+```
+sudo apt-get install -y xvfb
+```
+
+```
+sudo apt-get install -y ./ODAFileConverter.deb
+```
+
+PDF, slike in DXF delujejo brez njega.
+
 ## Posodobitev
 
 ```

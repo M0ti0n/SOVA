@@ -1,0 +1,102 @@
+"""Drawings: found in the orders folder, opened, measured with a mouse, fingers and a pen, saved. On an EMPTY database; same variables as ui_test.py,
+and DRAWINGS: an empty folder SOVA can read, for the sample drawings. DXF needs ezdxf (pip install ezdxf) here and on the server."""
+import json, os, re, urllib.request, http.cookiejar
+from playwright.sync_api import sync_playwright, expect
+import sample_drawings
+B = os.environ.get("SOVA_URL", "http://127.0.0.1:8095"); KOS = os.environ.get("KOS_URL", "http://127.0.0.1:8099"); KEY = os.environ.get("KOS_KEY", "kos_test"); DIR = os.environ.get("DRAWINGS", "/tmp/sova-narocila")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots"); os.makedirs(OUT, exist_ok=True)
+sample_drawings.main(DIR); ok = lambda s: print("ok ", s)
+
+op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+def call(m, p, d=None, want=200, who=op):
+    r = urllib.request.Request(B + "/api" + p, method=m, data=None if d is None else json.dumps(d).encode(), headers={"Content-Type": "application/json"})
+    try: x = who.open(r); code, body = x.status, x.read()
+    except urllib.error.HTTPError as e: code, body = e.code, e.read()
+    assert code == want, (m, p, code, body[:300]); return json.loads(body) if body[:1] in b"{[" and body else body
+q = urllib.parse.quote
+call("POST", "/auth/signin", {"name": "Admin", "password": ""}); call("POST", "/users", {"name": "Zaslon", "role": "viewer"}); call("PUT", "/settings/kos", {"url": KOS, "key": KEY})
+kid = next(o["kosId"] for o in call("GET", "/kos/orders?q=0668")["orders"] if o["number"] == "N26-0668"); oid = call("POST", "/orders", {"kosId": kid})["id"]
+assert call("GET", f"/orders/{oid}/files", want=400)["code"] == "drawingsNotSet"
+for bad, code in ((r"\\server\narocila", "drawingsPath"), ("narocila", "drawingsPath"), ("/ni/te/mape", "drawingsFolder")): assert call("PUT", "/settings/drawings", {"path": bad}, 400)["code"] == code
+assert call("PUT", "/settings/drawings", {"path": DIR})["folders"] == 2; tools = call("GET", "/settings/drawings")["tools"]; assert tools["dxf"], tools
+f = call("GET", f"/orders/{oid}/files")
+assert f["of"]["1606-10-01"] == ["1606-10-01.pdf", "1606-10-01 Plosca.dxf"] and f["of"]["1606-20-01"] == ["1606-20-01_star nacrt.pdf"], f["of"]
+assert set(f["missing"]) == {"1606-10-03", "1606-10-04", "1606-20-02"} and f["other"] == ["scan001.pdf"] and len(f["files"]) == 5, f; ok("finds the order's folder and its drawings, lists what is missing and what is left over")
+for bad in ("../../../../etc/passwd", "/etc/passwd", "zapiski.txt", "~$zacasna.dxf", "", "../RISBE/scan001.pdf"): assert call("GET", f"/orders/{oid}/file?name={q(bad)}", want=404)["code"] == "fileGone"
+before = {n: (os.path.getmtime(p), open(p, "rb").read()) for r, _, fs in os.walk(DIR) for n in fs for p in [os.path.join(r, n)]}
+view = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())); call("POST", "/auth/signin", {"name": "Zaslon", "password": ""}, who=view)
+assert call("POST", f"/orders/{oid}/marks", {"file": "scan001.pdf", "page": 0, "marks": [{"t": "aid"}]}, 403, view)["code"] == "viewOnly"; call("GET", "/settings/drawings", want=403, who=view); call("GET", f"/orders/{oid}/sheets?name={q('1606-10-02.dxf')}", who=view)
+assert call("GET", f"/orders/{oid}/files", want=401, who=urllib.request.build_opener())["code"] == "signInFirst"; ok("no other file can be opened, viewers cannot save, strangers see nothing")
+
+errors = []
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path=os.environ.get("CHROME") or None, args=["--no-sandbox"])
+    def page(user, **k):
+        c = b.new_context(viewport={"width": 1280, "height": 800}, locale="sl-SI", **k); g = c.new_page(); g.set_default_timeout(10000)
+        g.on("pageerror", lambda e: errors.append(str(e))); g.on("console", lambda m: errors.append(m.text) if m.type == "error" and "401" not in m.text else None)
+        g.goto(B); g.get_by_label("Ime").fill(user); g.get_by_role("button", name="Prijava").click(); expect(g.locator("#hall")).to_be_visible(); return c, g
+    class V:
+        """the drawing on the screen: positions in mm on the sheet"""
+        def __init__(s, g, w, h): s.g, s.w, s.h = g, w, h; s.d = g.locator("dialog.view"); s.sheet = s.d.locator(".sheet"); s.fit()
+        def fit(s): s.d.get_by_role("button", name="Cel list").click(); r = s.sheet.bounding_box(); s.r = r; s.s = min((r["width"] - 16) / s.w, (r["height"] - 16) / s.h); s.ox = r["x"] + (r["width"] - s.w * s.s) / 2; s.oy = r["y"] + (r["height"] + s.h * s.s) / 2; s.g.wait_for_timeout(300)
+        def at(s, x, y, dx=0, dy=0): return s.ox + x * s.s + dx, s.oy - y * s.s + dy
+        def tool(s, n): s.d.locator("nav").get_by_role("button", name=n, exact=True).click()
+        def click(s, *a): s.g.mouse.move(*s.at(*a)); s.g.mouse.down(); s.g.mouse.up()
+        def labels(s): return s.d.locator(".mk span").all_inner_texts()
+        def want(s, *l): expect(s.d.locator(".mk span")).to_have_text(list(l))
+        def btn(s, n): return s.d.get_by_role("button", name=n)
+    def openfile(g, sklop, no, file):
+        g.locator("#left").get_by_role("button", name=sklop, exact=False).click(); g.locator("#det").get_by_role("button", name=no, exact=False).click(); g.locator("dialog").get_by_role("button", name=file, exact=False).first.click(); expect(g.locator("dialog.view .over")).to_be_visible(timeout=30000)
+    def pick(v, name): v.d.get_by_label("Datoteka").select_option(name); expect(v.d.locator(".over")).to_be_visible(timeout=30000); v.g.wait_for_timeout(300)
+
+    c, g = page("Admin")
+    openfile(g, "Hopper body", "1606-10-01", "1606-10-01.pdf"); pick(V(g, 420, 297), "1606-10-01 Plosca.dxf"); v = V(g, 420, 297); expect(v.d.locator(".sc")).to_have_text("Merilo: 1:5, 1:2")
+    # the plate is 850 x 400 at 1:5: its corners lie at 45,160 and 215,240 on the sheet; the pointer is a few pixels off
+    v.tool("Mera"); v.click(45, 160, 5, 4); v.click(215, 160, -4, 5); v.want("850"); v.click(45, 200, 0, 0) ; v.d.locator("footer").get_by_role("button", name="Prekliči").click()
+    v.click(100, 160, 0, 3); v.click(120, 240, 0, 4); v.want("850", "400"); ok("snaps to corners and lines, reads the 1:5 of the view")
+    v.tool("Ø in R"); v.click(57, 172, 2.2 * v.s + 2, 0); v.want("850", "400", "Ø 22"); v.click(295 + 25 + 8, 0, 0, 0); v.want("850", "400", "Ø 22")
+    v.tool("Mera"); v.click(45, 160); v.click(320, 200); expect(v.d.get_by_role("status")).to_have_text("Točki sta v različnih pogledih risbe."); v.want("850", "400", "Ø 22"); ok("circles; refuses to measure from one view to another")
+    v.tool("Kot"); v.click(130, 160, 0, 2); v.click(215, 200, 2, 0); assert "90°" in v.labels()
+    v.tool("Pomožna črta"); v.click(57, 172, 3, 3); v.click(57, 228, 3, 3); expect(v.d.locator(".mk.aid line")).to_have_count(1)
+    v.tool("Mera"); v.click(57, 262, 4, 0); v.click(215, 160, 0, 0); assert "790" in v.labels(), v.labels(); ok("angle, an aid line, and a dimension from the aid line")
+    v.tool("Opomba"); v.click(203, 228); v.d.get_by_label("Opomba", exact=True).last.fill("Preveri to luknjo"); v.btn("V redu").click(); assert "Preveri to luknjo" in v.labels(); g.screenshot(path=f"{OUT}/20-drawing.png")
+    v.tool("Izberi"); n = len(v.labels()); first = v.d.locator(".mk.dim span").first.bounding_box(); g.mouse.click(first["x"] + 10, first["y"] + 8); expect(v.d.get_by_role("status")).to_contain_text("Še ni shranjeno")
+    a = v.at(215, 160); g.mouse.move(*a); g.mouse.down(); g.mouse.move(*v.at(203, 172, 3, 3), steps=5); g.mouse.up(); expect(v.d.locator(".mk.dim span").first).not_to_have_text("850"); ok("corrects a point by dragging it")
+    g.keyboard.press("Delete"); assert len(v.labels()) == n - 1; v.d.locator("nav button").first.press("Control+z"); assert len(v.labels()) == n - 2; ok("delete and undo with keys")
+    v.btn("Zapri").click(); expect(v.d.get_by_text("Neshranjenih oznak", exact=False)).to_be_visible(); v.d.locator(".ask").get_by_role("button", name="Shrani", exact=True).click(); expect(v.d).to_have_count(0); expect(g.locator("dialog")).to_be_visible()
+    c2, g2 = page("Zaslon", has_touch=True); openfile(g2, "Hopper body", "1606-10-01", "1606-10-01.pdf"); w = V(g2, 420, 297); pick(w, "1606-10-01 Plosca.dxf"); w.fit(); w.want("400", "Ø 22", "90°", "790"); expect(w.btn("Shrani")).to_have_count(0); ok("saved for everyone; who can only look, measures but cannot save")
+
+    # fingers and a pen, on the viewer's tablet
+    cdp = c2.new_cdp_session(g2); touch = lambda k, *pts: cdp.send("Input.dispatchTouchEvent", {"type": k, "touchPoints": [{"x": x, "y": y, "id": i} for i, (x, y) in enumerate(pts)]})
+    def rest(a, z, shot=None):
+        touch("touchStart", a); g2.wait_for_timeout(300)
+        for i in range(1, 6): touch("touchMove", (a[0] + (z[0] - a[0]) * i / 5, a[1] + (z[1] - a[1]) * i / 5)); g2.wait_for_timeout(16)
+        expect(w.d.locator(".lens")).to_be_visible()
+        if shot: g2.wait_for_timeout(200); g2.screenshot(path=f"{OUT}/{shot}.png")
+        touch("touchEnd"); g2.wait_for_timeout(50)
+    w.tool("Mera"); rest(w.at(60, 190), w.at(45, 160, 10, 8), "21-finger"); expect(w.d.locator(".lens")).to_have_count(0); rest(w.at(200, 190), w.at(215, 160, -12, 6)); w.want("400", "Ø 22", "90°", "790", "850"); ok("a resting finger brings up the magnifier; lifting places the point")
+    x0 = w.d.locator(".mk.dim span").first.bounding_box()["x"]; a = w.at(300, 60); touch("touchStart", a)
+    for i in range(1, 9): touch("touchMove", (a[0] - 12 * i, a[1])); g2.wait_for_timeout(16)
+    touch("touchEnd"); g2.wait_for_timeout(100); assert abs(x0 - 96 - w.d.locator(".mk.dim span").first.bounding_box()["x"]) < 14; w.want("400", "Ø 22", "90°", "790", "850"); ok("a moving finger moves the sheet, also with a tool on")
+    touch("touchStart", (600, 400)); g2.wait_for_timeout(300); touch("touchStart", (600, 400), (700, 400)); touch("touchMove", (550, 400), (750, 400)); touch("touchEnd"); g2.wait_for_timeout(100); expect(w.btn("Prekliči")).to_have_count(0); w.want("400", "Ø 22", "90°", "790", "850"); ok("a second finger cancels the point; two fingers zoom")
+    w.fit(); pen = lambda k, a, n=1: cdp.send("Input.dispatchMouseEvent", {"type": k, "x": a[0], "y": a[1], "button": "left" if k != "mouseMoved" or n else "none", "buttons": n, "clickCount": 1, "pointerType": "pen"})
+    w.btn("Razveljavi").click(); w.tool("Mera"); pen("mouseMoved", w.at(45, 240, 5, 5), 0); expect(w.d.locator(".now text")).to_have_text("konec")
+    for a in (w.at(45, 240, 4, 3), w.at(215, 240, -3, 4)): pen("mousePressed", a); pen("mouseReleased", a, 0)
+    w.want("400", "Ø 22", "90°", "790", "850"); t = w.at(100, 100); touch("touchStart", t); g2.wait_for_timeout(350); expect(w.d.locator(".lens")).to_have_count(0); touch("touchEnd"); expect(w.btn("Prekliči")).to_have_count(0); ok("the pen shows the snap before it touches and draws at once; after it, fingers draw nothing")
+
+    # a PDF with lines, and a scan
+    pick(w, "1606-10-01.pdf"); w.fit(); expect(w.d.locator(".sc")).to_contain_text("ni nastavljeno"); w.tool("Mera"); expect(w.d.get_by_role("status")).to_contain_text("nima podatka o merilu")
+    w.click(60, 100, 4, 3); w.click(230, 100, -3, 4); w.d.get_by_label("Prava mera [mm]").fill("850"); w.btn("V redu").click(); expect(w.d.locator(".sc")).to_have_text("Merilo: 1:5"); w.click(60, 180, 3, 3); w.click(60, 100, 3, 3); w.want("400"); w.tool("Ø in R"); w.click(190, 140, 10 * w.s, 0); w.want("400", "Ø 100"); g2.screenshot(path=f"{OUT}/22-pdf.png"); ok("a PDF: scale from one known dimension, then exact snapping")
+    pick(w, "scan001.pdf"); w.h = 297; w.fit(); expect(w.d.get_by_role("status")).to_contain_text("približne"); w.tool("Merilo"); w.click(70.6, 190); w.click(317.3, 190); w.d.get_by_label("Prava mera [mm]").fill("700"); w.btn("V redu").click(); w.click(70.6, 190); w.click(70.6, 85); assert w.labels()[0].startswith("≈ 29") or w.labels()[0].startswith("≈ 30"), w.labels(); g2.screenshot(path=f"{OUT}/23-scan.png"); ok("a scan: measured values are marked as approximate")
+    pick(w, "1606-10-02.dxf"); w.w, w.h = 884.2, 574.93; w.fit(); w.tool("Mera"); w.click(17.1, 77.4, 3, 3); w.click(867.1, 77.4, -3, 3); w.want("850"); ok("an old drawing without sheets, 1:1")
+    w.btn("Zapri").click(); expect(w.d).to_have_count(0)
+
+    # settings of the device
+    g2.locator("dialog").get_by_role("button", name="Zapri").first.click(); g2.get_by_role("button", name="SOVA", exact=False).first.click(); g2.get_by_role("button", name="Nastavitve", exact=True).click(); g2.get_by_role("button", name="Ta naprava").click(); g2.get_by_label("Velikost gumbov").select_option("large"); g2.get_by_label("Način dela").select_option("touch"); g2.screenshot(path=f"{OUT}/24-device.png")
+    h = g2.get_by_role("button", name="Hala").bounding_box()["height"]; assert h >= 50, h; g2.reload(); assert g2.evaluate("[document.documentElement.dataset.size, document.documentElement.dataset.input].join()") == "large,touch"; g2.screenshot(path=f"{OUT}/25-large.png")
+    assert g.evaluate("document.documentElement.dataset.size") == "normal"; openfile(g2, "Hopper body", "1606-10-01", "Plosca.dxf"); w = V(g2, 420, 297); w.tool("Mera"); pen("mousePressed", w.at(45, 160, 12, 9)); g2.wait_for_timeout(300); expect(w.d.locator(".lens")).to_be_visible(); g2.screenshot(path=f"{OUT}/26-large-drawing.png"); pen("mouseReleased", w.at(45, 160, 12, 9), 0); ok("settings stay on the device; with Prsti a pen gets the magnifier too")
+    g2.set_viewport_size({"width": 390, "height": 844}); g2.wait_for_timeout(500); w.fit(); g2.screenshot(path=f"{OUT}/27-phone.png"); assert g2.evaluate("document.documentElement.scrollWidth") <= 390
+    b.close()
+assert not errors, errors
+assert before == {n: (os.path.getmtime(p), open(p, "rb").read()) for r, _, fs in os.walk(DIR) for n in fs for p in [os.path.join(r, n)]}; ok("nothing in the orders folder was changed")
+print("\ndrawings work")

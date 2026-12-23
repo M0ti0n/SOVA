@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { api, type DrawingFull, type Item, type KosOrder, type Order, type Person, type Zone } from "./api";
-import { useSova } from "./ctx";
+import { api, ApiError, type DrawingFull, type Item, type KosOrder, type Order, type Person, type Zone } from "./api";
+import { errorText, useSova } from "./ctx";
 import { facts, isBuilt, itemName, itemsOf, orderOf, pName, STEPS, when } from "./logic";
 
 export const link = (u: string) => (/^https?:\/\//.test(u) ? u : undefined);
@@ -61,6 +61,20 @@ export function RouteDialog({ i, now }: { i: Item; now?: string }) {
   );
 }
 
+interface OrderFiles { folder: boolean; files: { name: string; kind: string; marks: number }[]; of: Record<string, string[]>; missing: string[]; other: string[] }
+/** The drawing files of an order; of one drawing when its number is given. */
+function Files({ ord, no }: { ord: number; no?: string }) {
+  const { t, me, view } = useSova(), [r, setR] = useState<OrderFiles | string | null>(null);
+  useEffect(() => { let on = true; api<OrderFiles>("GET", `/orders/${ord}/files`).then((x) => { if (on) setR(x); }).catch((e: unknown) => { if (on) setR(e instanceof ApiError && e.code === "drawingsNotSet" ? (me.role === "admin" ? t("drawingsNotSetAdmin") : "") : errorText(e)); }); return () => { on = false; }; }, [ord, t, me.role]);
+  if (r === null) return <p className="sm">{t("readingFiles")}</p>;
+  if (typeof r === "string") return r ? <p className="sm">{r}</p> : null;
+  if (!r.folder) return <p className="sm">{t("noFolder")}</p>;
+  const marks = (n: string) => r.files.find((f) => f.name === n)?.marks ?? 0;
+  const list = (names: string[], main: boolean) => <div className="row">{names.slice(0, 30).map((n, i) => <button key={n} type="button" className={`btn${main && !i ? " main" : ""}`} onClick={() => view(ord, n)}>{main && !i ? t("openDrawing") + ": " : ""}{n}{marks(n) > 0 && ` · ${t("nMarks", { n: marks(n) })}`}</button>)}</div>;
+  if (no !== undefined) return r.of[no]?.length ? list(r.of[no], true) : <p className="bad">{t("noFile")}</p>;
+  return <>{r.missing.length > 0 && <p className="bad">{t("filesMissing", { l: r.missing.join(", ") })}</p>}{r.other.length > 0 && <><p className="sm">{t("filesOther")}</p>{list(r.other, false)}</>}{!r.missing.length && <p className="good">{t("filesAll")}</p>}</>;
+}
+
 export function OrderDialog({ o: o0 }: { o: Order }) {
   const { t, s, can, act, close, ask, say, fail, reload } = useSova(), o = s.orders.find((x) => x.id === o0.id), [busy, setBusy] = useState(false);
   if (!o) return null;
@@ -77,6 +91,8 @@ export function OrderDialog({ o: o0 }: { o: Order }) {
       {itemsOf(s, o).some(isBuilt) && <><label>{t("whenWelded")}<select disabled={!can} value={o.delivery} onChange={(e) => set({ delivery: e.target.value })}>{(["open", "asm", "weld"] as const).map((k) => <option key={k} value={k}>{t(`dl.${k}`)}</option>)}</select></label><p className="sm">{facts(t, s, o)}</p></>}
       {o.delivery === "asm" && <label className="chk"><input type="checkbox" disabled={!can} checked={o.hwReminder} onChange={(e) => set({ hwReminder: e.target.checked })} />{t("hwRemind")}</label>}
       <label>{t("due")}<input type="date" disabled={!can} defaultValue={o.due ?? ""} onBlur={(e) => { if (e.target.value !== (o.due ?? "")) set({ due: e.target.value }); }} /></label>
+      <div className="grp">{t("filesTitle")}</div>
+      <Files ord={o.id} />
       <p className="sm">{t("synced", { t: when(o.syncedAt) })}{link(o.url) && <> · <a href={link(o.url)} target="_blank" rel="noreferrer">{t("openKos")}</a></>}</p>
       <div className="row"><button className="btn main" onClick={close}>{t("close")}</button>
         {can && <><button className="btn" disabled={busy} onClick={() => void refresh()}>{t(busy ? "reading" : "refreshKos")}</button>
@@ -120,6 +136,7 @@ export function DrawingDialog({ id }: { id: number }) {
       <h2>{d.no} {d.name}</h2>
       <p>{orderOf(s, i).number} {itemName(t, i)}, {t("pieces", { n: d.qty })}{d.parent && ` · ${t("partOf", { p: d.parent })}`}{link(d.url) && <> · <a href={link(d.url)} target="_blank" rel="noreferrer">{t("openKos")}</a></>}</p>
       <p className={w.ok ? "good" : ""}>{d.confirmed ? t("byHand") + " " : ""}{w.ok ? t("drawingComplete") : !d.bom ? t("drawingNoBom") : t("missing", { l: open.map((p) => p.pos || p.name).slice(0, 12).join(", ") + (open.length > 12 ? " …" : "") })}</p>
+      <Files ord={i.ordId} no={d.no} />
       <ul className="parts tall">{d.parts.map((p) => (
         <li key={p.id} className={p.kind === "N" ? "off" : p.done ? "good" : ""}>
           <b className="pos">{p.pos}</b>

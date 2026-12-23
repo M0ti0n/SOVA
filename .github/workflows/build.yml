@@ -30,6 +30,7 @@ jobs:
           echo "version=$v" >> "$GITHUB_OUTPUT"
           dotnet publish backend/src/Sova.Api -c Release -r linux-x64 --self-contained true -p:DebugType=none -p:SourceRevisionId=$GITHUB_SHA -o out/sova/program
           cp packaging/config.example.json packaging/sova.service out/sova/
+          mkdir out/sova/risbe && cp risbe/risba.py risbe/setup.sh out/sova/risbe/
           tar czf out/sova-server-linux.tar.gz -C out sova
           ls -la out
       - name: Install it as on a real server
@@ -57,6 +58,13 @@ jobs:
           sudo systemctl stop sova && sudo -u postgres dropdb sova && sudo -u postgres createdb -O sova -E UTF8 -T template0 sova && sudo systemctl start sova
           for i in $(seq 30); do curl -fs localhost:8095/api/health && break; sleep 1; done
           CHROME=$(which google-chrome) python3 tests/touch_test.py
+      - name: Drawings
+        run: |
+          sudo systemctl stop sova && sudo -u postgres dropdb sova && sudo -u postgres createdb -O sova -E UTF8 -T template0 sova && sudo systemctl start sova
+          for i in $(seq 30); do curl -fs localhost:8095/api/health && break; sleep 1; done
+          pip install --quiet --break-system-packages ezdxf==1.4.5
+          sudo install -d -o $USER /srv/narocila-test
+          DRAWINGS=/srv/narocila-test CHROME=$(which google-chrome) python3 tests/drawing_test.py
       - name: Messages of the server
         if: always()
         run: sudo journalctl -u sova --no-pager | tail -60
