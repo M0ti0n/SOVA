@@ -49,6 +49,11 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
             using var inner = JsonDocument.Parse(text);
             return inner.RootElement.Clone();
         }
+        catch (HttpRequestException e) when (e.HttpRequestError == HttpRequestError.SecureConnectionError)
+        {
+            log.LogWarning(e, "The certificate of KOS at {Url} is not accepted", k.Url);
+            throw new Refused("kosCertificate", new { url = k.Url });
+        }
         catch (HttpRequestException e)
         {
             log.LogWarning(e, "KOS does not answer at {Url}", k.Url);

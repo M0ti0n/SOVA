@@ -26,8 +26,8 @@ Na koncu se izpiše naslov, na primer `http://192.168.1.10:8095`.
 ## 3. Povezava s KOS
 
 1. V KOS odpri *Administracija → AI dostop (MCP)*, ga vklopi in naredi ključ z imenom SOVA.
-2. V SOVI odpri *Nastavitve → Povezava s KOS*, vpiši naslov KOS (na primer `http://192.168.1.11:8080`) in ključ ter klikni
-   *Preveri in shrani*.
+2. V SOVI odpri *Nastavitve → Povezava s KOS*, vpiši naslov, na katerem KOS odpiraš v brskalniku (na primer
+   `http://192.168.1.11:8080`), in ključ ter klikni *Preveri in shrani*. Naslov s `https` dela po koraku 5.
 
 SOVA iz KOS samo bere.
 
@@ -100,6 +100,31 @@ sudo apt-get install -y ./ODAFileConverter.deb
 ```
 
 PDF, slike in DXF delujejo brez njega.
+
+## 5. HTTPS (priporočeno)
+
+Brez tega brskalnik kaže »Ni varno« in SOVE ni mogoče namestiti kot aplikacijo. SOVA uporabi isti Caddy in isti
+certifikat strežnika kot GNEZDO in KOS, na vratih 8444:
+
+```
+wget -O sova-https.sh "https://raw.githubusercontent.com/M0ti0n/SOVA/main/INSTALLATION%20GUIDE/https.sh"
+```
+
+```
+sudo bash sova-https.sh
+```
+
+Enter sprejme ime in naslov strežnika. SOVA je nato na `https://STREZNIK:8444`; `http://STREZNIK:8095` dela še naprej.
+
+* **Računalniki, ki že zaupajo certifikatu GNEZDA ali KOS, ne potrebujejo nič novega.** Za druge skripta na koncu izpiše
+  ukaz, ki ga na vsakem zaženeš enkrat. Nato povsem zapri Edge.
+* **Tablica ali telefon z Androidom** (imena menijev se med napravami malo razlikujejo):
+  1. V Chromu odpri `http://NASLOV-STREZNIKA/ca.crt` in shrani datoteko.
+  2. Odpri *Nastavitve → Varnost → Več varnostnih nastavitev → Namesti iz pomnilnika naprave → Certifikat CA*, potrdi
+     opozorilo in izberi datoteko.
+  3. V Chromu odpri `https://NASLOV-STREZNIKA:8444`. Kot aplikacija: meni ⋮ → *Dodaj na začetni zaslon*.
+* **Kot aplikacija na računalniku:** Edge ⋯ → *Aplikacije* → *Namesti to spletno mesto kot aplikacijo*.
+* Če GNEZDOV `https.sh` pozneje zaženeš znova, znova zaženi tudi tega: GNEZDO nastavitve za Caddy napiše na novo.
 
 ## Posodobitev
 

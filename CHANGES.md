@@ -2,7 +2,10 @@
 
 ## Next build
 
-Nothing yet.
+- **HTTPS:** `INSTALLATION GUIDE/https.sh` puts SOVA on `https://<server>:8444`, behind the same Caddy and the same certificate
+  as GNEZDO and KOS. SOVA can also read from KOS over https, and says plainly when it does not trust a certificate
+- SOVA can be installed as an app, on a PC, a tablet and a phone
+- Links into KOS open on the address KOS has in the settings, also after it changes
 
 ## SOVA 0.1.0 · 2026-12-23
 

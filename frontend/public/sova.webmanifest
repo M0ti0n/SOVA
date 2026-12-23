@@ -1,0 +1,2 @@
+{ "name": "SOVA", "short_name": "SOVA", "lang": "sl", "start_url": "/", "display": "standalone", "background_color": "#e3eae9", "theme_color": "#a8430f",
+  "icons": [{ "src": "/sova-icon-512.png", "sizes": "512x512", "type": "image/png" }, { "src": "/sova-icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "/sova-icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

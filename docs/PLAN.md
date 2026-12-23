@@ -164,7 +164,7 @@ blueprints. Most are only printed here, not made here. So nothing may depend on 
 - **Scanning with a phone** reads only the drawing number, not the whole drawing. SOVA compares what it read with the
   numbers it knows from KOS and shows the closest ones to pick from, so a badly read digit does no harm. When a number
   cannot be read, it is typed.
-- The camera works only over HTTPS, so the server needs a certificate.
+- The camera works only over HTTPS: `INSTALLATION GUIDE/https.sh` (same Caddy and certificate as GNEZDO and KOS, port 8444).
 
 ## Ideas, not decided
 

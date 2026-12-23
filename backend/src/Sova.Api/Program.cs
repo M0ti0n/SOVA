@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
 using Npgsql;
 
@@ -40,6 +41,9 @@ public static class Program
         await Auth.EnsureAdminAsync(ds);
         await Floor.FirstZonesAsync(ds);
 
+        // Behind Caddy (https.sh) every request comes from this server; the address of the computer comes in a header, believed only
+        // from here. The scheme is left alone on purpose: http stays usable, and a cookie marked for https only would end that.
+        app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor });
         app.UseResponseCompression();
         app.Use(async (x, next) =>
         {
@@ -57,6 +61,7 @@ public static class Program
         var types = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
         foreach (var e in new[] { ".bcmap", ".pfb", ".icc" }) types.Mappings[e] = "application/octet-stream";   // fonts of PDF drawings
         types.Mappings[".mjs"] = "text/javascript";
+        types.Mappings[".webmanifest"] = "application/manifest+json";
         app.UseStaticFiles(new StaticFileOptions
         {
             ContentTypeProvider = types,

@@ -9,12 +9,16 @@ public static class State
     /// A drawing without a bill of materials is never complete by itself.</summary>
     public const string Complete = "(d.confirmed OR (d.has_bom AND NOT EXISTS (SELECT 1 FROM part p WHERE p.drawing_id = d.id AND p.kind IN ('L', 'S', 'X') AND NOT p.done)))";
 
-    private const string Sql = $$"""
+    /// <summary>A link into KOS, on the address KOS has in the settings now: KOS always writes http:// in its links, and the
+    /// address can change after an order was read.</summary>
+    private static string Link(string column) => $"coalesce(regexp_replace({column}, '^https?://[^/]+', (SELECT value FROM setting WHERE key = 'kos.url')), '')";
+
+    private static readonly string Sql = $$"""
         SELECT jsonb_build_object(
           'zones', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'kind', kind, 'name', name, 'x', x, 'y', y, 'w', w, 'h', h, 'stop', stop, 'note', note) ORDER BY id), '[]') FROM zone),
           'people', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'zoneId', zone_id, 'absKind', abs_kind, 'absFrom', abs_from, 'absTo', abs_to) ORDER BY name, id), '[]') FROM person),
           'orders', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'number', number, 'name', name, 'customer', customer, 'color', color, 'priority', priority,
-                       'delivery', delivery, 'hwReminder', hw_reminder, 'due', due, 'url', url, 'syncedAt', synced_at) ORDER BY priority DESC, id), '[]') FROM ord WHERE NOT archived),
+                       'delivery', delivery, 'hwReminder', hw_reminder, 'due', due, 'url', {{Link("url")}}, 'syncedAt', synced_at) ORDER BY priority DESC, id), '[]') FROM ord WHERE NOT archived),
           'items', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'ordId', i.ord_id, 'sklop', i.sklop, 'route', i.route, 'done', i.done, 'zoneId', i.zone_id,
                        'location', i.location, 'state', i.state, 'since', i.since, 'drawings', coalesce(x.list, '[]')) ORDER BY i.sort, i.id), '[]')
                      FROM item i JOIN ord o ON o.id = i.ord_id AND NOT o.archived
@@ -43,8 +47,8 @@ public static class State
         app.MapGet("/api/drawings/{id:long}", async (long id, NpgsqlDataSource ds) =>
         {
             await using var c = await ds.OpenConnectionAsync();
-            var s = await c.One<string>("""
-                SELECT jsonb_build_object('id', d.id, 'itemId', d.item_id, 'no', d.no, 'name', d.name, 'qty', d.qty, 'parent', d.parent, 'bom', d.has_bom, 'confirmed', d.confirmed, 'url', d.url,
+            var s = await c.One<string>($$"""
+                SELECT jsonb_build_object('id', d.id, 'itemId', d.item_id, 'no', d.no, 'name', d.name, 'qty', d.qty, 'parent', d.parent, 'bom', d.has_bom, 'confirmed', d.confirmed, 'url', {{Link("d.url")}},
                   'parts', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'pos', pos, 'kind', kind, 'name', name, 'size', size, 'qty', qty, 'done', done, 'by', done_by, 'at', done_at) ORDER BY sort, id), '[]')
                             FROM part WHERE drawing_id = d.id))::text
                 FROM drawing d WHERE d.id = $1
