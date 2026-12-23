@@ -35,16 +35,19 @@ The same machine is sometimes assembled here and sometimes shipped as welded par
 is often not known at the start. It is decided along the way, depending on the due date, room in the assembly zone and
 so on. So:
 
-- The choice is made **per sklop**: *not decided yet* (the default), *assemble here*, or *ship as welded parts*. It can
-  also be set for the whole order at once.
-- It can be changed until the sklop is in final assembly or exit check. Every change goes into the history.
-- *Ship as welded parts* takes final assembly off the route.
-- While a sklop without a decision is in preassembly or welding, Watch shows the facts: days needed with and without
-  assembly, the due date, and how much work is waiting in final assembly. The dispatcher decides.
-- Moving an undecided sklop to exit check asks for the decision. Moving it to final assembly decides it.
+- The choice is made **for the whole order**, never for single sklopi: *not decided yet* (the default), *assemble
+  here*, or *ship as welded parts*.
+- It can be changed at any time, until all sklopi of the order are in exit check or dispatch. Every change goes into
+  the history.
+- All sklopi follow it: *ship as welded parts* takes final assembly off their routes, *assemble here* puts it back. A
+  sklop already in exit check or dispatch stays there; the dispatcher sends it back if needed.
+- While an undecided order has sklopi in preassembly or welding, Watch shows the facts: days needed for the whole
+  order with and without assembly, the due date, and how much work is waiting in final assembly. The dispatcher decides.
+- Moving a sklop of an undecided order to exit check asks for the decision. Moving one to final assembly decides
+  *assemble here* for the order.
 
 **Hardware** (bolts, bearings, electrical components) is often supplied by the customer and **never blocks anything**.
-At most there is one reminder per order, for sklopi that will be assembled here and are in welding or final assembly.
+At most there is one reminder per order, while an order to be assembled here has sklopi in welding or final assembly.
 The dispatcher can dismiss it for that order and turn it on again.
 
 ## Drawings and nest reports (decided)
@@ -91,9 +94,8 @@ Nesting and cutting checkpoints close by themselves when GNEZDO reports them don
 
 - `zone`: name, phase, position and size on the floor
 - `person`: name, zone
-- `order`: number, due date, hardware reminder on or off, link to KOS
-- `work_item`: order, sklop, drawings on it, route, current zone, state (waiting, working, done),
-  assembled or shipped welded
+- `order`: number, due date, assembled here or shipped welded, hardware reminder on or off, link to KOS
+- `work_item`: order, sklop, drawings on it, route, current zone, state (waiting, working, done)
 - `drawing` and `part`: what KOS lists for the order, with the stage of each part and where it came from (GNEZDO or
   by hand)
 - `event`: work item, time, what happened, who recorded it. Only ever added to, so the history is complete and
