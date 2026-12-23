@@ -16,7 +16,7 @@ if [ "$(id -u)" -ne 0 ]; then echo "Zaženi s sudo:  sudo bash $0"; exit 1; fi
 if ! id sova >/dev/null 2>&1; then echo "SOVA ni nameščena (glej install.sh)."; exit 1; fi
 cd /tmp
 step() { echo; echo "=== $* ==="; }
-T=$(mktemp -d); trap 'umount "$T/m" 2>/dev/null || true; rm -rf "$T"' EXIT; mkdir "$T/m"
+T=$(mktemp -d); trap 'umount "$T/m" 2>/dev/null || true; rm -rf "$T"' EXIT; mkdir "$T/m"; chmod 711 "$T"   # sova goes through it to look; the password in it only root reads
 
 # what is in the folder, as SOVA sees it; exit 1: nothing that looks like an order
 look() {

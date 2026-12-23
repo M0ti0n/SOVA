@@ -11,7 +11,8 @@ api POST /auth/signin '{"name":"Admin","password":""}' >/dev/null; O=$(api GET /
 api PUT /settings/drawings '{"path":""}' >/dev/null; cp /etc/fstab /tmp/fstab
 export SOVA_SMB_USER=reader SOVA_SMB_PASSWORD='skrivno geslo#1'
 bad() { if SOVA_SHARE="$1" run > /tmp/out 2>&1; then cat /tmp/out; echo "must fail"; exit 1; fi; grep -E "$2" /tmp/out || { cat /tmp/out; exit 1; }; cmp /etc/fstab /tmp/fstab; }
-SOVA_SMB_PASSWORD=narobe bad '\\127.0.0.1\narocila' "zavrnil uporabnika"; bad '\\127.0.0.1\ni-te-mape' "te mape tam ni"; bad '\\127.0.0.2\narocila' "." ; bad 'P:\narocila' "ni pot do mape"; bad '\\127.0.0.1\RISBE NOVE\nothing' "map naročil .* tu ni"
+SOVA_SMB_PASSWORD=narobe bad '\\127.0.0.1\narocila' "zavrnil uporabnika"; bad '\\127.0.0.1\ni-te-mape' "te mape tam ni"; bad 'P:\narocila' "ni pot do mape"; bad '\\127.0.0.1\RISBE NOVE\nothing' "map naročil .* tu ni"
+systemctl stop smbd; bad '\\127.0.0.1\narocila' "ne odgovarja"; systemctl start smbd; sleep 2
 [ ! -e /etc/sova-risbe ]; ok "wrong password, no such folder, a drive letter, the wrong folder: says which, changes nothing"
 
 SOVA_SHARE='\\127.0.0.1\narocila' run; [ "$(stat -c %a /etc/sova-risbe)" = 600 ]
