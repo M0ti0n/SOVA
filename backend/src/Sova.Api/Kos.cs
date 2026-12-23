@@ -1,0 +1,305 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text.Json;
+using Npgsql;
+
+namespace Sova.Api;
+
+/// <summary>KOS, through its read-only MCP connector: the orders, their drawings and bills of materials.
+/// SOVA only reads; it has no call that changes anything in KOS.</summary>
+public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live, ILogger<Kos> log)
+{
+    private static readonly string[] Colors = ["#1e8db5", "#4c9a2a", "#d39b00", "#8a4fb3", "#d0503a", "#a8683a", "#2f9e8f", "#c2497f", "#5b6fc4", "#7d8a2e"];
+
+    // ---- the connection ------------------------------------------------------------------------------------------
+    public static string CleanUrl(string? s)
+    {
+        s = s?.Trim() ?? "";
+        if (s.Length > 0 && !s.Contains("://", StringComparison.Ordinal)) s = "http://" + s;
+        if (!Uri.TryCreate(s, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")) throw new Refused("badAddress");
+        return $"{u.Scheme}://{u.Authority}";
+    }
+
+    private async Task<(string Url, string Key)> Connection()
+    {
+        await using var c = await ds.OpenConnectionAsync();
+        return (await c.Setting("kos.url") ?? throw new Refused("kosNotSet"), await c.Setting("kos.key") ?? "");
+    }
+
+    public async Task<JsonElement> Call((string Url, string Key) k, string tool, object args, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, k.Url + "/mcp")
+        {
+            // as text, not JsonContent: KOS needs the Content-Length, which a streamed body does not have
+            Content = new StringContent(JsonSerializer.Serialize(new { jsonrpc = "2.0", id = 1, method = "tools/call", @params = new { name = tool, arguments = args } }), System.Text.Encoding.UTF8, "application/json"),
+        };
+        if (k.Key.Length > 0) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", k.Key);
+        try
+        {
+            using var res = await http.CreateClient("kos").SendAsync(req, ct);
+            if (res.StatusCode == HttpStatusCode.Unauthorized) throw new Refused("kosKey");
+            if (res.StatusCode == HttpStatusCode.NotFound) throw new Refused("kosOff");
+            if (!res.IsSuccessStatusCode) throw new Refused("kosError", new { message = $"HTTP {(int)res.StatusCode}" });
+            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+            if (doc.RootElement.TryGetProperty("error", out var e)) throw new Refused("kosError", new { message = S(e, "message") });
+            var r = doc.RootElement.GetProperty("result");
+            var text = r.GetProperty("content")[0].GetProperty("text").GetString() ?? "";
+            if (r.TryGetProperty("isError", out var bad) && bad.ValueKind == JsonValueKind.True) throw new Refused("kosError", new { message = text });
+            using var inner = JsonDocument.Parse(text);
+            return inner.RootElement.Clone();
+        }
+        catch (HttpRequestException e)
+        {
+            log.LogWarning(e, "KOS does not answer at {Url}", k.Url);
+            throw new Refused("kosUnreachable", new { url = k.Url });
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested) { throw new Refused("kosUnreachable", new { url = k.Url }); }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException) { throw new Refused("kosNotKos"); }
+    }
+
+    private static string S(JsonElement e, string n) => e.TryGetProperty(n, out var v) ? v.ValueKind switch { JsonValueKind.String => v.GetString()!.Trim(), JsonValueKind.Number => v.GetRawText(), _ => "" } : "";
+    private static long? L(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var r) ? r : null;
+    private static decimal? D(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDecimal(out var r) ? r : null;
+    private static IEnumerable<JsonElement> List(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Array ? v.EnumerateArray() : [];
+
+    // ---- reading an order ----------------------------------------------------------------------------------------
+    private sealed record Part(string Pos, char Kind, string Name, string Size, decimal Qty);
+    private sealed class Drawing { public long? KosId; public required string No, Name, Url, Parent; public decimal Qty; public bool HasBom; public List<Part> Parts = []; }
+    private sealed record Order(long KosId, string Number, string Name, string Customer, string Url, List<(string Sklop, List<Drawing> Drawings)> Sklopi);
+
+    private static string N(decimal d) => d.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static Part ToPart(JsonElement l)
+    {
+        // KOS counts a material by its length (A), its area (B) or by the piece (C)
+        var kind = S(l, "type") == "material" ? S(l, "kind") switch { "A" => 'S', "B" => 'L', "C" => 'H', _ => 'X' } : 'X';
+        decimal? len = D(l, "length_mm"), wid = D(l, "width_mm"), dia = D(l, "diameter_mm"), inner = D(l, "inner_diameter_mm");
+        var size = dia is > 0 ? "⌀" + N(dia.Value) + (inner is > 0 ? "/" + N(inner.Value) : "") : len is > 0 ? N(len.Value) + (wid is > 0 ? " × " + N(wid.Value) : "") : "";
+        string name = S(l, "name"), mat = S(l, "mat");
+        if (mat.Length > 0 && !name.Contains(mat, StringComparison.OrdinalIgnoreCase)) name = name.Length > 0 ? $"{name}, {mat}" : mat;
+        return new Part(S(l, "pos"), kind, name, size, D(l, "qty") ?? 1);
+    }
+
+    private async Task<Order> Read(long kosId, CancellationToken ct)
+    {
+        var k = await Connection();
+        var o = await Call(k, "get_order", new { id = kosId }, ct);
+        var boms = new Dictionary<long, JsonElement>();
+        var sklopi = new List<(string, List<Drawing>)>();
+        foreach (var name in List(o, "sklopi").Where(s => s.ValueKind == JsonValueKind.String).Select(s => s.GetString()!.Trim())) sklopi.Add((name, []));
+        foreach (var line in List(o, "lines"))
+        {
+            var sk = S(line, "sklop");
+            var i = sklopi.FindIndex(s => s.Item1 == sk);
+            if (i < 0) { sklopi.Add((sk, [])); i = sklopi.Count - 1; }
+            await Add(sklopi[i].Item2, L(line, "artikel_id"), First(S(line, "drawing_no"), S(line, "artikel_no"), S(line, "name")), S(line, "name"), D(line, "qty") ?? 1, "", []);
+        }
+        sklopi.RemoveAll(s => s.Item2.Count == 0);
+        return new Order(kosId, S(o, "number"), S(o, "name"), S(o, "customer"), S(o, "url"), sklopi);
+
+        static string First(params string[] v) => v.FirstOrDefault(x => x.Length > 0) ?? "?";
+
+        // a drawing and, below it, the drawings of its sub-assemblies; the same drawing twice in a sklop counts together
+        async Task Add(List<Drawing> to, long? id, string no, string name, decimal qty, string parent, long[] path)
+        {
+            if (id is { } a && (path.Contains(a) || path.Length > 8)) return;   // a drawing inside itself
+            var d = to.Find(x => id is not null ? x.KosId == id : x.KosId is null && x.No == no);
+            if (d is null) to.Add(d = new Drawing { KosId = id, No = no, Name = name, Url = "", Parent = parent });
+            d.Qty += qty;
+            if (id is null) return;
+            if (!boms.TryGetValue(id.Value, out var b)) boms[id.Value] = b = await Call(k, "get_artikel", new { id = id.Value }, ct);
+            d.Url = S(b, "url");
+            if (d.Name.Length == 0) d.Name = S(b, "name");
+            var lines = List(b, "lines").ToList();
+            d.HasBom = lines.Count > 0;
+            d.Parts = [.. lines.Where(l => S(l, "type") != "sub-assembly").Select(ToPart).Where(p => p.Name.Length > 0 || p.Pos.Length > 0)];
+            foreach (var l in lines.Where(l => S(l, "type") == "sub-assembly"))
+                await Add(to, L(l, "artikel_id"), First(S(l, "drawing_no"), S(l, "artikel_no"), S(l, "name")), S(l, "name"), qty * (D(l, "qty") ?? 1), d.No, [.. path, id.Value]);
+        }
+    }
+
+    /// <summary>Which steps a sklop needs, as far as its parts tell; the dispatcher changes it by moving the card or in its route.</summary>
+    private static string[] Route(List<Drawing> ds, string delivery)
+    {
+        var parts = ds.SelectMany(d => d.Parts).ToList();
+        var r = new List<string>();
+        if (parts.Any(p => p.Kind == 'L') || parts.Count == 0) r.Add("nest");
+        r.AddRange(["cut", "pre", "weld"]);
+        if (delivery != "weld") r.Add("post");
+        r.AddRange(["exit", "ship"]);
+        return [.. r];
+    }
+
+    // ---- adding and refreshing -----------------------------------------------------------------------------------
+    public async Task<long> Import(Floor.Who who, long kosId, CancellationToken ct)
+    {
+        var o = await Read(kosId, ct);
+        if (o.Sklopi.Count == 0) throw new Refused("orderEmpty", new { order = o.Number });
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var tx = await c.BeginTransactionAsync(ct);
+        await Floor.Lock(c);
+        if (await c.One<bool>("SELECT EXISTS (SELECT 1 FROM ord WHERE kos_id = $1 AND NOT archived)", kosId)) throw new Refused("orderHere", new { order = o.Number });
+        var n = await c.One<long>("SELECT count(*) FROM ord");
+        var id = await c.One<long>("INSERT INTO ord (kos_id, number, name, customer, color, url) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+            kosId, o.Number, o.Name, o.Customer, Colors[n % Colors.Length], o.Url);
+        var sort = 0;
+        foreach (var (sklop, drawings) in o.Sklopi) await NewItem(c, id, sklop, drawings, "open", sort++);
+        await Log(c, who, "order.add", id, new { order = o.Number, drawings = o.Sklopi.Sum(s => s.Drawings.Count) });
+        await tx.CommitAsync(ct);
+        live.Bump();
+        return id;
+    }
+
+    private static async Task NewItem(NpgsqlConnection c, long ordId, string sklop, List<Drawing> drawings, string delivery, int sort)
+    {
+        var item = await c.One<long>("INSERT INTO item (ord_id, sklop, route, sort) VALUES ($1, $2, $3, $4) RETURNING id", ordId, sklop, Route(drawings, delivery), sort);
+        var n = 0;
+        foreach (var d in drawings) await NewDrawing(c, item, d, n++);
+    }
+
+    private static async Task NewDrawing(NpgsqlConnection c, long item, Drawing d, int sort)
+    {
+        var id = await c.One<long>("INSERT INTO drawing (item_id, kos_id, no, name, qty, parent, has_bom, url, sort) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
+            item, d.KosId, d.No, d.Name, d.Qty, d.Parent, d.HasBom, d.Url, sort);
+        var n = 0;
+        foreach (var p in d.Parts) await NewPart(c, id, p, p.Qty * d.Qty, n++);
+    }
+
+    private static Task NewPart(NpgsqlConnection c, long drawing, Part p, decimal qty, int sort) => c.Exec(
+        "INSERT INTO part (drawing_id, pos, kind, name, size, qty, sort) VALUES ($1, $2, $3, $4, $5, $6, $7)", drawing, p.Pos, p.Kind.ToString(), p.Name, p.Size, qty, sort);
+
+    private static Task Log(NpgsqlConnection c, Floor.Who who, string act, long ord, object args) => c.Exec(
+        "INSERT INTO event (user_id, user_name, act, ord_id, args, undoable) VALUES ($1, $2, $3, $4, $5, false)", who.Id, who.Name, act, ord, Json.Of(args));
+
+    private sealed record OldPart(long Id, long Drawing, string Pos, string Name, string Size, decimal Qty);
+
+    /// <summary>Reads the order again. What is done stays done; a part whose material, size or number of pieces changed is open again.</summary>
+    public async Task<object> Refresh(Floor.Who who, long ordId, CancellationToken ct)
+    {
+        long kosId;
+        await using (var c0 = await ds.OpenConnectionAsync(ct))
+            kosId = await c0.One<long>("SELECT kos_id FROM ord WHERE id = $1 AND NOT archived", ordId);
+        if (kosId == 0) throw new Refused("notFound", null, 404);
+        var o = await Read(kosId, ct);
+        if (o.Sklopi.Count == 0) throw new Refused("orderEmpty", new { order = o.Number });
+
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var tx = await c.BeginTransactionAsync(ct);
+        await Floor.Lock(c);
+        int added = 0, removed = 0, changed = 0;
+        var delivery = await c.One<string>("SELECT delivery FROM ord WHERE id = $1", ordId) ?? "open";
+        await c.Exec("UPDATE ord SET number = $2, name = $3, customer = $4, url = $5, synced_at = now() WHERE id = $1", ordId, o.Number, o.Name, o.Customer, o.Url);
+        var items = await c.Rows("SELECT id, sklop, done ? 'cut' FROM item WHERE ord_id = $1 ORDER BY sort, id", r => (Id: r.GetInt64(0), Sklop: r.GetString(1), Cut: r.GetBoolean(2)), ordId);
+        var old = await c.Rows("SELECT d.id, i.sklop, d.kos_id, d.no, d.qty FROM drawing d JOIN item i ON i.id = d.item_id WHERE i.ord_id = $1",
+            r => (Id: r.GetInt64(0), Sklop: r.GetString(1), Kos: r.Long(2), No: r.GetString(3), Qty: r.GetDecimal(4)), ordId);
+        var oldParts = (await c.Rows("SELECT p.id, p.drawing_id, p.pos, p.name, p.size, p.qty FROM part p JOIN drawing d ON d.id = p.drawing_id JOIN item i ON i.id = d.item_id WHERE i.ord_id = $1 ORDER BY p.sort, p.id",
+            r => new OldPart(r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetDecimal(5)), ordId)).ToLookup(p => p.Drawing);
+        var kept = new HashSet<long>();
+        var sort = 0;
+        foreach (var (sklop, drawings) in o.Sklopi)
+        {
+            var mine = items.Where(i => i.Sklop == sklop).ToList();
+            var fresh = new List<(Drawing D, int Sort)>();
+            for (var n = 0; n < drawings.Count; n++)
+            {
+                var d = drawings[n];
+                var was = old.Find(x => x.Sklop == sklop && !kept.Contains(x.Id) && (d.KosId is not null ? x.Kos == d.KosId : x.No == d.No));
+                if (was.Id == 0) { fresh.Add((d, n)); added++; continue; }
+                kept.Add(was.Id);
+                await c.Exec("UPDATE drawing SET no = $2, name = $3, qty = $4, parent = $5, has_bom = $6, url = $7, sort = $8 WHERE id = $1", was.Id, d.No, d.Name, d.Qty, d.Parent, d.HasBom, d.Url, n);
+                if (await Parts(was.Id, d)) changed++;
+            }
+            if (mine.Count == 0) await NewItem(c, ordId, sklop, [.. fresh.Select(f => f.D)], delivery, sort);
+            // a new drawing goes to the card that is not cut yet; when all are, to a new card
+            else if (fresh.Count > 0 && mine.Find(i => !i.Cut) is { Id: > 0 } open) foreach (var (d, n) in fresh) await NewDrawing(c, open.Id, d, n);
+            else if (fresh.Count > 0) await NewItem(c, ordId, sklop, [.. fresh.Select(f => f.D)], delivery, sort);
+            sort++;
+        }
+        foreach (var x in old.Where(x => !kept.Contains(x.Id)))
+        {
+            await c.Exec("DELETE FROM part WHERE drawing_id = $1", x.Id);
+            await c.Exec("DELETE FROM drawing WHERE id = $1", x.Id);
+            removed++;
+        }
+        await c.Exec("DELETE FROM item i WHERE ord_id = $1 AND NOT EXISTS (SELECT 1 FROM drawing d WHERE d.item_id = i.id)", ordId);
+        // cutting of a card that is still there or before it is open again when a part is
+        await c.Exec($"""
+            UPDATE item i SET done = i.done - 'cut' FROM item j LEFT JOIN zone z ON z.id = j.zone_id
+            WHERE j.id = i.id AND i.ord_id = $1 AND i.done ? 'cut' AND (z.kind IS NULL OR z.kind IN ('nest', 'cut')) AND EXISTS (SELECT 1 FROM drawing d WHERE d.item_id = i.id AND NOT {State.Complete})
+            """, ordId);
+        await Log(c, who, "order.refresh", ordId, new { order = o.Number, added, removed, changed });
+        await tx.CommitAsync(ct);
+        live.Bump();
+        return new { added, removed, changed };
+
+        async Task<bool> Parts(long drawing, Drawing d)
+        {
+            var left = oldParts[drawing].ToList();
+            var diff = false;
+            for (var n = 0; n < d.Parts.Count; n++)
+            {
+                var p = d.Parts[n];
+                var qty = p.Qty * d.Qty;
+                var was = left.Find(x => x.Pos == p.Pos && x.Name == p.Name && x.Size == p.Size);
+                if (was is null) { await NewPart(c, drawing, p, qty, n); diff = true; continue; }
+                left.Remove(was);
+                var more = qty > was.Qty;   // more pieces than before: not all are there
+                if (qty != was.Qty) diff = true;
+                await c.Exec("UPDATE part SET qty = $2, sort = $3, done = done AND NOT $4, done_by = CASE WHEN $4 THEN NULL ELSE done_by END, done_at = CASE WHEN $4 THEN NULL ELSE done_at END WHERE id = $1", was.Id, qty, n, more);
+            }
+            foreach (var x in left) { await c.Exec("DELETE FROM part WHERE id = $1", x.Id); diff = true; }
+            return diff;
+        }
+    }
+
+    // ---- the web app's calls -------------------------------------------------------------------------------------
+    public record KosSettings(string? Url, string? Key);
+    public record AddOrder(long KosId);
+
+    public static void MapKos(WebApplication app)
+    {
+        var admin = app.MapGroup("/api/settings/kos").AddEndpointFilter(async (f, next) => f.HttpContext.IsAdmin() ? await next(f) : throw new Refused("adminOnly", null, 403));
+        admin.MapGet("", async (NpgsqlDataSource ds) =>
+        {
+            await using var c = await ds.OpenConnectionAsync();
+            return Results.Ok(new { url = await c.Setting("kos.url") ?? "", hasKey = await c.Setting("kos.key") is not null });   // the key itself never leaves the server
+        });
+        // saved only when KOS answers with it
+        admin.MapPut("", async (KosSettings s, NpgsqlDataSource ds, Kos kos, Live live, CancellationToken ct) =>
+        {
+            await using var c = await ds.OpenConnectionAsync(ct);
+            if (string.IsNullOrWhiteSpace(s.Url))
+            {
+                await c.SetSetting("kos.url", null); await c.SetSetting("kos.key", null);
+                live.Bump();
+                return Results.Ok(new { orders = 0 });
+            }
+            var url = CleanUrl(s.Url);
+            var had = await c.Setting("kos.url");
+            // the saved key goes only to the address it was saved for
+            var key = !string.IsNullOrWhiteSpace(s.Key) ? s.Key.Trim() : had == url ? await c.Setting("kos.key") ?? "" : "";
+            var r = await kos.Call((url, key), "list_orders", new { limit = 1 }, ct);
+            await c.SetSetting("kos.url", url); await c.SetSetting("kos.key", key);
+            live.Bump();
+            return Results.Ok(new { orders = L(r, "found") ?? 0 });
+        });
+
+        app.MapGet("/api/kos/orders", async (string? q, HttpContext x, Kos kos, NpgsqlDataSource ds, CancellationToken ct) =>
+        {
+            if (!x.CanRun()) throw new Refused("viewOnly", null, 403);
+            var r = await kos.Call(await kos.Connection(), "list_orders", new { query = q ?? "", limit = 50 }, ct);
+            await using var c = await ds.OpenConnectionAsync(ct);
+            var here = (await c.Rows("SELECT kos_id FROM ord WHERE NOT archived AND kos_id IS NOT NULL", y => y.GetInt64(0))).ToHashSet();
+            return Results.Ok(new
+            {
+                found = L(r, "found") ?? 0,
+                orders = List(r, "orders").Select(o => new { kosId = L(o, "id"), number = S(o, "number"), name = S(o, "name"), customer = S(o, "customer"), lines = L(o, "lines") ?? 0, confirmed = S(o, "status") == "potrjeno", here = L(o, "id") is { } i && here.Contains(i) }),
+            });
+        });
+        app.MapPost("/api/orders", async (AddOrder o, HttpContext x, Kos kos, CancellationToken ct) =>
+            x.CanRun() ? Results.Ok(new { id = await kos.Import(x.Who(), o.KosId, ct) }) : throw new Refused("viewOnly", null, 403));
+        app.MapPost("/api/orders/{id:long}/refresh", async (long id, HttpContext x, Kos kos, CancellationToken ct) =>
+            x.CanRun() ? Results.Ok(await kos.Refresh(x.Who(), id, ct)) : throw new Refused("viewOnly", null, 403));
+    }
+}

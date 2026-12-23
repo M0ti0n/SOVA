@@ -1,0 +1,67 @@
+using Npgsql;
+
+namespace Sova.Api;
+
+/// <summary>What the web app shows, built as JSON by PostgreSQL. Parts are read only when a drawing is opened.</summary>
+public static class State
+{
+    /// <summary>A drawing is complete when all its cut and sawn parts are done, or when the dispatcher says so.
+    /// A drawing without a bill of materials is never complete by itself.</summary>
+    public const string Complete = "(d.confirmed OR (d.has_bom AND NOT EXISTS (SELECT 1 FROM part p WHERE p.drawing_id = d.id AND p.kind IN ('L', 'S', 'X') AND NOT p.done)))";
+
+    private const string Sql = $$"""
+        SELECT jsonb_build_object(
+          'zones', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'kind', kind, 'name', name, 'x', x, 'y', y, 'w', w, 'h', h, 'stop', stop, 'note', note) ORDER BY id), '[]') FROM zone),
+          'people', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'zoneId', zone_id, 'absKind', abs_kind, 'absFrom', abs_from, 'absTo', abs_to) ORDER BY name, id), '[]') FROM person),
+          'orders', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'number', number, 'name', name, 'customer', customer, 'color', color, 'priority', priority,
+                       'delivery', delivery, 'hwReminder', hw_reminder, 'due', due, 'url', url, 'syncedAt', synced_at) ORDER BY priority DESC, id), '[]') FROM ord WHERE NOT archived),
+          'items', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'ordId', i.ord_id, 'sklop', i.sklop, 'route', i.route, 'done', i.done, 'zoneId', i.zone_id,
+                       'location', i.location, 'state', i.state, 'since', i.since, 'drawings', coalesce(x.list, '[]')) ORDER BY i.sort, i.id), '[]')
+                     FROM item i JOIN ord o ON o.id = i.ord_id AND NOT o.archived
+                     LEFT JOIN (SELECT d.item_id, jsonb_agg(jsonb_build_object('id', d.id, 'no', d.no, 'name', d.name, 'qty', d.qty, 'parent', d.parent, 'bom', d.has_bom, 'confirmed', d.confirmed,
+                                    'n', coalesce(q.n, 0), 'd', coalesce(q.d, 0), 'l', coalesce(q.l, 0), 'hw', coalesce(q.hw, 0), 'hwd', coalesce(q.hwd, 0), 'ok', {{Complete}}) ORDER BY d.sort, d.id) AS list
+                                FROM drawing d
+                                LEFT JOIN (SELECT drawing_id, count(*) FILTER (WHERE kind IN ('L', 'S', 'X')) n, count(*) FILTER (WHERE kind IN ('L', 'S', 'X') AND done) d,
+                                             count(*) FILTER (WHERE kind = 'L') l, count(*) FILTER (WHERE kind = 'H') hw, count(*) FILTER (WHERE kind = 'H' AND done) hwd
+                                           FROM part GROUP BY drawing_id) q ON q.drawing_id = d.id
+                                GROUP BY d.item_id) x ON x.item_id = i.id),
+          'undo', (SELECT jsonb_build_object('act', act, 'args', args) FROM event WHERE user_id = $1 AND undoable AND NOT undone ORDER BY id DESC LIMIT 1),
+          'kos', EXISTS (SELECT 1 FROM setting WHERE key = 'kos.url'),
+          'today', current_date)::text
+        """;
+
+    public static void MapState(this WebApplication app)
+    {
+        app.MapGet("/api/state", async (HttpContext x, NpgsqlDataSource ds) =>
+        {
+            await using var c = await ds.OpenConnectionAsync();
+            return Results.Text(await c.One<string>(Sql, Auth.Id(x.User)), "application/json");
+        });
+
+        app.MapGet("/api/live", (HttpContext x, Live live, IHostApplicationLifetime life) => live.Stream(x, life.ApplicationStopping));
+
+        app.MapGet("/api/drawings/{id:long}", async (long id, NpgsqlDataSource ds) =>
+        {
+            await using var c = await ds.OpenConnectionAsync();
+            var s = await c.One<string>("""
+                SELECT jsonb_build_object('id', d.id, 'itemId', d.item_id, 'no', d.no, 'name', d.name, 'qty', d.qty, 'parent', d.parent, 'bom', d.has_bom, 'confirmed', d.confirmed, 'url', d.url,
+                  'parts', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'pos', pos, 'kind', kind, 'name', name, 'size', size, 'qty', qty, 'done', done, 'by', done_by, 'at', done_at) ORDER BY sort, id), '[]')
+                            FROM part WHERE drawing_id = d.id))::text
+                FROM drawing d WHERE d.id = $1
+                """, id);
+            return s is null ? throw new Refused("notFound", null, 404) : Results.Text(s, "application/json");
+        });
+
+        // the history: of an order, of a card, or all of it
+        app.MapGet("/api/events", async (long? ord, long? item, long? before, NpgsqlDataSource ds) =>
+        {
+            await using var c = await ds.OpenConnectionAsync();
+            return Results.Text(await c.One<string>("""
+                SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'at', at, 'by', user_name, 'act', act, 'args', args, 'undone', undone) ORDER BY id DESC), '[]')::text
+                FROM (SELECT * FROM event WHERE ($1::bigint IS NULL OR ord_id = $1) AND ($2::bigint IS NULL OR item_id = $2) AND ($3::bigint IS NULL OR id < $3) ORDER BY id DESC LIMIT 60) e
+                """, NullLong(ord), NullLong(item), NullLong(before)), "application/json");
+        });
+    }
+
+    private static object NullLong(long? v) => v is { } n ? n : DBNull.Value;
+}
