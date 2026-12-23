@@ -13,7 +13,21 @@ SOVA (*owl*) is the third app of a family:
 | [GNEZDO](https://github.com/M0ti0n/GNEZDO) | nesting and cutting |
 | **SOVA** | where every order is, and what is stuck |
 
-**Status: planning.** There is a clickable prototype with sample data, and no real app yet.
+**Newest build: 0.1.0.** Every change is in [CHANGES.md](CHANGES.md).
+
+## Install
+
+SOVA runs on a Linux server with PostgreSQL, for example the one GNEZDO is on. People open it in a browser. See the
+[INSTALLATION GUIDE](INSTALLATION%20GUIDE/README.md).
+
+## For developers
+
+| | |
+|---|---|
+| `backend/src/Sova.Api` | the server: ASP.NET Core (.NET 10) with PostgreSQL. It serves the web app too |
+| `backend/src/Sova.Api/Data` | the database, as numbered SQL files; each runs once, by itself, when SOVA starts |
+| `frontend` | the web app: React and TypeScript. `npm run build` puts it into the server's `wwwroot` |
+| `tests` | `api_test.py` and `ui_test.py` need a SOVA with an empty database, and `fake_kos.py` |
 
 ## Try the prototype
 

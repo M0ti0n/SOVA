@@ -1,0 +1,136 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { api, type DrawingFull, type Item, type KosOrder, type Order, type Person, type Zone } from "./api";
+import { useSova } from "./ctx";
+import { facts, isBuilt, itemName, itemsOf, orderOf, pName, STEPS, when } from "./logic";
+
+export const link = (u: string) => (/^https?:\/\//.test(u) ? u : undefined);
+
+/** A small form in a window: Save closes it when the server agreed. */
+export function Form({ title, children, save, ok }: { title: string; children: ReactNode; save: () => Promise<boolean>; ok?: string }) {
+  const { t, close } = useSova(), [busy, setBusy] = useState(false);
+  const go = async (e: FormEvent) => { e.preventDefault(); setBusy(true); if (await save()) close(); else setBusy(false); };
+  return <form onSubmit={(e) => void go(e)}><h2>{title}</h2>{children}<div className="row"><button className="btn main" disabled={busy}>{ok ?? t("save")}</button><button type="button" className="btn" onClick={close}>{t("cancel")}</button></div></form>;
+}
+
+export function PersonDialog({ p }: { p: Person }) {
+  const { t, act, s, ask } = useSova(), [name, setName] = useState(p.name), [kind, setKind] = useState(p.absKind ?? ""), [from, setFrom] = useState(p.absFrom ?? s.today), [to, setTo] = useState(p.absTo ?? "");
+  return (
+    <Form title={p.name} save={async () => {
+      if (name.trim() !== p.name && !(await act("person.rename", { id: p.id, name }))) return false;
+      const same = kind === (p.absKind ?? "") && (!kind || (from === p.absFrom && to === (p.absTo ?? "")));
+      return same || act("person.absence", { id: p.id, kind, from: from || s.today, to });
+    }}>
+      <label>{t("name")}<input value={name} maxLength={60} required onChange={(e) => setName(e.target.value)} /></label>
+      <label>{t("absence")}<select value={kind} onChange={(e) => setKind(e.target.value)}><option value="">{t("none")}</option><option value="vacation">{t("vacation")}</option><option value="absent">{t("absent")}</option></select></label>
+      {kind && <div className="cols"><label>{t("from")}<input type="date" value={from} required onChange={(e) => setFrom(e.target.value)} /></label><label>{t("to")}<input type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></label></div>}
+      <button type="button" className="lnk bad" onClick={() => ask(t("removePersonQ", { n: p.name }), "", [[t("remove"), () => void act("person.delete", { id: p.id })], [t("cancel"), () => {}]])}>{t("removePerson")}</button>
+    </Form>
+  );
+}
+
+export function ZoneDialog({ z }: { z: Zone }) {
+  const { t, act } = useSova(), [stop, setStop] = useState(z.stop ?? ""), [note, setNote] = useState(z.note);
+  return (
+    <Form title={z.name} save={() => act("zone.stop", { id: z.id, stop, note })}>
+      <label>{t("zoneState")}<select value={stop} onChange={(e) => setStop(e.target.value)}><option value="">{t("zoneWorks")}</option>{(["fault", "material", "people", "service", "other"] as const).map((k) => <option key={k} value={k}>{t(`st.${k}`)}</option>)}</select></label>
+      {stop && <label>{t("note")}<input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} /></label>}
+    </Form>
+  );
+}
+
+/** Where a card is, in storage or outside. With a zone it goes there first. */
+export function PlaceDialog({ i, z, to }: { i: Item; z: Zone; to?: boolean }) {
+  const { t, s, act } = useSova(), [l, setL] = useState(to ? "" : i.location), out = z.kind === "out";
+  return (
+    <Form title={t(out ? "whereOut" : "whereStored")} save={() => (to ? act("item.move", { id: i.id, zoneId: z.id, location: l }) : act("item.place", { id: i.id, location: l }))}>
+      <p>{orderOf(s, i).number} {itemName(t, i)} → {z.name}</p>
+      <label>{t(out ? "companyWork" : "location")}<input autoFocus value={l} maxLength={120} placeholder={t(out ? "outPh" : "locPh")} onChange={(e) => setL(e.target.value)} /></label>
+    </Form>
+  );
+}
+
+export function RouteDialog({ i, now }: { i: Item; now?: string }) {
+  const { t, act } = useSova(), [r, setR] = useState(i.route);
+  // steps keep the order they have now; a new one goes to its usual place
+  const list = [...i.route, ...STEPS.filter((k) => !i.route.includes(k))].sort((a, b) => (i.route.includes(a) && i.route.includes(b) ? i.route.indexOf(a) - i.route.indexOf(b) : STEPS.indexOf(a as "nest") - STEPS.indexOf(b as "nest")));
+  return (
+    <Form title={t("route")} save={() => act("item.route", { id: i.id, route: list.filter((k) => r.includes(k)) })}>
+      <p>{t("routeHint")}</p>
+      {list.map((k) => <label key={k} className="chk"><input type="checkbox" checked={r.includes(k)} disabled={k === now} onChange={(e) => setR(e.target.checked ? [...r, k] : r.filter((x) => x !== k))} />{pName(t, k)}</label>)}
+    </Form>
+  );
+}
+
+export function OrderDialog({ o: o0 }: { o: Order }) {
+  const { t, s, can, act, close, ask, say, fail, reload } = useSova(), o = s.orders.find((x) => x.id === o0.id), [busy, setBusy] = useState(false);
+  if (!o) return null;
+  const refresh = async () => {
+    setBusy(true);
+    try { say(t("refreshed", await api<Record<string, number>>("POST", `/orders/${o.id}/refresh`, {}))); await reload(); close(); } catch (e) { fail(e); setBusy(false); }
+  };
+  const set = (p: Record<string, unknown>) => void act("order.set", { id: o.id, ...p });
+  return (
+    <div className="form">
+      <h2>{o.number} {o.name}</h2>
+      {o.customer && <p>{o.customer}</p>}
+      <label>{t("priority")}<select disabled={!can} value={o.priority} onChange={(e) => set({ priority: +e.target.value })}><option value={0}>{t("none")}</option>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}{n === 5 ? ` (${t("first")})` : ""}</option>)}</select></label>
+      {itemsOf(s, o).some(isBuilt) && <><label>{t("whenWelded")}<select disabled={!can} value={o.delivery} onChange={(e) => set({ delivery: e.target.value })}>{(["open", "asm", "weld"] as const).map((k) => <option key={k} value={k}>{t(`dl.${k}`)}</option>)}</select></label><p className="sm">{facts(t, s, o)}</p></>}
+      {o.delivery === "asm" && <label className="chk"><input type="checkbox" disabled={!can} checked={o.hwReminder} onChange={(e) => set({ hwReminder: e.target.checked })} />{t("hwRemind")}</label>}
+      <label>{t("due")}<input type="date" disabled={!can} defaultValue={o.due ?? ""} onBlur={(e) => { if (e.target.value !== (o.due ?? "")) set({ due: e.target.value }); }} /></label>
+      <p className="sm">{t("synced", { t: when(o.syncedAt) })}{link(o.url) && <> · <a href={link(o.url)} target="_blank" rel="noreferrer">{t("openKos")}</a></>}</p>
+      <div className="row"><button className="btn main" onClick={close}>{t("close")}</button>
+        {can && <><button className="btn" disabled={busy} onClick={() => void refresh()}>{t(busy ? "reading" : "refreshKos")}</button>
+          <button className="lnk bad" onClick={() => ask(t("archiveQ", { o: o.number }), t("archiveT"), [[t("archive"), () => void act("order.archive", { id: o.id })], [t("cancel"), () => {}]])}>{t("archive")}</button></>}</div>
+    </div>
+  );
+}
+
+export function AddOrderDialog() {
+  const { t, fail, say, reload } = useSova(), [q, setQ] = useState(""), [r, setR] = useState<{ found: number; orders: KosOrder[] } | null>(null), [busy, setBusy] = useState<number | null>(null), last = useRef(0);
+  useEffect(() => {
+    const n = ++last.current, h = setTimeout(() => {
+      api<{ found: number; orders: KosOrder[] }>("GET", `/kos/orders?q=${encodeURIComponent(q)}`).then((x) => { if (n === last.current) setR(x); }).catch((e: unknown) => { if (n === last.current) fail(e); });
+    }, q ? 300 : 0);
+    return () => clearTimeout(h);
+  }, [q, fail]);
+  const add = async (o: KosOrder) => {
+    setBusy(o.kosId);
+    try { await api("POST", "/orders", { kosId: o.kosId }); await reload(); setR((x) => x && { ...x, orders: x.orders.map((y) => (y.kosId === o.kosId ? { ...y, here: true } : y)) }); say(t("orderAdded", { o: o.number })); } catch (e) { fail(e); }
+    setBusy(null);
+  };
+  return (
+    <div className="form">
+      <h2>{t("addOrder")}</h2>
+      <input type="search" autoFocus value={q} placeholder={t("kosFind")} aria-label={t("kosFind")} onChange={(e) => setQ(e.target.value)} />
+      <p className="sm">{r ? t("kosFound", { n: r.found }) + (r.found > r.orders.length ? " " + t("kosShown") : "") : t("reading")}</p>
+      <ul className="parts tall">{r?.orders.map((o) => (
+        <li key={o.kosId}><div><b>{o.number}</b> {o.name}<small>{[o.customer, t("lines", { n: o.lines }), !o.confirmed && t("kosDraft")].filter(Boolean).join(", ")}</small></div>
+          {o.here ? <small>{t("kosHere")}</small> : <button className="btn" disabled={busy !== null} onClick={() => void add(o)}>{t(busy === o.kosId ? "reading" : "add")}</button>}</li>))}</ul>
+    </div>
+  );
+}
+
+export function DrawingDialog({ id }: { id: number }) {
+  const { t, s, can, act, fail } = useSova(), [d, setD] = useState<DrawingFull | null>(null), i = s.items.find((x) => x.drawings.some((w) => w.id === id)), w = i?.drawings.find((x) => x.id === id);
+  useEffect(() => { api<DrawingFull>("GET", `/drawings/${id}`).then(setD).catch(fail); }, [id, s, fail]);
+  if (!d || !i || !w) return <p>…</p>;
+  const open = d.parts.filter((p) => "LSX".includes(p.kind) && !p.done);
+  return (
+    <div className="form">
+      <h2>{d.no} {d.name}</h2>
+      <p>{orderOf(s, i).number} {itemName(t, i)}, {t("pieces", { n: d.qty })}{d.parent && ` · ${t("partOf", { p: d.parent })}`}{link(d.url) && <> · <a href={link(d.url)} target="_blank" rel="noreferrer">{t("openKos")}</a></>}</p>
+      <p className={w.ok ? "good" : ""}>{d.confirmed ? t("byHand") + " " : ""}{w.ok ? t("drawingComplete") : !d.bom ? t("drawingNoBom") : t("missing", { l: open.map((p) => p.pos || p.name).slice(0, 12).join(", ") + (open.length > 12 ? " …" : "") })}</p>
+      <ul className="parts tall">{d.parts.map((p) => (
+        <li key={p.id} className={p.kind === "N" ? "off" : p.done ? "good" : ""}>
+          <b className="pos">{p.pos}</b>
+          <div>{p.name}{p.size && `, ${p.size}`}, {t("pieces", { n: p.qty })}<small>{p.kind === "N" ? t("kn.N") : p.done ? `✓ ${t(`kd.${p.kind}` as "kd.L")}${p.by ? ` (${p.by}, ${when(p.at!)})` : ""}` : t(`kn.${p.kind}` as "kn.L")}</small></div>
+          <select aria-label={t("kindOf", { p: p.pos })} disabled={!can} value={p.kind} onChange={(e) => void act("part.kind", { id: p.id, kind: e.target.value })}>{(["L", "S", "H", "X", "N"] as const).map((k) => <option key={k} value={k}>{t(`k.${k}`)}</option>)}</select>
+          {can && p.kind !== "N" && <button className="btn" onClick={() => void act("parts.done", { ids: [p.id], done: !p.done })}>{t(p.done ? "takeBack" : "markDone")}</button>}
+        </li>))}</ul>
+      {can && <div className="row">
+        {open.length > 1 && <button className="btn main" onClick={() => void act("parts.done", { ids: open.map((p) => p.id), done: true })}>{t("markAll")}</button>}
+        {(d.confirmed || !w.ok) && <button className="btn" onClick={() => void act("drawing.confirm", { id: d.id, on: !d.confirmed })}>{t(d.confirmed ? "unmarkComplete" : "markComplete")}</button>}
+      </div>}
+    </div>
+  );
+}

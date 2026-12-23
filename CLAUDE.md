@@ -10,7 +10,10 @@
 
 - Commit finished work and push it. **Never make a build (packages, a release, a version tag) until the owner
   gives the go.**
-- The first build is **0.1.0**.
+- A build: the version in `Sova.Api.csproj` and `frontend/package.json`, the heading in `CHANGES.md`, then the tag `v0.1.0`.
+  GitHub installs and tests the package and publishes the release only when everything passes.
+- Before a push, run `tests/api_test.py` and `tests/ui_test.py`, each on an empty database.
+- Texts of the app are in `frontend/src/i18n.ts`, always in both languages.
 - Every change gets a line in `CHANGES.md` under `## Next build`. A build moves those lines under its own
   heading, `## SOVA x.y.z · <date>`.
 

@@ -259,6 +259,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
                 i.Route.Insert(at + 1, z.Kind);
             }
             foreach (var s in i.Route.Skip(i.Route.IndexOf(z.Kind))) i.Done.Remove(s);   // from here on it is done again
+            if (z.Kind == "cut" && i.Route.Contains("nest")) i.Done.TryAdd("nest", DateTime.UtcNow);   // nothing is cut before it is nested
             if (Park(from) && i.Hold?.Step == z.Kind) i.State = i.Hold.State;             // back from storage: goes on where it stopped
         }
         await Save(a, i, moved: true);

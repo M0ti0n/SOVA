@@ -106,24 +106,27 @@ Nesting and cutting checkpoints close by themselves when GNEZDO reports them don
 
 ## Data SOVA keeps
 
-- `zone`: name, kind (a phase, storage or outside work), position and size on the floor, stopped or not, and why
-- `person`: name, zone
-- `absence`: person, vacation or absent, from, to
-- `order`: number, priority, due date, assembled here or shipped welded, hardware reminder on or off, link to KOS
-- `work_item`: order, sklop, drawings on it, route, current zone, location, state (waiting, working, done)
-- `drawing` and `part`: what KOS lists for the order, with the stage of each part and where it came from (GNEZDO or
-  by hand)
-- `event`: work item, time, what happened, who recorded it. Only ever added to, so the history is complete and
-  the current state can be checked against it.
+See `backend/src/Sova.Api/Data/001-start.sql`.
 
-## Proposed technology (not decided)
+## Technology
 
-The same as GNEZDO: .NET, React with TypeScript, PostgreSQL, Docker Compose. It can run on the same server, with
-its own database.
+The same as GNEZDO: .NET, React with TypeScript, PostgreSQL. One service on a Linux server, which can be GNEZDO's, with
+its own database and port. People open it in a browser on the company network.
+
+- Every act is one transaction and one `event`. A trigger in the database keeps each changed row before and after, so
+  every act can be undone without code of its own.
+- **A new column in a tracked table** (`zone`, `person`, `ord`, `item`, `drawing`, `part`): the same SQL file also sets
+  `undoable = false` on older events, because their saved rows do not have the column.
+- KOS hangs up after every answer, so each call to it gets its own connection.
+
+## Users (decided)
+
+Only people an admin added can sign in. Three rights: **admin** (users, connections, and everything else), **SOVA** (runs
+the floor) and **view only**. The interface is in Slovenian and English, with Slovenian as the default.
 
 ## Build order
 
-1. Floor, zones, people, and orders with their drawings and parts read from KOS (proposed content of 0.1.0)
+1. Floor, zones, people, and orders with their drawings and parts read from KOS (done, 0.1.0)
 2. Live nesting and cutting status and nest reports from GNEZDO; drawing pictures from KOS
 3. A phone and tablet view for the dispatcher walking the floor, with scanning of drawing numbers
 4. Watch rules, then the AI agent
@@ -171,7 +174,5 @@ Left out on purpose: planning by dates, time and performance per worker, machine
 
 ## Open questions
 
-1. Which zones does the hall have, and where?
-2. Is the interface in Slovenian, in English, or both?
-3. Technology as proposed above?
-4. License: AGPL-3.0, like GNEZDO?
+1. License: AGPL-3.0, like GNEZDO?
+2. How many hours do the steps take, roughly? Without them every step counts the same in the progress.

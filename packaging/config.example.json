@@ -1,0 +1,13 @@
+{
+  "//": "SOVA settings. install.sh copies this file to config.json and fills it in; change config.json, not this file.",
+  "ConnectionStrings": {
+    "//": "SOVA's OWN PostgreSQL database and user. Never the database of another program.",
+    "Sova": "Host=localhost;Port=5432;Database=sova;Username=sova;Password=CHANGE_ME"
+  },
+  "//port": "Address and port SOVA listens on. Other PCs open http://<server>:8095",
+  "Urls": "http://0.0.0.0:8095",
+  "Sova": {
+    "TimeZone": "Europe/Ljubljana",
+    "DataDir": "/opt/sova/data"
+  }
+}

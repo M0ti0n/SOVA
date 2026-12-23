@@ -1,0 +1,30 @@
+export interface Zone { id: number; kind: string; name: string; x: number; y: number; w: number; h: number; stop: string | null; note: string }
+export interface Person { id: number; name: string; zoneId: number | null; absKind: string | null; absFrom: string | null; absTo: string | null }
+export type Delivery = "open" | "asm" | "weld";
+export interface Order { id: number; number: string; name: string; customer: string; color: string; priority: number; delivery: Delivery; hwReminder: boolean; due: string | null; url: string; syncedAt: string }
+/** n parts to cut or saw, d of them done; hw pieces of hardware, hwd of them here */
+export interface Drawing { id: number; no: string; name: string; qty: number; parent: string; bom: boolean; confirmed: boolean; n: number; d: number; l: number; hw: number; hwd: number; ok: boolean }
+export interface Item { id: number; ordId: number; sklop: string; route: string[]; done: Record<string, string>; zoneId: number | null; location: string; state: "wait" | "work"; since: string; drawings: Drawing[] }
+export interface Ev { id: number; at: string; by: string; act: string; args: Record<string, unknown>; undone: boolean }
+export interface State { zones: Zone[]; people: Person[]; orders: Order[]; items: Item[]; undo: { act: string; args: Record<string, unknown> } | null; kos: boolean; today: string }
+export interface Part { id: number; pos: string; kind: string; name: string; size: string; qty: number; done: boolean; by: string | null; at: string | null }
+export interface DrawingFull { id: number; itemId: number; no: string; name: string; qty: number; parent: string; bom: boolean; confirmed: boolean; url: string; parts: Part[] }
+export type Role = "admin" | "sova" | "viewer";
+export interface User { id: number; name: string; role: Role; hasPassword: boolean; lastSignInAt: string | null }
+export interface KosOrder { kosId: number; number: string; name: string; customer: string; lines: number; confirmed: boolean; here: boolean }
+
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, public args?: Record<string, unknown>) { super(code); }
+}
+
+export async function api<R = void>(method: string, path: string, body?: unknown): Promise<R> {
+  let r: Response;
+  try {
+    r = await fetch("/api" + path, { method, headers: body === undefined ? {} : { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch { throw new ApiError(0, "network"); }
+  if (r.status === 204) return undefined as R;
+  const j = await r.json().catch(() => null) as unknown;
+  if (r.ok) return j as R;
+  const e = j as { code?: string; args?: Record<string, unknown> } | null;
+  throw new ApiError(r.status, e?.code ?? "other", { ...e?.args, status: r.status });
+}

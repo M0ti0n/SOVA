@@ -1,0 +1,24 @@
+# SOVA as a service: starts with the server, restarts after a crash. Its messages:  journalctl -u sova -f
+[Unit]
+Description=SOVA production overview
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sova
+Group=sova
+WorkingDirectory=/opt/sova
+Environment=SOVA_CONFIG=/opt/sova/config.json
+Environment=DOTNET_NOLOGO=1
+ExecStart=/opt/sova/program/Sova.Api
+Restart=on-failure
+RestartSec=5
+# SOVA writes only its own folder (data: the keys that sign the sign-ins)
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

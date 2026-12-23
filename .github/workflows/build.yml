@@ -1,0 +1,76 @@
+# Every push: build and test. A version tag (v0.1.0), pushed only when the owner gives the go: also a release.
+# The tests run against the package itself, installed with INSTALLATION GUIDE/install.sh, so what is published is what was tested.
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Web pages
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Server (self-contained)
+        run: |
+          v=$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' backend/src/Sova.Api/Sova.Api.csproj)
+          case "$GITHUB_REF" in refs/tags/*) [ "$GITHUB_REF_NAME" = "v$v" ] || { echo "The tag is $GITHUB_REF_NAME, the version in Sova.Api.csproj is $v"; exit 1; };; esac
+          dotnet publish backend/src/Sova.Api -c Release -r linux-x64 --self-contained true -p:DebugType=none -p:SourceRevisionId=$GITHUB_SHA -o out/sova/program
+          cp packaging/config.example.json packaging/sova.service out/sova/
+          tar czf out/sova-server-linux.tar.gz -C out sova
+          ls -la out
+      - name: Install it as on a real server
+        run: sudo SOVA_URL=file://$PWD/out/sova-server-linux.tar.gz bash "INSTALLATION GUIDE/install.sh"
+      - name: Test the server
+        run: |
+          python3 tests/fake_kos.py 8099 & sleep 1
+          python3 tests/api_test.py
+      - name: Backup, update, and everything still there
+        run: |
+          sudo sova-backup && sudo ls -la /var/backups/sova
+          n=$(sudo -u postgres psql -tAc "SELECT count(*) FROM event" sova)
+          sudo SOVA_URL=file://$PWD/out/sova-server-linux.tar.gz bash "INSTALLATION GUIDE/update.sh"
+          [ "$n" -gt 0 ] && [ "$n" = "$(sudo -u postgres psql -tAc "SELECT count(*) FROM event" sova)" ]
+      - name: Click through the web app
+        run: |
+          sudo systemctl stop sova && sudo -u postgres dropdb sova && sudo -u postgres createdb -O sova -E UTF8 -T template0 sova && sudo systemctl start sova
+          pip install --quiet --break-system-packages playwright
+          pkill -f fake_kos.py || true; sleep 1
+          python3 tests/fake_kos.py 8099 &
+          for i in $(seq 30); do curl -fs localhost:8095/api/health && break; sleep 1; done
+          CHROME=$(which google-chrome) python3 tests/ui_test.py
+      - name: Messages of the server
+        if: always()
+        run: sudo journalctl -u sova --no-pager | tail -60
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screenshots, path: tests/shots, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: sova-server-linux, path: out/sova-server-linux.tar.gz }
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: sova-server-linux, path: out }
+      - name: Publish
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          awk -v h="## SOVA $v" 'index($0, h) == 1 {on = 1; next} on && /^## / {exit} on' CHANGES.md > notes.md
+          printf '\nInstalling and updating: see [INSTALLATION GUIDE](https://github.com/M0ti0n/SOVA/tree/main/INSTALLATION%%20GUIDE).\n' >> notes.md
+          gh release create "$GITHUB_REF_NAME" out/sova-server-linux.tar.gz --title "SOVA $v" --notes-file notes.md --latest
