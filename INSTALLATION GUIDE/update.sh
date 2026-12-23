@@ -84,7 +84,7 @@ if [[ "$HAS" > "$KNOWS" ]]; then
   echo "Baza bo vrnjena na stanje:  $(date -r "$OLDDB" '+%-d. %-m. %Y ob %H:%M')"
   echo "Vse, kar je bilo v SOVI narejeno po tem, se bo izgubilo (premiki, potrditve, opombe, uporabniki)."
   echo "Sedanja baza se prej shrani, tako da se lahko vrneš tudi nazaj."
-  A=${SOVA_YES:-}; [ -n "$A" ] || { read -rp "Nadaljujem? Vpiši da: " A </dev/tty; } 2>/dev/null || true
+  A=${SOVA_YES:-}; [ -n "$A" ] || { echo -n "Nadaljujem? Vpiši da: "; { read -r A </dev/tty; } 2>/dev/null || true; }
   [ "${A,,}" = da ] || { echo "Nič ni spremenjeno."; exit 1; }
 fi
 

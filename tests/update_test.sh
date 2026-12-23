@@ -15,7 +15,19 @@ if $U 7.7.7 > /tmp/out 2>&1; then exit 1; fi; grep -q "Različice 7.7.7 ni. Na v
 SOVA_URL=file:///tmp/next.tar.gz $U; is "$(ver)" 9.9.9; is "$(last)" 900-test.sql; is "$(q "SELECT count(*) FROM person")" "$P"; ok "updates; the database is changed, the data stays"
 q "INSERT INTO person (name) VALUES ('after the update')"
 if SOVA_YES=ne $U 0.1.0 > /tmp/out 2>&1; then exit 1; fi; cat /tmp/out; grep -q "Nič ni spremenjeno" /tmp/out; is "$(ver)" 9.9.9; is "$(q "SELECT count(*) FROM person")" $((P + 1)); ok "going back over a changed database asks first; without a yes nothing happens"
-SOVA_YES=da $U 0.1.0; is "$(ver)" 0.1.0; is "$(last)" "$BASE"; is "$(q "SELECT count(*) FROM person WHERE name = 'before the update'")" 1; is "$(q "SELECT count(*) FROM person")" "$P"; is "$(runuser -u postgres -- psql -lqt | grep -c sova_restore || true)" 0; ok "goes back to 0.1.0 with the database from before"
+python3 - <<'PY'   # as a person at a terminal: sees the question and types the answer
+import os, pty, sys
+seen = b""; pid, fd = pty.fork()
+if pid == 0: os.environ.pop("SOVA_YES", None); os.execvp("bash", ["bash", "/opt/sova/update.sh", "0.1.0"])
+while True:
+    try: x = os.read(fd, 4096)
+    except OSError: break
+    if not x: break
+    asked = b"Nadaljujem?" in seen; seen += x
+    if not asked and b"Nadaljujem?" in seen: os.write(fd, b"da\n")
+print(seen.decode(errors="replace")[-900:]); sys.exit(0 if b"Nadaljujem?" in seen and os.waitpid(pid, 0)[1] == 0 else 1)
+PY
+is "$(ver)" 0.1.0; is "$(last)" "$BASE"; is "$(q "SELECT count(*) FROM person WHERE name = 'before the update'")" 1; is "$(q "SELECT count(*) FROM person")" "$P"; is "$(runuser -u postgres -- psql -lqt | grep -c sova_restore || true)" 0; ok "goes back to 0.1.0 with the database from before"
 $U 0.1.0 | grep -q "je že nameščena"; $U --check | grep -q "0.1.0   .*<- nameščena"; ok "the script is still there and knows where it is"
 
 # a version that changes the database and then does not answer
