@@ -453,6 +453,7 @@ def main(src, dst):
 if __name__ == "__main__":
     if sys.argv[1] == "--check":
         import ezdxf
+        import ezdxf.addons.drawing.svg   # the part that draws has needs of its own: say 'works' only when it does
         print(json.dumps({"ezdxf": ezdxf.__version__, "oda": bool(converter())}))
     else:
         main(sys.argv[1], sys.argv[2])
