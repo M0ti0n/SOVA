@@ -1,10 +1,10 @@
-# Every push: build and test. A version tag (v0.1.0), pushed only when the owner gives the go: also a release.
+# Every push: build and test. Run by hand (Actions -> Build -> Run workflow, on main), when the owner gives the go: also a
+# release of the version in Sova.Api.csproj. A version that is out already is never replaced.
 # The tests run against the package itself, installed with INSTALLATION GUIDE/install.sh, so what is published is what was tested.
 name: Build
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,6 +12,8 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.server.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -22,9 +24,10 @@ jobs:
         working-directory: frontend
         run: npm ci --no-audit --no-fund && npm run build
       - name: Server (self-contained)
+        id: server
         run: |
           v=$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' backend/src/Sova.Api/Sova.Api.csproj)
-          case "$GITHUB_REF" in refs/tags/*) [ "$GITHUB_REF_NAME" = "v$v" ] || { echo "The tag is $GITHUB_REF_NAME, the version in Sova.Api.csproj is $v"; exit 1; };; esac
+          echo "version=$v" >> "$GITHUB_OUTPUT"
           dotnet publish backend/src/Sova.Api -c Release -r linux-x64 --self-contained true -p:DebugType=none -p:SourceRevisionId=$GITHUB_SHA -o out/sova/program
           cp packaging/config.example.json packaging/sova.service out/sova/
           tar czf out/sova-server-linux.tar.gz -C out sova
@@ -59,7 +62,7 @@ jobs:
         with: { name: sova-server-linux, path: out/sova-server-linux.tar.gz }
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -68,9 +71,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: sova-server-linux, path: out }
       - name: Publish
-        env: { GH_TOKEN: "${{ github.token }}" }
+        env: { GH_TOKEN: "${{ github.token }}", V: "${{ needs.build.outputs.version }}" }
         run: |
-          v=${GITHUB_REF_NAME#v}
+          v=$V
+          if gh release view "v$v" >/dev/null 2>&1; then echo "SOVA $v is out already: raise the version first"; exit 1; fi
           awk -v h="## SOVA $v" 'index($0, h) == 1 {on = 1; next} on && /^## / {exit} on' CHANGES.md > notes.md
+          [ -s notes.md ] || { echo "CHANGES.md has no heading '## SOVA $v'"; exit 1; }
           printf '\nInstalling and updating: see [INSTALLATION GUIDE](https://github.com/M0ti0n/SOVA/tree/main/INSTALLATION%%20GUIDE).\n' >> notes.md
-          gh release create "$GITHUB_REF_NAME" out/sova-server-linux.tar.gz --title "SOVA $v" --notes-file notes.md --latest
+          gh release create "v$v" out/sova-server-linux.tar.gz --target "$GITHUB_SHA" --title "SOVA $v" --notes-file notes.md --latest
