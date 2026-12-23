@@ -21,6 +21,7 @@ fi
 
 step "1/6 Paketi"
 export DEBIAN_FRONTEND=noninteractive
+export NEEDRESTART_SUSPEND=1   # installing a package must not restart other programs on this server (GNEZDO, its database)
 apt-get update -q
 apt-get install -y -q postgresql curl openssl python3
 systemctl enable --now postgresql

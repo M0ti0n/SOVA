@@ -38,7 +38,7 @@ SITES=$(for n in $NAMES; do printf 'https://%s:%s, ' "$n" "$HTTPS_PORT"; done | 
 FIRST=${NAMES%% *}
 
 echo "=== 1/3 Caddy ==="
-command -v caddy >/dev/null || { export DEBIAN_FRONTEND=noninteractive; apt-get update -q; apt-get install -y -q caddy; }
+command -v caddy >/dev/null || { export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1; apt-get update -q; apt-get install -y -q caddy; }
 caddy version
 
 echo "=== 2/3 Nastavitve ==="

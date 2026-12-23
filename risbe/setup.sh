@@ -4,7 +4,7 @@
 set -uo pipefail
 ENV=/opt/sova/risbe-env; WANT=1.4.5
 if [ "$($ENV/bin/python -c 'import ezdxf, ezdxf.addons.drawing.svg; print(ezdxf.__version__)' 2>/dev/null)" = "$WANT" ]; then echo "bralnik risb je že nameščen"; exit 0; fi
-export DEBIAN_FRONTEND=noninteractive
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1
 if apt-get install -y -q python3-venv fonts-dejavu-core fonts-liberation >/dev/null && rm -rf $ENV && python3 -m venv $ENV && $ENV/bin/pip install -q --disable-pip-version-check "ezdxf==$WANT" "pillow>=11,<13" && $ENV/bin/python -c "import ezdxf.addons.drawing.svg"; then
   echo "bralnik risb je nameščen"
 else
