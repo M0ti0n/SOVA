@@ -10,7 +10,7 @@ tar czf /tmp/next.tar.gz -C "$NEXT" sova
 FIRST=$(ver); BASE=$(last); q "INSERT INTO person (name) VALUES ('before the update')"; P=$(q "SELECT count(*) FROM person")
 
 $U --check | tee /tmp/out; grep -q "Nameščena:   $FIRST, teče" /tmp/out; grep -qE '^  0\.1\.0 ' /tmp/out; is "$(ver)" "$FIRST"; ok "--check tells the version and the list, and changes nothing"
-if $U 7.7.7 > /tmp/out 2>&1; then exit 1; fi; grep -q "Različice 7.7.7 ni. Na voljo: .*0.1.0" /tmp/out; if $U nazaj > /tmp/out 2>&1; then exit 1; fi; is "$(ver)" "$FIRST"; ok "a version that does not exist"
+if $U 7.7.7 > /tmp/out 2>&1; then exit 1; fi; grep -q "Različice 7.7.7 ni. Zadnje različice: .*0.1.0" /tmp/out; if $U nazaj > /tmp/out 2>&1; then exit 1; fi; is "$(ver)" "$FIRST"; ok "a version that does not exist"
 
 SOVA_URL=file:///tmp/next.tar.gz $U; is "$(ver)" 9.9.9; is "$(last)" 900-test.sql; is "$(q "SELECT count(*) FROM person")" "$P"; ok "updates; the database is changed, the data stays"
 q "INSERT INTO person (name) VALUES ('after the update')"

@@ -40,21 +40,23 @@ restore() {   # into a new database first: when it fails, the one in use is stil
 }
 
 NOW=$(version $APP/program)
-if [ "$WANT" = --check ] || [ -z "${SOVA_URL:-}" ]; then
-  LIST=$(curl -fsS --max-time 20 "https://api.github.com/repos/$REPO/releases?per_page=100" | python3 -c "
-import json, sys
-for r in json.load(sys.stdin):
-    if not r['draft'] and not r['prerelease'] and any(a['name'] == 'sova-server-linux.tar.gz' for a in r['assets']):
-        d = r['published_at']; print(r['tag_name'].lstrip('v'), f'{int(d[8:10])}. {int(d[5:7])}. {d[:4]}')" | sort -rV) || die "Seznama različic ni mogoče prebrati (internet, GitHub). Nič ni spremenjeno."
-  [ -n "$LIST" ] || die "Na GitHubu še ni nobene različice."
-  NEWEST=$(head -1 <<<"$LIST" | cut -d' ' -f1)
-fi
+WEB=https://github.com/$REPO
+# from GitHub's ordinary pages, not its API: that one answers only 60 times an hour for a whole office
+newest() { curl -fsS --retry 2 --max-time 20 -o /dev/null -w '%{redirect_url}' "$WEB/releases/latest" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+$'; }
+list() {
+  curl -fs --retry 2 --max-time 20 "$WEB/releases.atom" | python3 -c "
+import re, sys
+for e in re.findall(r'<entry>.*?</entry>', sys.stdin.read(), re.S):
+    v = re.search(r'/releases/tag/v([0-9]+[.][0-9]+[.][0-9]+)\"', e); d = re.search(r'<updated>(....)-(..)-(..)', e)
+    if v and d: print(v[1], f'{int(d[3])}. {int(d[2])}. {d[1]}')" | sort -rV
+}
+if [ "$WANT" = --check ] || [ -z "${SOVA_URL:-}" ]; then NEWEST=$(newest) || die "GitHub ne odgovarja (internet?). Nič ni spremenjeno. Nameščena je $NOW."; fi
 
 if [ "$WANT" = --check ]; then
   echo "Nameščena:   $NOW$(health >/dev/null && echo ", teče" || echo ", NE TEČE (journalctl -u sova -n 40)")"
   echo "Najnovejša:  $NEWEST"
-  echo; echo "Vse različice:"
-  while read -r v d; do echo "  $v   $d$([ "$v" != "$NOW" ] || echo "   <- nameščena")"; done <<<"$LIST"
+  LIST=$(list) || LIST=""; [ -z "$LIST" ] || { echo; echo "Zadnje različice:"; }
+  while read -r v d; do [ -z "$v" ] || echo "  $v   $d$([ "$v" != "$NOW" ] || echo "   <- nameščena")"; done <<<"$LIST"
   echo
   if older "$NOW" "$NEWEST"; then echo "Posodobitev:  $SELF"; else echo "SOVA je posodobljena."; fi
   exit 0
@@ -63,9 +65,10 @@ fi
 if [ -z "${SOVA_URL:-}" ]; then
   if [ -z "$WANT" ] && ! older "$NOW" "$NEWEST"; then echo "Nameščena je $NOW, novejše ni. Nič ni spremenjeno."; exit 0; fi
   WANT=${WANT:-$NEWEST}
-  grep -q "^$WANT " <<<"$LIST" || die "Različice $WANT ni. Na voljo: $(cut -d' ' -f1 <<<"$LIST" | tr '\n' ' ')"
   [ "$WANT" != "$NOW" ] || { echo "Različica $NOW je že nameščena. Nič ni spremenjeno."; exit 0; }
-  SOVA_URL=https://github.com/$REPO/releases/download/v$WANT/sova-server-linux.tar.gz
+  SOVA_URL=$WEB/releases/download/v$WANT/sova-server-linux.tar.gz
+  CODE=$(curl -sIL --retry 2 --max-time 30 -o /dev/null -w '%{http_code}' "$SOVA_URL" || true)
+  [ "$CODE" != 404 ] || die "Različice $WANT ni. Zadnje različice: $(list | cut -d' ' -f1 | tr '\n' ' ')"
 fi
 
 echo "=== 1/3 Prenos ==="
