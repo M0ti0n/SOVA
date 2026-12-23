@@ -5,6 +5,10 @@
 - **HTTPS:** `INSTALLATION GUIDE/https.sh` puts SOVA on `https://<server>:8444`, behind the same Caddy and the same certificate
   as GNEZDO and KOS. SOVA can also read from KOS over https, and says plainly when it does not trust a certificate
 - SOVA can be installed as an app, on a PC, a tablet and a phone
+- **`update.sh`** comes with SOVA (`/opt/sova/update.sh`): `--check` tells the version and lists all of them, without anything it
+  updates, with a version number it goes to that one, also back. It puts the matching database back when an older version needs
+  it, after asking, and returns to the version before when the new one does not start
+- DWG: uses the converter GNEZDO's `dwg-converter.sh` has set up on the same server
 - Links into KOS open on the address KOS has in the settings, also after it changes
 
 ## SOVA 0.1.0 · 2026-12-23

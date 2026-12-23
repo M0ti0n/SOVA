@@ -1,0 +1,26 @@
+#!/bin/bash
+# update.sh on an installed SOVA (sudo, a throwaway server). $1: a folder with sova/ of a made-up version 9.9.9 that also changes
+# the database (900-test.sql). Going back uses the real 0.1.0 from GitHub.
+set -euo pipefail
+cd "$(dirname "$0")/.."; NEXT=$1; U="bash /opt/sova/update.sh"
+ok() { echo "ok  $*"; }; ver() { curl -fs http://localhost:8095/api/health | grep -oE '[0-9]+\.[0-9]+\.[0-9]+'; }
+q() { runuser -u postgres -- psql -tAc "$1" sova; }; last() { q "SELECT max(name) FROM migration"; }; is() { [ "$1" = "$2" ] || { echo "expected '$2', got '$1'"; exit 1; }; }
+cd /tmp
+tar czf /tmp/next.tar.gz -C "$NEXT" sova
+FIRST=$(ver); BASE=$(last); q "INSERT INTO person (name) VALUES ('before the update')"; P=$(q "SELECT count(*) FROM person")
+
+$U --check | tee /tmp/out; grep -q "Nameščena:   $FIRST, teče" /tmp/out; grep -qE '^  0\.1\.0 ' /tmp/out; is "$(ver)" "$FIRST"; ok "--check tells the version and the list, and changes nothing"
+if $U 7.7.7 > /tmp/out 2>&1; then exit 1; fi; grep -q "Različice 7.7.7 ni. Na voljo: .*0.1.0" /tmp/out; if $U nazaj > /tmp/out 2>&1; then exit 1; fi; is "$(ver)" "$FIRST"; ok "a version that does not exist"
+
+SOVA_URL=file:///tmp/next.tar.gz $U; is "$(ver)" 9.9.9; is "$(last)" 900-test.sql; is "$(q "SELECT count(*) FROM person")" "$P"; ok "updates; the database is changed, the data stays"
+q "INSERT INTO person (name) VALUES ('after the update')"
+if SOVA_YES=ne $U 0.1.0 > /tmp/out 2>&1; then exit 1; fi; cat /tmp/out; grep -q "Nič ni spremenjeno" /tmp/out; is "$(ver)" 9.9.9; is "$(q "SELECT count(*) FROM person")" $((P + 1)); ok "going back over a changed database asks first; without a yes nothing happens"
+SOVA_YES=da $U 0.1.0; is "$(ver)" 0.1.0; is "$(last)" "$BASE"; is "$(q "SELECT count(*) FROM person WHERE name = 'before the update'")" 1; is "$(q "SELECT count(*) FROM person")" "$P"; is "$(runuser -u postgres -- psql -lqt | grep -c sova_restore || true)" 0; ok "goes back to 0.1.0 with the database from before"
+$U 0.1.0 | grep -q "je že nameščena"; $U --check | grep -q "0.1.0   .*<- nameščena"; ok "the script is still there and knows where it is"
+
+# a version that changes the database and then does not answer
+rm -rf /tmp/bad && cp -r "$NEXT" /tmp/bad && cd /tmp/bad/sova/program && mv Sova.Api real
+printf '#!/bin/bash\nsed "s/:8095/:18095/" "$SOVA_CONFIG" > /tmp/c.json\nSOVA_CONFIG=/tmp/c.json exec "$(dirname "$0")/real"\n' > Sova.Api && chmod 755 Sova.Api && cd /tmp && tar czf /tmp/bad.tar.gz -C /tmp/bad sova
+if SOVA_WAIT=15 SOVA_URL=file:///tmp/bad.tar.gz $U > /tmp/out 2>&1; then echo "must fail"; exit 1; fi; tail -5 /tmp/out; grep -q "SOVA 0.1.0 spet teče" /tmp/out; is "$(ver)" 0.1.0; is "$(last)" "$BASE"; is "$(q "SELECT count(*) FROM person")" "$P"; ok "a version that does not start: the one before is put back, with its database"
+echo "not a package" > /tmp/no.tar.gz; if SOVA_URL=file:///tmp/no.tar.gz $U > /tmp/out 2>&1; then exit 1; fi; is "$(ver)" 0.1.0; ok "a broken download changes nothing"
+ls -la /var/backups/sova; echo; echo "updates work"

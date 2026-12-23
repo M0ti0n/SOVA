@@ -87,17 +87,10 @@ ls /mnt/narocila
 5. V SOVI odpri *Nastavitve → Mapa z risbami*, vpiši `/mnt/narocila` in klikni *Preveri in shrani*. Pod tem piše, katere
    vrste risb delujejo.
 
-**Za DWG** prenesi brezplačni *ODA File Converter* za Ubuntu (datoteka `.deb`, 64-bit) z
-<https://www.opendesign.com/guestfiles/oda_file_converter> na strežnik in ga namesti. V zadnjem ukazu vpiši pravo ime
-datoteke:
-
-```
-sudo apt-get install -y xvfb
-```
-
-```
-sudo apt-get install -y ./ODAFileConverter.deb
-```
+**DWG:** če na istem strežniku datoteke DWG že odpira GNEZDO, SOVA uporabi isti pretvornik in ni treba narediti ničesar.
+Sicer zaženi GNEZDOVO skripto
+[dwg-converter.sh](https://github.com/M0ti0n/GNEZDO/blob/main/INSTALLATION%20GUIDE/dwg-converter.sh); navodila so na njenem
+začetku.
 
 PDF, slike in DXF delujejo brez njega.
 
@@ -126,15 +119,37 @@ Enter sprejme ime in naslov strežnika. SOVA je nato na `https://STREZNIK:8444`;
 * **Kot aplikacija na računalniku:** Edge ⋯ → *Aplikacije* → *Namesti to spletno mesto kot aplikacijo*.
 * Če GNEZDOV `https.sh` pozneje zaženeš znova, znova zaženi tudi tega: GNEZDO nastavitve za Caddy napiše na novo.
 
-## Posodobitev
+## Različica: preveri, posodobi, vrni prejšnjo
+
+Pri različici 0.1.0 najprej enkrat prenesi skripto. Od naslednje različice naprej je že zraven in se posodablja sama:
 
 ```
-wget -O sova-update.sh "https://raw.githubusercontent.com/M0ti0n/SOVA/main/INSTALLATION%20GUIDE/update.sh"
+sudo wget -O /opt/sova/update.sh "https://raw.githubusercontent.com/M0ti0n/SOVA/main/INSTALLATION%20GUIDE/update.sh"
 ```
 
+**Preveri**, katera različica teče in katere so na voljo (nič ne spremeni):
+
 ```
-sudo bash sova-update.sh
+sudo bash /opt/sova/update.sh --check
 ```
+
+**Posodobi** na najnovejšo:
+
+```
+sudo bash /opt/sova/update.sh
+```
+
+**Vrni** ali izberi točno določeno različico:
+
+```
+sudo bash /opt/sova/update.sh 0.1.0
+```
+
+* Pred vsako spremembo skripta shrani bazo v `/var/backups/sova`. Uporabniki, nastavitve in podatki ostanejo.
+* Če je novejša različica spremenila bazo, starejša z njo ne zna delati. Skripta takrat vrne tudi bazo od prej: **kar je bilo
+  v SOVI narejeno po posodobitvi, se izgubi**. Prej to pove in vpraša; brez odgovora `da` ne naredi ničesar.
+* Če se nova različica ne zažene, skripta sama vrne prejšnjo.
+* Nato v brskalnikih osveži SOVO (Ctrl+F5). Različico vidiš tudi v SOVI: *Nastavitve → O programu*.
 
 ## Dobro je vedeti
 

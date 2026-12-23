@@ -22,8 +22,11 @@ class Problem(Exception):
 
 
 # ---------------------------------------------------------------- DWG -> DXF
+STARTER = "/opt/gnezdo-tools/ODAFileConverter"   # GNEZDO's dwg-converter.sh makes it: the converter with a screen of its own
+
+
 def converter():
-    exe = os.environ.get("SOVA_DWG_CONVERTER") or shutil.which("ODAFileConverter")
+    exe = os.environ.get("SOVA_DWG_CONVERTER") or next((p for p in [STARTER] if os.path.exists(p)), None) or shutil.which("ODAFileConverter")
     return exe or next(iter(sorted(glob.glob("/usr/bin/ODAFileConverter*") + glob.glob("/opt/ODAFileConverter*/ODAFileConverter"), reverse=True)), None)
 
 
@@ -38,7 +41,7 @@ def to_dxf(path, tmp):
     shutil.copyfile(path, tin / "risba.dwg")
     # it is a windowed program: without a screen it gets a virtual one
     cmd = [exe, str(tin), str(tout), "ACAD2018", "DXF", "0", "1", "*.dwg"]
-    if not os.environ.get("DISPLAY") and shutil.which("xvfb-run"):
+    if exe != STARTER and not os.environ.get("DISPLAY") and shutil.which("xvfb-run"):
         cmd = ["xvfb-run", "-a", *cmd]
     subprocess.run(cmd, timeout=150, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={**os.environ, "HOME": tmp})
     out = list(tout.glob("*.dxf"))
