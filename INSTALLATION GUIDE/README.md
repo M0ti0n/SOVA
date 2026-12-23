@@ -21,7 +21,7 @@ Na koncu se izpiše naslov, na primer `http://192.168.1.10:8095`.
 
 1. Odpri naslov v brskalniku in se prijavi kot **Admin**, brez gesla.
 2. Takoj nastavi geslo: meni SOVA → *Nastavitve* → *Osebno*. Do takrat se lahko kot Admin prijavi vsak v omrežju.
-3. *Nastavitve* → *Uporabniki*: dodaj ljudi. Samo oni se lahko prijavijo.
+3. Meni SOVA → *Administracija*: dodaj ljudi. Samo oni se lahko prijavijo.
 
 ## 3. Povezava s KOS
 

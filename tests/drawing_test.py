@@ -37,7 +37,7 @@ with sync_playwright() as p:
         g.goto(B); g.get_by_label("Ime").fill(user); g.get_by_role("button", name="Prijava").click(); expect(g.locator("#hall")).to_be_visible(); return c, g
     class V:
         """the drawing on the screen: positions in mm on the sheet"""
-        def __init__(s, g, w, h): s.g, s.w, s.h = g, w, h; s.d = g.locator("dialog.view"); s.sheet = s.d.locator(".sheet"); s.fit()
+        def __init__(s, g, w, h): s.g, s.w, s.h = g, w, h; s.d = g.locator(".view:not([hidden])"); s.sheet = s.d.locator(".sheet"); s.fit()
         def fit(s): s.d.get_by_role("button", name="Cel list").click(); r = s.sheet.bounding_box(); s.r = r; s.s = min((r["width"] - 16) / s.w, (r["height"] - 16) / s.h); s.ox = r["x"] + (r["width"] - s.w * s.s) / 2; s.oy = r["y"] + (r["height"] + s.h * s.s) / 2; s.g.wait_for_timeout(300)
         def at(s, x, y, dx=0, dy=0): return s.ox + x * s.s + dx, s.oy - y * s.s + dy
         def tool(s, n): s.d.locator("nav").get_by_role("button", name=n, exact=True).click()
@@ -46,7 +46,7 @@ with sync_playwright() as p:
         def want(s, *l): expect(s.d.locator(".mk span")).to_have_text(list(l))
         def btn(s, n): return s.d.get_by_role("button", name=n)
     def openfile(g, sklop, no, file):
-        g.locator("#left").get_by_role("button", name=sklop, exact=False).click(); g.locator("#det").get_by_role("button", name=no, exact=False).click(); g.locator("dialog").get_by_role("button", name=file, exact=False).first.click(); expect(g.locator("dialog.view .over")).to_be_visible(timeout=30000)
+        g.locator("#left").get_by_role("button", name=sklop, exact=False).click(); g.locator("#det").get_by_role("button", name=no, exact=False).click(); g.locator("dialog").get_by_role("button", name=file, exact=False).first.click(); expect(g.locator(".view:not([hidden]) .over")).to_be_visible(timeout=30000)
     def pick(v, name): v.d.get_by_label("Datoteka").select_option(name); expect(v.d.locator(".over")).to_be_visible(timeout=30000); v.g.wait_for_timeout(300)
 
     c, g = page("Admin")
@@ -63,7 +63,10 @@ with sync_playwright() as p:
     v.tool("Izberi"); n = len(v.labels()); first = v.d.locator(".mk.dim span").first.bounding_box(); g.mouse.click(first["x"] + 10, first["y"] + 8); expect(v.d.get_by_role("status")).to_contain_text("Še ni shranjeno")
     a = v.at(215, 160); g.mouse.move(*a); g.mouse.down(); g.mouse.move(*v.at(203, 172, 3, 3), steps=5); g.mouse.up(); expect(v.d.locator(".mk.dim span").first).not_to_have_text("850"); ok("corrects a point by dragging it")
     g.keyboard.press("Delete"); assert len(v.labels()) == n - 1; v.d.locator("nav button").first.press("Control+z"); assert len(v.labels()) == n - 2; ok("delete and undo with keys")
-    v.btn("Zapri").click(); expect(v.d.get_by_text("Neshranjenih oznak", exact=False)).to_be_visible(); v.d.locator(".ask").get_by_role("button", name="Shrani", exact=True).click(); expect(v.d).to_have_count(0); expect(g.locator("dialog")).to_be_visible()
+    n = v.labels(); g.locator("#top").get_by_role("button", name="Hala").click(); expect(g.locator("#hall")).to_be_visible(); expect(v.d).to_have_count(0); expect(g.locator(".tab.file")).to_contain_text("●")
+    openfile(g, "Slide gate", "1606-20-01", "star nacrt"); expect(g.locator(".tab.file")).to_have_count(2); expect(g.locator(".tab.on")).to_contain_text("1606-20-01_star nacrt"); g.screenshot(path=f"{OUT}/20-tabs.png"); g.locator(".tab.on .tx").click(); expect(g.locator(".tab.file")).to_have_count(1)
+    g.locator(".tab.file > button").first.click(); g.wait_for_timeout(200); assert v.labels() == n; ok("drawings in tabs: another one opens beside it, and what was drawn is still there")
+    g.locator(".tab.on .tx").click(); expect(v.d.get_by_text("Neshranjenih oznak", exact=False)).to_be_visible(); v.d.locator(".ask").get_by_role("button", name="Shrani", exact=True).click(); expect(v.d).to_have_count(0); expect(g.locator("#hall")).to_be_visible(); expect(g.locator(".tab.file")).to_have_count(0)
     c2, g2 = page("Zaslon", has_touch=True); openfile(g2, "Hopper body", "1606-10-01", "1606-10-01.pdf"); w = V(g2, 420, 297); pick(w, "1606-10-01 Plosca.dxf"); w.fit(); w.want("400", "Ø 22", "90°", "790"); expect(w.btn("Shrani")).to_have_count(0); ok("saved for everyone; who can only look, measures but cannot save")
 
     # fingers and a pen, on the viewer's tablet
@@ -89,10 +92,10 @@ with sync_playwright() as p:
     w.click(60, 100, 4, 3); w.click(230, 100, -3, 4); w.d.get_by_label("Prava mera [mm]").fill("850"); w.btn("V redu").click(); expect(w.d.locator(".sc")).to_have_text("Merilo: 1:5"); w.click(60, 180, 3, 3); w.click(60, 100, 3, 3); w.want("400"); w.tool("Ø in R"); w.click(190, 140, 10 * w.s, 0); w.want("400", "Ø 100"); g2.screenshot(path=f"{OUT}/22-pdf.png"); ok("a PDF: scale from one known dimension, then exact snapping")
     pick(w, "scan001.pdf"); w.h = 297; w.fit(); expect(w.d.get_by_role("status")).to_contain_text("približne"); w.tool("Merilo"); w.click(70.6, 190); w.click(317.3, 190); w.d.get_by_label("Prava mera [mm]").fill("700"); w.btn("V redu").click(); w.click(70.6, 190); w.click(70.6, 85); assert w.labels()[0].startswith("≈ 29") or w.labels()[0].startswith("≈ 30"), w.labels(); g2.screenshot(path=f"{OUT}/23-scan.png"); ok("a scan: measured values are marked as approximate")
     pick(w, "1606-10-02.dxf"); w.w, w.h = 884.2, 574.93; w.fit(); w.tool("Mera"); w.click(17.1, 77.4, 3, 3); w.click(867.1, 77.4, -3, 3); w.want("850"); ok("an old drawing without sheets, 1:1")
-    w.btn("Zapri").click(); expect(w.d).to_have_count(0)
+    g2.reload(); expect(g2.locator(".tab.file")).to_have_count(1); g2.locator(".tab.file > button").first.click(); expect(w.d.locator(".over")).to_be_visible(timeout=30000); ok("open tabs are there again after a reload"); g2.locator(".tab.on .tx").click(); expect(w.d).to_have_count(0)
 
     # settings of the device
-    g2.locator("dialog").get_by_role("button", name="Zapri").first.click(); g2.get_by_role("button", name="SOVA", exact=False).first.click(); g2.get_by_role("button", name="Nastavitve", exact=True).click(); g2.get_by_role("button", name="Ta naprava").click(); g2.get_by_label("Velikost gumbov").select_option("large"); g2.get_by_label("Način dela").select_option("touch"); g2.screenshot(path=f"{OUT}/24-device.png")
+    g2.get_by_role("button", name="SOVA", exact=False).first.click(); g2.get_by_role("menuitem", name="Nastavitve", exact=False).click(); expect(g2.get_by_role("button", name="Povezava s KOS", exact=False)).to_have_count(0); g2.get_by_role("button", name="Ta naprava").click(); g2.get_by_role("button", name="Velika", exact=False).click(); g2.get_by_role("button", name="Prsti", exact=True).click(); g2.screenshot(path=f"{OUT}/24-device.png")
     h = g2.get_by_role("button", name="Hala").bounding_box()["height"]; assert h >= 50, h; g2.reload(); assert g2.evaluate("[document.documentElement.dataset.size, document.documentElement.dataset.input].join()") == "large,touch"; g2.screenshot(path=f"{OUT}/25-large.png")
     assert g.evaluate("document.documentElement.dataset.size") == "normal"; openfile(g2, "Hopper body", "1606-10-01", "Plosca.dxf"); w = V(g2, 420, 297); w.tool("Mera"); pen("mousePressed", w.at(45, 160, 12, 9)); g2.wait_for_timeout(300); expect(w.d.locator(".lens")).to_be_visible(); g2.screenshot(path=f"{OUT}/26-large-drawing.png"); pen("mouseReleased", w.at(45, 160, 12, 9), 0); ok("settings stay on the device; with Prsti a pen gets the magnifier too")
     g2.set_viewport_size({"width": 390, "height": 844}); g2.wait_for_timeout(500); w.fit(); g2.screenshot(path=f"{OUT}/27-phone.png"); assert g2.evaluate("document.documentElement.scrollWidth") <= 390

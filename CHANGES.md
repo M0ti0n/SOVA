@@ -13,6 +13,11 @@
 - **Drawings on another server:** `drawings-folder.sh` connects the orders folder of a Windows server or a NAS, for reading only,
   tries it out, and tells SOVA. KOS uses the same connection. Orders sorted into folders, by year for example, are found too
 - DWG: uses the converter GNEZDO's `dwg-converter.sh` has set up on the same server
+- **Administration** as in GNEZDO and KOS: users are changed right in their table (name, rights, password), and a copy of the
+  database can be made and downloaded
+- **Tabs** as in GNEZDO and KOS: the floor, the flow and every open drawing. Several drawings can be open; a dot shows marks that
+  are not saved. The menus are under the name of the app and under the user's name
+- Settings say for each section whom it is for, and choices of a few are buttons instead of lists
 - Links into KOS open on the address KOS has in the settings, also after it changes
 
 ## SOVA 0.1.0 · 2026-12-23

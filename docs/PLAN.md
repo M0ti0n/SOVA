@@ -124,6 +124,10 @@ its own database and port. People open it in a browser on the company network.
 Only people an admin added can sign in. Three rights: **admin** (users, connections, and everything else), **SOVA** (runs
 the floor) and **view only**. The interface is in Slovenian, as in KOSOVNICE.
 
+Administration (users in a table, copies of the database) and the tabs work as in GNEZDO and KOSOVNICE, so whoever knows one
+program knows all three. The floor and the flow are fixed tabs; each open drawing is a tab that can be closed. No reminder
+about an admin without a password (the owner's decision).
+
 ## Build order
 
 1. Floor, zones, people, and orders with their drawings and parts read from KOS (done, 0.1.0)

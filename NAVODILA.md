@@ -11,11 +11,27 @@ vašem strežniku, uporabniki jo odprejo v brskalniku. Namestitev je opisana v
 
 ## Prijava in uporabniki
 
-* Prijavijo se lahko samo ljudje, ki jih doda skrbnik (meni **SOVA → Nastavitve → Uporabniki**).
+* Prijavijo se lahko samo ljudje, ki jih doda skrbnik (meni **SOVA → Administracija**).
 * **Skrbnik** lahko vse in ureja uporabnike ter povezavo s KOS. **SOVA** vodi halo: premika, potrjuje in razporeja.
   **Samo ogled** ne more ničesar spremeniti, zato je primeren za zaslon v hali.
-* Svoje geslo zamenjaš v **Nastavitve → Osebno**. Prijava velja 30 dni v istem brskalniku.
+* Klik na svoje ime desno zgoraj odpre meni: **Spremeni geslo** in **Odjava**. Prijava velja 30 dni v istem brskalniku.
 * Ko skrbnik nekomu spremeni ime, geslo ali pravice, se mora ta prijaviti znova.
+
+### Administracija
+
+Vidijo jo samo skrbniki.
+
+* **Uporabniki:** v tabeli popraviš ime, pravice in geslo, novega dodaš v vrstici pod njo. Sebe ne moreš odstraniti in
+  vedno ostane vsaj en skrbnik.
+* **Varnostna kopija baze:** **Naredi kopijo zdaj** in nato **Prenesi**. Na strežniku ostane zadnjih 10 kopij. Strežnik
+  naredi svojo kopijo tudi vsako noč. Prenesene kopije hrani kot geslo.
+
+## Zavihki
+
+* **Hala** in **Potek** sta vedno odprta. Vsaka risba se odpre v svojem zavihku, zato jih je lahko odprtih več hkrati.
+* Risbo zapreš z **×** na zavihku. Pika na zavihku pomeni, da oznake na risbi še niso shranjene; pred zapiranjem SOVA
+  vpraša, ali jih shrani.
+* Odprti zavihki ostanejo tudi po osvežitvi strani. Neshranjene oznake ne.
 
 ## Naročila
 

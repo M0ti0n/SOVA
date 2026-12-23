@@ -21,10 +21,10 @@ public static class Auth
     private const string Scheme = CookieAuthenticationDefaults.AuthenticationScheme;
     private static readonly string[] Roles = ["admin", "sova", "viewer"];
 
-    private sealed record U(int Id, string Name, string Role, string? Hash, string Stamp, DateTime? Last);
-    private const string Cols = "id, name, role, password_hash, stamp, last_sign_in_at";
-    private static U Map(NpgsqlDataReader r) => new(r.GetInt32(0), r.GetString(1), r.GetString(2), r.Str(3), r.GetString(4), r.IsDBNull(5) ? null : r.GetDateTime(5));
-    private static object View(U u) => new { u.Id, u.Name, u.Role, hasPassword = u.Hash is not null, lastSignInAt = u.Last };
+    private sealed record U(int Id, string Name, string Role, string? Hash, string Stamp, DateTime? Last, DateTime Created);
+    private const string Cols = "id, name, role, password_hash, stamp, last_sign_in_at, created_at";
+    private static U Map(NpgsqlDataReader r) => new(r.GetInt32(0), r.GetString(1), r.GetString(2), r.Str(3), r.GetString(4), r.IsDBNull(5) ? null : r.GetDateTime(5), r.GetDateTime(6));
+    private static object View(U u) => new { u.Id, u.Name, u.Role, hasPassword = u.Hash is not null, lastSignInAt = u.Last, createdAt = u.Created };
 
     public static async Task EnsureAdminAsync(NpgsqlDataSource ds)
     {

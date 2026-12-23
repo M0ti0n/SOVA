@@ -35,14 +35,15 @@ const ICON: Record<Tool, ReactNode> = {
 };
 const TOOLS: Tool[] = ["hand", "dim", "round", "ang", "aid", "note", "scale"];
 
-export function Viewer({ ord, first, close }: { ord: number; first: string; close: () => void }) {
+/** One open drawing. It stays as it is while another tab is shown (`on` false), with what is drawn and not saved yet. */
+export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: { ord: number; first: string; on: boolean; busy: boolean; closing: number; close: () => void; named: (file: string) => void; dirty: (n: number) => void }) {
   const { t, can, s: state } = useSova(), o = state.orders.find((x) => x.id === ord);
   const [files, setFiles] = useState<FileInfo[]>([]), [name, setName] = useState(first), [sheets, setSheets] = useState<Sheet[] | null>(null), [bad, setBad] = useState(""), [page, setPage] = useState(0);
   const [saved, setSaved] = useState<Mark[]>([]), [own, setOwn] = useState<Mark[]>([]), [sel, setSel] = useState<number | null>(null);
   const [tool, setTool] = useState<Tool>("hand"), [picks, setPicks] = useState<Hit[]>([]), [hit, setHit] = useState<Hit | null>(null), [lens, setLens] = useState<Pt | null>(null);
   const [msg, setMsg] = useState(""), [form, setForm] = useState<{ kind: "note"; at: Pt; id?: number } | { kind: "scale"; mm: number; at: Pt } | { kind: "leave"; go: () => void } | null>(null), [text, setText] = useState("");
   const [v, setV] = useState<View | null>(null), [size, setSize] = useState({ w: 0, h: 0 }), [penSeen, setPenSeen] = useState(false);
-  const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), glass = useRef<HTMLCanvasElement>(null), dref = useRef<HTMLDialogElement>(null), next = useRef(-1);
+  const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), glass = useRef<HTMLCanvasElement>(null), next = useRef(-1);
   const sheet = sheets?.[page], info = files.find((f) => f.name === name);
 
   const marks = useMemo(() => [...saved, ...own].filter((m) => m.page === page), [saved, own, page]);
@@ -50,7 +51,6 @@ export function Viewer({ ord, first, close }: { ord: number; first: string; clos
   const say = (k: Key, a?: Record<string, unknown>) => setMsg(t(k, a));
 
   // ---- the file ----
-  useEffect(() => { const d = dref.current!; if (!d.open) d.showModal(); }, []);
   useEffect(() => { api<{ files: FileInfo[] }>("GET", `/orders/${ord}/files`).then((r) => setFiles(r.files)).catch((e: unknown) => setBad(errorText(e))); }, [ord]);
   const readMarks = useCallback(() => api<Mark[]>("GET", `/orders/${ord}/marks?name=${encodeURIComponent(name)}`).then(setSaved).catch((e: unknown) => setMsg(errorText(e))), [ord, name]);
   const kind = info?.kind;
@@ -291,7 +291,8 @@ export function Viewer({ ord, first, close }: { ord: number; first: string; clos
     b.addEventListener("wheel", wheel, { passive: false });
     return () => b.removeEventListener("wheel", wheel);
   });
-  const onKey = (e: React.KeyboardEvent) => {
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === "Escape") { e.preventDefault(); back(); return; }
     if ((e.target as Element).matches("input,select,textarea")) return;
     if (e.key === "Delete" || e.key === "Backspace") void remove();
     else if (e.key === "Enter" && tool !== "hand" && !(e.target as Element).matches("button")) choose("hand");
@@ -299,7 +300,16 @@ export function Viewer({ ord, first, close }: { ord: number; first: string; clos
     else return;
     e.preventDefault(); e.stopPropagation();
   };
-  const back = () => { if (form) { setForm(null); reset(); } else if (picks.length) reset(); else if (tool !== "hand") choose("hand"); else if (sel !== null) setSel(null); else leave(close); };
+  const back = () => { if (form) { setForm(null); reset(); } else if (picks.length) reset(); else if (tool !== "hand") choose("hand"); else if (sel !== null) setSel(null); };
+  useEffect(() => {
+    if (!on || busy) return;
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  const told = useRef({ named, dirty }); told.current = { named, dirty };
+  useEffect(() => told.current.dirty(own.length), [own.length]);
+  useEffect(() => told.current.named(name), [name]);
+  useEffect(() => { if (closing) leave(close); }, [closing]);   // eslint-disable-line
 
   // the magnifier: what is under the finger, above it
   useEffect(() => {
@@ -317,7 +327,7 @@ export function Viewer({ ord, first, close }: { ord: number; first: string; clos
   const endless = (a: Pt, b: Pt) => { const p = px(a), q = px(b), l = edge && dist(p, q) > 0.01 ? clipLine(p, unit(sub(q, p)), edge) : null; return l && <line x1={l[0].x} y1={l[0].y} x2={l[1].x} y2={l[1].y} />; };
 
   return (
-    <dialog ref={dref} className="view" onCancel={(e) => { e.preventDefault(); back(); }} onKeyDown={onKey} aria-label={name}>
+    <section className="view" hidden={!on} aria-label={name}>
       <header>
         <b>{o?.number}</b>
         <select aria-label={t("file")} value={name} onChange={(e) => { const n = e.target.value; leave(() => setName(n)); }}>{files.map((f) => <option key={f.name} value={f.name}>{f.name}{f.marks ? ` (${t("nMarks", { n: f.marks })})` : ""}</option>)}</select>
@@ -326,7 +336,6 @@ export function Viewer({ ord, first, close }: { ord: number; first: string; clos
         <span className="sp" />
         <button onClick={() => zoom({ x: size.w / 2, y: size.h / 2 }, 1 / 1.4)} aria-label={t("zoomOut")}>−</button><button onClick={() => zoom({ x: size.w / 2, y: size.h / 2 }, 1.4)} aria-label={t("zoomIn")}>+</button><button onClick={fit}>{t("fit")}</button>
         <a href={fileUrl(ord, name, true)} download>{t("download")}</a>
-        <button onClick={() => leave(close)}>{t("close")}</button>
       </header>
       <nav aria-label={t("tools")}>{TOOLS.map((x) => <button key={x} aria-pressed={tool === x} disabled={!sheet} onClick={() => choose(x)}><svg viewBox="0 0 24 24" aria-hidden="true">{ICON[x]}</svg>{t(`t.${x}`)}</button>)}</nav>
       <div ref={box} className={`sheet${tool === "hand" ? "" : " cross"}`} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onPointerLeave={() => { if (!down.current.size) setHit(null); }} onContextMenu={(e) => e.preventDefault()}>
@@ -358,7 +367,7 @@ export function Viewer({ ord, first, close }: { ord: number; first: string; clos
         <button className="btn" disabled={!own.length && !picks.length} onClick={undo}>{t("undo")}</button>
         {can && <button className="btn main" disabled={!own.length} onClick={() => void save()}>{t("save")}{own.length > 0 && ` (${own.length})`}</button>}
       </footer>
-    </dialog>
+    </section>
   );
 }
 

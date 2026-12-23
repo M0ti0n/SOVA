@@ -10,7 +10,7 @@ export interface State { zones: Zone[]; people: Person[]; orders: Order[]; items
 export interface Part { id: number; pos: string; kind: string; name: string; size: string; qty: number; done: boolean; by: string | null; at: string | null }
 export interface DrawingFull { id: number; itemId: number; no: string; name: string; qty: number; parent: string; bom: boolean; confirmed: boolean; url: string; parts: Part[] }
 export type Role = "admin" | "sova" | "viewer";
-export interface User { id: number; name: string; role: Role; hasPassword: boolean; lastSignInAt: string | null }
+export interface User { id: number; name: string; role: Role; hasPassword: boolean; lastSignInAt: string | null; createdAt: string }
 export interface KosOrder { kosId: number; number: string; name: string; customer: string; lines: number; confirmed: boolean; here: boolean }
 
 export class ApiError extends Error {

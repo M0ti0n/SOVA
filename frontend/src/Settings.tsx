@@ -3,22 +3,28 @@ import { api, type Role, type User } from "./api";
 import { useSova } from "./ctx";
 import { History } from "./Detail";
 import { device, INPUTS, setDevice, SIZES } from "./device";
-import { Form } from "./Dialogs";
 import { Owl } from "./icons";
 import { when } from "./logic";
 import type { Key } from "./i18n";
 
-type Tab = "personal" | "thisDevice" | "administration" | "kosConnection" | "drawingsFolder" | "history" | "about";
-export function Settings({ version, tab: first, reload }: { version: string; tab?: Tab; reload: () => Promise<void> }) {
-  const { t, me } = useSova(), [tab, setTab] = useState<Tab>(first ?? "personal");
-  const tabs: Tab[] = ["personal", "thisDevice", ...(me.role === "admin" ? ["administration", "kosConnection", "drawingsFolder"] as Tab[] : []), "history", "about"];
+export type SetTab = "personal" | "thisDevice" | "administration" | "kosConnection" | "drawingsFolder" | "history" | "about";
+/** Settings as in KOSOVNICE: sections on the left, each saying whom it is for; what everybody shares only admins see. */
+export function Settings({ version, tab: want, setTab, reload }: { version: string; tab: SetTab; setTab: (k: SetTab) => void; reload: () => Promise<void> }) {
+  const { t, me } = useSova(), admin = me.role === "admin";
+  const tabs: [SetTab, Key][] = [["personal", "s.you"], ["thisDevice", "s.device"], ...(admin ? [["kosConnection", "s.shared"], ["drawingsFolder", "s.shared"], ["administration", "s.admins"]] as [SetTab, Key][] : []), ["history", "s.floor"], ["about", "s.version"]];
+  const tab = tabs.some(([k]) => k === want) ? want : "personal";
   return (
     <div className="set">
-      <nav aria-label={t("settings")}>{tabs.map((k) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(k)}</button>)}</nav>
-      <section>{tab === "personal" ? <Personal reload={reload} /> : tab === "thisDevice" ? <Device /> : tab === "drawingsFolder" ? <DrawingsSet /> : tab === "administration" ? <Users reload={reload} /> : tab === "kosConnection" ? <KosSet /> : tab === "history" ? <><h2>{t("history")}</h2><History path="" /></>
-        : <><Owl size={72} /><h2>SOVA</h2><p>{t("version", { v: version })}</p><p>{t("aboutT")}</p></>}</section>
+      <nav aria-label={t("settings")}>{tabs.map(([k, sub]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(k)}<small>{t(sub, { v: version })}</small></button>)}</nav>
+      <main>{tab === "administration" ? <Administration reload={reload} /> : <section className="cardx">{tab === "personal" ? <Personal reload={reload} /> : tab === "thisDevice" ? <Device /> : tab === "drawingsFolder" ? <DrawingsSet /> : tab === "kosConnection" ? <KosSet /> : tab === "history" ? <><h2>{t("history")}</h2><History path="" /></>
+        : <><Owl size={72} /><h2>SOVA</h2><p>{t("version", { v: version })}</p><p>{t("aboutT")}</p></>}</section>}</main>
     </div>
   );
+}
+
+/** A choice of a few, all in sight: easier to hit than a list that opens. */
+function Seg<V extends string>({ label, hint, value, options, set }: { label: string; hint?: string; value: V; options: [V, string][]; set: (v: V) => void }) {
+  return <div className="opt"><div><b>{label}</b>{hint && <small>{hint}</small>}</div><div className="seg" role="group" aria-label={label}>{options.map(([v, l]) => <button key={v} aria-pressed={v === value} onClick={() => set(v)}>{l}</button>)}</div></div>;
 }
 
 function Personal({ reload }: { reload: () => Promise<void> }) {
@@ -49,10 +55,9 @@ function Device() {
     <>
       <h2>{t("thisDevice")}</h2>
       <p>{t("deviceHint")}</p>
-      <label>{t("input")}<select value={d.input} onChange={(e) => set({ input: e.target.value as typeof d.input })}>{INPUTS.map((k) => <option key={k} value={k}>{t(`in.${k}`)}</option>)}</select></label>
-      <p className="sm">{t(`inT.${d.input}`)}</p>
-      <label>{t("buttons")}<select value={d.size} onChange={(e) => set({ size: e.target.value as typeof d.size })}>{SIZES.map((k) => <option key={k} value={k}>{t(`sz.${k}`)}</option>)}</select></label>
-      <label>{t("theme")}<select value={theme} onChange={(e) => setTheme(e.target.value)}>{(["auto", "light", "dark"] as const).map((k) => <option key={k} value={k}>{t(`th.${k}`)}</option>)}</select></label>
+      <Seg label={t("input")} hint={t(`inT.${d.input}`)} value={d.input} options={INPUTS.map((k) => [k, t(`in.${k}`)])} set={(input) => set({ input })} />
+      <Seg label={t("buttons")} value={d.size} options={SIZES.map((k) => [k, t(`sz.${k}`)])} set={(size) => set({ size })} />
+      <Seg label={t("theme")} hint={t("themeHint")} value={theme} options={(["light", "dark", "auto"] as const).map((k) => [k, t(`th.${k}`)])} set={setTheme} />
     </>
   );
 }
@@ -77,36 +82,80 @@ function DrawingsSet() {
   );
 }
 
+const day = (x: string) => new Date(x).toLocaleDateString("sl-SI");
+const ROLES: Role[] = ["viewer", "sova", "admin"];
+
+function Administration({ reload }: { reload: () => Promise<void> }) {
+  return <><Users reload={reload} /><Backups /></>;
+}
+
 function Users({ reload }: { reload: () => Promise<void> }) {
-  const { t, open, ask, fail, me } = useSova(), [list, setList] = useState<User[]>([]);
+  const { t, ask, say, fail, me } = useSova(), [list, setList] = useState<User[] | null>(null);
+  const [edit, setEdit] = useState<{ id: number; what: "name" | "pw" } | null>(null), [text, setText] = useState("");
+  const [name, setName] = useState(""), [pw, setPw] = useState(""), [role, setRole] = useState<Role>("viewer");
   const load = () => api<User[]>("GET", "/users").then(setList).catch(fail);
   useEffect(() => { void load(); }, []);
-  const after = async () => { await load(); await reload(); };
+  const change = async (u: User, c: { name?: string; role?: Role; password?: string; clearPassword?: boolean }, done?: string) => {
+    try { await api("PUT", `/users/${u.id}`, c); setEdit(null); if (done) say(done); } catch (e) { fail(e); }
+    await load(); if (u.id === me.id) await reload();
+  };
+  const add = async (e: FormEvent) => {
+    e.preventDefault();
+    try { await api("POST", "/users", { name, role, password: pw }); say(t("userAdded", { n: name.trim() })); setName(""); setPw(""); setRole("viewer"); } catch (x) { fail(x); }
+    await load();
+  };
+  const start = (u: User, what: "name" | "pw") => { setEdit({ id: u.id, what }); setText(what === "name" ? u.name : ""); };
+  const field = (u: User, what: "name" | "pw") => (
+    <form className="inl" onSubmit={(e) => { e.preventDefault(); if (what === "pw") { if (text) void change(u, { password: text }, t("passwordSet", { n: u.name })); } else if (text.trim() && text.trim() !== u.name) void change(u, { name: text }); else setEdit(null); }}>
+      <input autoFocus type={what === "pw" ? "password" : "text"} autoComplete={what === "pw" ? "new-password" : "off"} maxLength={what === "pw" ? 200 : 60} placeholder={what === "pw" ? t("newPassword") : ""} aria-label={t(what === "pw" ? "newPasswordFor" : "newNameFor", { n: u.name })} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setEdit(null); }} />
+      <button className="btn sm_ main">{t("save")}</button><button type="button" className="btn sm_" onClick={() => setEdit(null)}>{t("cancel")}</button>
+    </form>
+  );
+  const is = (u: User, what: "name" | "pw") => edit?.id === u.id && edit.what === what;
   return (
-    <>
-      <h2>{t("administration")}</h2>
-      <p>{t("usersHint")}</p>
-      <ul className="parts">{list.map((u) => (
-        <li key={u.id}><div><b>{u.name}</b><small>{t(`r.${u.role}`)}, {u.lastSignInAt ? t("lastSignIn", { d: when(u.lastSignInAt) }) : t("never")}{!u.hasPassword && <span className="bad">, {t("noPassword")}</span>}</small></div>
-          <button className="btn" onClick={() => open(<UserDialog u={u} done={after} />)}>…</button>
-          {u.id !== me.id && <button className="lnk bad" onClick={() => ask(t("removeUserQ", { n: u.name }), t("removeUserT"), [[t("remove"), () => { api("DELETE", `/users/${u.id}`).then(load).catch(fail); }], [t("cancel"), () => {}]])}>{t("remove")}</button>}</li>))}</ul>
-      <button className="btn main" onClick={() => open(<UserDialog done={after} />)}>+ {t("newUser")}</button>
-    </>
+    <section className="cardx">
+      <h2>{t("administration")}</h2><p>{t("adminIntro")}</p>
+      <h3>{t("users")}</h3>
+      <div className="tbl"><table>
+        <thead><tr><th>{t("name")}</th><th>{t("rights")}</th><th>{t("password")}</th><th>{t("lastSignIn")}</th><th>{t("added")}</th><th /></tr></thead>
+        <tbody>{(list ?? []).map((u) => (
+          <tr key={u.id}>
+            <td>{is(u, "name") ? field(u, "name") : <span className="inl"><b>{u.name}</b>{u.id === me.id && <small>{t("you")}</small>}<button className="btn sm_" aria-label={t("renameX", { n: u.name })} onClick={() => start(u, "name")}>{t("rename")}</button></span>}</td>
+            <td><select aria-label={t("rightsOf", { n: u.name })} value={u.role} onChange={(e) => void change(u, { role: e.target.value as Role })}>{ROLES.map((k) => <option key={k} value={k}>{t(`r.${k}`)}</option>)}</select></td>
+            <td data-l={t("password")}>{is(u, "pw") ? field(u, "pw") : <span className="inl">{t(u.hasPassword ? "yes" : "no")}<button className="btn sm_" aria-label={t("passwordOf", { n: u.name })} onClick={() => start(u, "pw")}>{t(u.hasPassword ? "change" : "set")}</button>
+              {u.hasPassword && <button className="btn sm_" aria-label={t("clearPasswordOf", { n: u.name })} onClick={() => ask(t("clearPasswordQ"), t("clearPasswordT", { n: u.name }), [[t("clearPassword"), () => void change(u, { clearPassword: true })], [t("cancel"), () => {}]])}>{t("remove")}</button>}</span>}</td>
+            <td data-l={t("lastSignIn")}>{u.lastSignInAt ? when(u.lastSignInAt) : t("never")}</td><td data-l={t("added")}>{day(u.createdAt)}</td>
+            <td><button className="btn sm_ bad" disabled={u.id === me.id} title={u.id === me.id ? t("notYourself") : undefined} aria-label={t("removeX", { n: u.name })} onClick={() => ask(t("removeUserQ", { n: u.name }), t("removeUserT"), [[t("remove"), () => { api("DELETE", `/users/${u.id}`).then(load).catch(fail); }], [t("cancel"), () => {}]])}>{t("remove")}</button></td>
+          </tr>))}</tbody>
+      </table></div>
+      <form className="addu" onSubmit={(e) => void add(e)}>
+        <b>{t("addUser")}</b>
+        <input placeholder={t("name")} aria-label={t("newUserName")} value={name} maxLength={60} required autoComplete="off" onChange={(e) => setName(e.target.value)} />
+        <input type="password" placeholder={t("passwordOptional")} aria-label={t("newUserPassword")} value={pw} autoComplete="new-password" onChange={(e) => setPw(e.target.value)} />
+        <select aria-label={t("newUserRights")} value={role} onChange={(e) => setRole(e.target.value as Role)}>{ROLES.map((k) => <option key={k} value={k}>{t(`r.${k}`)}</option>)}</select>
+        <button className="btn main">{t("add")}</button>
+      </form>
+      <p className="sm">{t("rightsHint")}</p><p className="sm">{t("usersHelp")}</p>
+    </section>
   );
 }
 
-function UserDialog({ u, done }: { u?: User; done: () => Promise<void> }) {
-  const { t, fail } = useSova(), [name, setName] = useState(u?.name ?? ""), [role, setRole] = useState<Role>(u?.role ?? "viewer"), [pw, setPw] = useState(""), [clear, setClear] = useState(false);
+interface Copy { name: string; size: number; at: string }
+function Backups() {
+  const { t, say, fail } = useSova(), [r, setR] = useState<{ folder: string; keep: number; files: Copy[] } | null>(null), [busy, setBusy] = useState(false);
+  const load = () => api<{ folder: string; keep: number; files: Copy[] }>("GET", "/admin/backups").then(setR).catch(fail);
+  useEffect(() => { void load(); }, []);
+  const now = async () => { setBusy(true); try { await api("POST", "/admin/backups"); say(t("backupDone")); } catch (e) { fail(e); } setBusy(false); await load(); };
   return (
-    <Form title={u?.name ?? t("newUser")} save={async () => {
-      try { await api(u ? "PUT" : "POST", u ? `/users/${u.id}` : "/users", { name, role, password: pw, clearPassword: clear }); await done(); return true; } catch (e) { fail(e); return false; }
-    }}>
-      <label>{t("name")}<input value={name} maxLength={60} required autoFocus autoComplete="off" onChange={(e) => setName(e.target.value)} /></label>
-      <label>{t("rights")}<select value={role} onChange={(e) => setRole(e.target.value as Role)}>{(["viewer", "sova", "admin"] as const).map((r) => <option key={r} value={r}>{t(`r.${r}`)}</option>)}</select></label>
-      <p className="sm">{t("rightsHint")}</p>
-      <label>{t(u?.hasPassword ? "newPassword" : "passwordOptional")}<input type="password" autoComplete="new-password" disabled={clear} value={pw} onChange={(e) => setPw(e.target.value)} /></label>
-      {u?.hasPassword && <label className="chk"><input type="checkbox" checked={clear} onChange={(e) => setClear(e.target.checked)} />{t("clearPassword")}</label>}
-    </Form>
+    <section className="cardx">
+      <h3>{t("backup")}</h3><p>{t("backupHint")}</p>
+      <button className="btn main" disabled={busy} onClick={() => void now()}>{t(busy ? "backingUp" : "backupNow")}</button>
+      {r && r.files.length > 0 && <div className="tbl"><table>
+        <thead><tr><th>{t("backupFile")}</th><th>{t("size")}</th><th>{t("made")}</th><th /></tr></thead>
+        <tbody>{r.files.map((f) => <tr key={f.name}><td>{f.name}</td><td>{f.size < 1048576 ? `${Math.max(1, Math.round(f.size / 1024))} kB` : `${(f.size / 1048576).toFixed(1).replace(".", ",")} MB`}</td><td>{when(f.at)}</td><td><a className="btn sm_" href={`/api/admin/backups/${f.name}`} download={f.name}>{t("download")}</a></td></tr>)}</tbody>
+      </table></div>}
+      {r && <p className="sm">{t("backupHelp", { p: r.folder, n: r.keep })}</p>}
+    </section>
   );
 }
 

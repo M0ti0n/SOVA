@@ -90,7 +90,7 @@ if runuser -u postgres -- pg_dump -Fc sova > "$DIR/sova-$DAY.dump.part" && mv "$
 else
   rm -f "$DIR/sova-$DAY.dump.part"; log "NAPAKA: varnostna kopija baze ni uspela"; exit 1
 fi
-tar czf "$DIR/sova-files-$DAY.tar.gz" -C /opt/sova --exclude=data/cache config.json data && log "nastavitve shranjene"
+tar czf "$DIR/sova-files-$DAY.tar.gz" -C /opt/sova --exclude=data/cache --exclude=data/backups config.json data && log "nastavitve shranjene"
 find "$DIR" -maxdepth 1 -name 'sova-*' -mtime +30 -delete
 BACKUP
 chmod 755 /usr/local/bin/sova-backup

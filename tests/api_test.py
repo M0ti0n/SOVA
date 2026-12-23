@@ -148,6 +148,11 @@ ts = [threading.Thread(target=lambda j=j: d.do("person.add", name=f"P{j}")) for 
 ok(len(d.st["people"]) == 21, "20 changes at once: none lost")
 ok(d.do("order.archive", id=O)[0] == 204 and not d.st["orders"], "an order leaves the floor"); d("POST", "/api/undo"); ok(len(d.st["orders"]) == 1, "and comes back")
 
+# ---- a copy of the database
+b = a("POST", "/api/admin/backups")[1]; l = a("GET", "/api/admin/backups")[1]
+ok(b["size"] > 5000 and l["files"][0]["name"] == b["name"], "a copy of the database is made and listed")
+ok(code(d("GET", "/api/admin/backups"), 403, "adminOnly") and code(d("GET", f"/api/admin/backups/{b['name']}"), 403) and code(a("GET", "/api/admin/backups/..%2Fkeys"), 404), "only admins get it, and nothing else from there")
+
 # ---- signing out
 u = [u for u in a("GET", "/api/users")[1] if u["name"] == "Dispatcher"][0]["id"]
 a("PUT", f"/api/users/{u}", role="viewer"); ok(d("GET", "/api/state")[0] == 401, "changed rights end the old sign-in")

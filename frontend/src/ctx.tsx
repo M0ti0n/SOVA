@@ -13,7 +13,7 @@ export interface Ctx {
   open: (n: ReactNode, wide?: boolean) => void; close: () => void;
   ask: (title: string, text: string, choices: Choice[]) => void;
   say: (text: string) => void; fail: (e: unknown) => void;
-  /** opens a drawing file of an order */
+  /** opens a drawing file of an order in a tab of its own */
   view: (ord: number, file: string) => void;
   move: (i: Item, z: Zone | null) => void;
 }

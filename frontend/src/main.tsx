@@ -2,6 +2,7 @@ import { StrictMode, useCallback, useEffect, useRef, useState, type FormEvent, t
 import { createRoot } from "react-dom/client";
 import { api, ApiError, type State, type User } from "./api";
 import { C, errorText, type Choice, type Ctx } from "./ctx";
+import { Bar, type FileTab } from "./Bar";
 import { Detail } from "./Detail";
 import { keep, read, setDevice } from "./device";
 import { PlaceDialog } from "./Dialogs";
@@ -12,7 +13,7 @@ import { Icon, Owl } from "./icons";
 import { eventText, finds } from "./logic";
 import { moveItem } from "./move";
 import { OrdersPanel, PeoplePanel, WatchPanel } from "./Panels";
-import { Settings } from "./Settings";
+import { Settings, type SetTab } from "./Settings";
 import { useDrag } from "./useDrag";
 import { Viewer } from "./Viewer";
 import "./styles.css";
@@ -50,13 +51,19 @@ function SignIn({ fresh, done }: { fresh: boolean; done: () => Promise<void> }) 
   );
 }
 
-type View = "floor" | "flow" | "settings";
+/** what is on the screen; a number: that open drawing */
+export type View = "floor" | "flow" | "settings" | number;
+const tabsKey = (u: User) => `sova.tabs.${u.id}`;
+function savedTabs(u: User): FileTab[] {
+  try { return (JSON.parse(read(tabsKey(u), "[]")) as { ord: number; name: string }[]).map((x, i) => ({ id: i + 1, ord: x.ord, name: x.name, seen: false, dirty: 0, closing: 0 })); } catch { return []; }
+}
 type Panel = "orders" | "people" | "watch";
 function App(p: { me: User; version: string; theme: string; setTheme: (v: string) => void; reloadUser: () => Promise<void> }) {
   const { me } = p, can = me.role !== "viewer";
   const [s, setS] = useState<State | null>(null), [lost, setLost] = useState(false), [view, setView] = useState<View>("floor"), [panel, setPanel] = useState<Panel>("orders"), [edit, setEdit] = useState(false);
-  const [sel, select] = useState<number | null>(null), [hot, setHot] = useState<number | null>(null), [menu, setMenu] = useState(false), [toast, setToast] = useState("");
-  const [file, setFile] = useState<{ ord: number; name: string } | null>(null);
+  const [sel, select] = useState<number | null>(null), [hot, setHot] = useState<number | null>(null), [toast, setToast] = useState("");
+  const [setTab, setSetTab] = useState<SetTab>("personal"), [tabs, setTabs] = useState<FileTab[]>(() => savedTabs(me)), [home, setHome] = useState<"floor" | "flow">("floor");
+  const file = typeof view === "number";
   const [dlg, setDlg] = useState<{ n: ReactNode; wide?: boolean } | null>(null), dref = useRef<HTMLDialogElement>(null), th = useRef(0), seq = useRef(0);
 
   const say = useCallback((x: string) => { setToast(x); clearTimeout(th.current); th.current = window.setTimeout(() => setToast(""), 4500); }, []);
@@ -82,6 +89,34 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
     return () => { off = true; es.close(); clearTimeout(h); clearInterval(day); };
   }, [reload]);
 
+  // open drawings: remembered on this device, read again only when their tab is shown; an order that is gone takes its tabs along
+  useEffect(() => keep(tabsKey(me), JSON.stringify(tabs.map(({ ord, name }) => ({ ord, name })))), [tabs, me]);
+  const go = useCallback((v: View) => {
+    setView(v);
+    if (v === "floor" || v === "flow") setHome(v);
+    if (v !== "floor") setEdit(false);
+    if (typeof v === "number") setTabs((x) => x.map((y) => (y.id === v && !y.seen ? { ...y, seen: true } : y)));
+  }, []);
+  const tab = useCallback((id: number, c: Partial<FileTab>) => setTabs((x) => x.map((y) => (y.id === id ? { ...y, ...c } : y))), []);
+  const closeTab = (id: number) => {
+    const i = tabs.findIndex((x) => x.id === id), next = tabs[i + 1] ?? tabs[i - 1];
+    setTabs((x) => x.filter((y) => y.id !== id));
+    if (view === id) go(next?.id ?? home);
+  };
+  useEffect(() => { if (s) setTabs((x) => (x.every((y) => s.orders.some((o) => o.id === y.ord)) ? x : x.filter((y) => s.orders.some((o) => o.id === y.ord)))); }, [s]);
+  useEffect(() => { if (file && !tabs.some((x) => x.id === view)) go(home); }, [file, tabs, view, home, go]);
+  useEffect(() => {
+    if (!can || !tabs.some((x) => x.dirty)) return;
+    const f = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", f);
+    return () => window.removeEventListener("beforeunload", f);
+  }, [tabs, can]);
+  const show = (ord: number, name: string) => {
+    const here = tabs.find((x) => x.ord === ord && x.name === name), id = here?.id ?? Math.max(0, ...tabs.map((x) => x.id)) + 1;
+    if (!here) setTabs((x) => [...x, { id, ord, name, seen: true, dirty: 0, closing: 0 }]);
+    setDlg(null); go(id);
+  };
+
   const close = useCallback(() => setDlg(null), []);
   const open = useCallback((n: ReactNode, wide?: boolean) => setDlg({ n, wide }), []);
   useEffect(() => { const d = dref.current; if (dlg && d && !d.open) d.showModal(); if (!dlg && d?.open) d.close(); }, [dlg]);
@@ -104,7 +139,7 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
     return () => document.removeEventListener("keydown", k);
   }, [undo, can, dlg, file]);
 
-  const base = s && { t, theme: p.theme, setTheme: p.setTheme, s, me, can, sel, select, act, reload, open, close, ask, say, fail, view: (ord: number, name: string) => setFile({ ord, name }) };
+  const base = s && { t, theme: p.theme, setTheme: p.setTheme, s, me, can, sel, select, act, reload, open, close, ask, say, fail, view: show };
   const move: Ctx["move"] = (i, z) => { if (base) moveItem(base, i, z, (to) => open(<PlaceDialog i={i} z={to} to />)); };
   useDrag(can && view === "floor" && !edit && !dlg && !file, (d, to) => {
     if (!s) return;
@@ -116,25 +151,22 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
   const F = finds(t, s), reds = F.filter((f) => f.tone === "r").length, item = s.items.find((i) => i.id === sel);
   return (
     <C.Provider value={{ ...base, move }}>
-      <div id="app">
-        <header id="top">
-          <div className="menu"><button className="brand" aria-expanded={menu} onClick={() => setMenu(!menu)}><Owl /><h1>SOVA</h1><span aria-hidden="true">▾</span></button>
-            {menu && <><div className="shade" onClick={() => setMenu(false)} /><div className="drop"><button onClick={() => { setView("settings"); setEdit(false); setMenu(false); }}>{t("settings")}</button><button onClick={() => { api("POST", "/auth/signout").then(reloadUser).catch(fail); }}>{t("signOut")}</button><small>{t("version", { v: p.version })}</small></div></>}</div>
-          <button aria-pressed={view === "floor"} onClick={() => setView("floor")}>{t("floor")}</button><button aria-pressed={view === "flow"} onClick={() => { setView("flow"); setEdit(false); }}>{t("flow")}</button><span className="sp" />
-          {can ? <><button disabled={!s.undo} title={s.undo ? eventText(t, s.undo.act, s.undo.args) : undefined} onClick={() => void undo()}>{t("undo")}</button>{view === "floor" && <button aria-pressed={edit} onClick={() => setEdit(!edit)}>{t(edit ? "doneEditing" : "editHall")}</button>}</> : <span className="note">{t("viewOnlyNote")}</span>}
-          <span className="user">{me.name}</span>
-        </header>
+      <div id="app" className={file ? "fix" : undefined}>
+        <Bar view={view} go={go} tabs={tabs} closeTab={(id) => { const x = tabs.find((y) => y.id === id); if (x?.dirty && can) { go(id); tab(id, { closing: x.closing + 1 }); } else closeTab(id); }} settings={(k) => { setSetTab(k); go("settings"); }} setTab={view === "settings" ? setTab : null} version={p.version}
+          signOut={() => { api("POST", "/auth/signout").then(reloadUser).catch(fail); }}>
+          {can ? !file && <><button disabled={!s.undo} title={s.undo ? eventText(t, s.undo.act, s.undo.args) : undefined} onClick={() => void undo()}>{t("undo")}</button>{view === "floor" && <button aria-pressed={edit} onClick={() => setEdit(!edit)}>{t(edit ? "doneEditing" : "editHall")}</button>}</> : <span className="note">{t("viewOnlyNote")}</span>}
+        </Bar>
         {lost && <p className="band">{t("offline")}</p>}
-        {view === "settings" ? <Settings version={p.version} reload={reloadUser} /> : (
+        {view === "settings" ? <Settings version={p.version} reload={reloadUser} tab={setTab} setTab={setSetTab} /> : !file && (
           <div id="body">
             <nav id="rail" aria-label={t("orders")}>{(["orders", "people", "watch"] as const).map((k) => <button key={k} aria-pressed={panel === k} onClick={() => setPanel(k)}><Icon n={k} />{t(k)}{k === "watch" && reds > 0 && <b>{reds}</b>}</button>)}</nav>
-            <aside id="left" className="side" data-list="">{panel === "orders" ? <OrdersPanel /> : panel === "people" ? <PeoplePanel /> : <WatchPanel list={F} show={(f) => { setView("floor"); select(f.item ?? null); setHot(f.zone ?? null); setTimeout(() => setHot(null), 2500); }} />}</aside>
+            <aside id="left" className="side" data-list="">{panel === "orders" ? <OrdersPanel /> : panel === "people" ? <PeoplePanel /> : <WatchPanel list={F} show={(f) => { go("floor"); select(f.item ?? null); setHot(f.zone ?? null); setTimeout(() => setHot(null), 2500); }} />}</aside>
             <main id="main">{view === "floor" ? <Floor edit={edit && can} hot={hot} /> : <Flow />}</main>
             {item && <aside id="det" className="side"><Detail key={item.id} i={item} /></aside>}
           </div>)}
+        {tabs.filter((x) => x.seen).map((x) => <Viewer key={x.id} ord={x.ord} first={x.name} on={view === x.id} busy={!!dlg} closing={x.closing} close={() => closeTab(x.id)} named={(n) => tab(x.id, { name: n })} dirty={(n) => tab(x.id, { dirty: n })} />)}
       </div>
       <dialog ref={dref} className={dlg?.wide ? "wide" : ""} onClose={close} onClick={(e) => { if (e.target === dref.current) close(); }}>{dlg && <><button className="x" aria-label={t("close")} onClick={close}>✕</button>{dlg.n}<div className="toast" role="status">{toast}</div></>}</dialog>
-      {file && <Viewer ord={file.ord} first={file.name} close={() => setFile(null)} />}
       {!dlg && <div className="toast" role="status">{toast}</div>}
     </C.Provider>
   );

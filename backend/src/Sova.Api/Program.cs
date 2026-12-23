@@ -94,6 +94,7 @@ public static class Program
         });
         Kos.MapKos(app);
         Drawings.MapDrawings(app);
+        Admin.MapAdmin(app);
         app.Map("/api/{**rest}", () => { throw new Refused("notFound", null, 404); });
         app.MapFallbackToFile("index.html");
         await app.RunAsync();

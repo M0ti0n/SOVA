@@ -1,5 +1,5 @@
 """Clicks through the web app on an EMPTY database, as a person would. SOVA_URL, KOS_URL, KOS_KEY as in api_test.py; CHROME: the browser to use."""
-import os
+import re, os
 from playwright.sync_api import sync_playwright, expect
 B = os.environ.get("SOVA_URL", "http://127.0.0.1:8095"); KOS = os.environ.get("KOS_URL", "http://127.0.0.1:8099"); KEY = os.environ.get("KOS_KEY", "kos_test")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots"); os.makedirs(OUT, exist_ok=True)
@@ -21,11 +21,19 @@ with sync_playwright() as p:
 
     expect(g.get_by_text("Prvi zagon")).to_be_visible(); shot("01-sign-in"); btn("Prijava").click(); expect(zone("Laser")).to_be_visible(); ok("first sign-in as Admin")
     q = page(); expect(btn("Prijava", q)).to_be_visible(); expect(q.get_by_text("Prvi zagon")).to_have_count(0); q.context.close(); ok("only the first start tells how to sign in")
-    btn("SOVA", exact=False).first.click(); btn("Nastavitve").click(); btn("Uporabniki").click()
-    for n, r in (("Dispečer", "sova"), ("Zaslon", "viewer")):
-        btn("+ Nov uporabnik").click(); dlg.get_by_label("Ime").fill(n); dlg.get_by_label("Pravice").select_option(r); btn("Shrani", dlg).click(); expect(dlg).to_be_hidden(); expect(g.get_by_role("listitem").get_by_text(n, exact=True)).to_be_visible()
-    shot("02-users"); ok("admin adds a dispatcher and a viewer")
-    btn("Povezava s KOS").click(); g.get_by_label("Naslov KOS").fill(KOS); g.get_by_label("Ključ").fill("kos_wrong"); btn("Preveri in shrani").click(); expect(g.get_by_text("KOS ključa ne sprejme.")).to_be_visible()
+    item = lambda n, q=None: (q or g).get_by_role("menuitem", name=n, exact=False)
+    settings = lambda n, q=None: (btn("SOVA", q, False).first.click(), item("Nastavitve", q).click(), btn(n, q, False).click())
+    btn("SOVA", exact=False).first.click(); item("Administracija").click(); row = lambda n: g.get_by_role("row").filter(has=g.locator("b", has_text=re.compile(f"^{n}$")))
+    for n, r, pw in (("Dispečer", "sova", ""), ("Zaslon", "viewer", ""), ("Začasni", "viewer", "abc")):
+        g.get_by_label("Ime novega uporabnika").fill(n); g.get_by_label("Geslo novega uporabnika").fill(pw); g.get_by_label("Pravice novega uporabnika").select_option(r); btn("Dodaj").click(); expect(row(n)).to_be_visible(); expect(g.get_by_label("Ime novega uporabnika")).to_have_value("")
+    expect(g.get_by_label("Pravice: Dispečer")).to_have_value("sova"); expect(row("Začasni")).to_contain_text("Da"); expect(row("Zaslon")).to_contain_text("nikoli"); expect(btn("Odstrani Admin")).to_be_disabled(); shot("02-users"); ok("admin adds users in a row under the table")
+    btn("Preimenuj Začasni").click(); g.get_by_label("Novo ime za Začasni").fill("Pisarna"); btn("Shrani").click(); expect(row("Pisarna")).to_be_visible(); g.get_by_label("Pravice: Pisarna").select_option("sova"); btn("Odstrani geslo: Pisarna").click(); btn("Odstrani geslo", dlg).click(); expect(row("Pisarna")).to_contain_text("Ne")
+    btn("Geslo: Pisarna").click(); g.get_by_label("Novo geslo za Pisarna").fill("novo"); btn("Shrani").click(); expect(g.get_by_text("Geslo za Pisarna je nastavljeno.")).to_be_visible(); expect(row("Pisarna")).to_contain_text("Da")
+    g.reload(); btn("Admin", exact=False).click(); item("Administracija").click(); expect(g.get_by_label("Pravice: Pisarna")).to_have_value("sova"); btn("Odstrani Pisarna").click(); btn("Odstrani", dlg).click(); expect(row("Pisarna")).to_have_count(0); ok("renames, changes rights and passwords, and removes, right in the table")
+    btn("Naredi kopijo zdaj").click(); expect(g.get_by_text("Kopija je narejena.")).to_be_visible()
+    with g.expect_download() as f: g.get_by_role("link", name="Prenesi").first.click()
+    assert open(f.value.path(), "rb").read(5) == b"PGDMP" and f.value.suggested_filename.startswith("sova-"); shot("02-backup"); ok("a copy of the database, made and downloaded")
+    settings("Povezava s KOS"); g.get_by_label("Naslov KOS").fill(KOS); g.get_by_label("Ključ").fill("kos_wrong"); btn("Preveri in shrani").click(); expect(g.get_by_text("KOS ključa ne sprejme.")).to_be_visible()
     g.get_by_label("Ključ").fill(KEY); btn("Preveri in shrani").click(); expect(g.get_by_text("Povezano.", exact=False)).to_be_visible(); shot("03-kos"); ok("connects to KOS, says when the key is wrong")
 
     v = page(1280, 800); v.get_by_label("Ime").fill("zaslon"); btn("Prijava", v).click(); expect(zone("Laser", v)).to_be_visible(); expect(v.get_by_text("Samo ogled")).to_be_visible()
@@ -59,9 +67,9 @@ with sync_playwright() as p:
     expect(zone("Barvanje")).to_have_count(0); expect(zone("Laser").locator(".card")).to_have_count(0); expect(left.locator(".card")).to_have_count(2); ok(f"undo, {n} steps back to the start")
     expect(zone("Barvanje", v)).to_have_count(0)
 
-    btn("SOVA", exact=False).first.click(); btn("Nastavitve").click(); btn("Ta naprava").click(); g.get_by_label("Videz").select_option("dark"); btn("Zgodovina").click(); expect(g.get_by_text("Razveljavljeno:", exact=False).first).to_be_visible(); shot("10-history-dark"); btn("Hala").click(); shot("11-floor-dark"); ok("history, and the dark look")
+    settings("Ta naprava"); btn("Temen").click(); btn("Zgodovina", exact=False).click(); expect(g.get_by_text("Razveljavljeno:", exact=False).first).to_be_visible(); shot("10-history-dark"); btn("Hala").click(); shot("11-floor-dark"); ok("history, and the dark look")
     m = page(390, 844); m.get_by_label("Ime").fill("Dispečer"); btn("Prijava", m).click(); expect(zone("Laser", m)).to_be_visible(); assert m.evaluate("document.documentElement.scrollWidth") <= 390; shot("12-phone", m); ok("fits a phone")
-    btn("SOVA", g, False).first.click(); btn("Odjava").click(); expect(btn("Prijava")).to_be_visible(); ok("signs out")
+    btn("Admin", g, False).click(); item("Odjava").click(); expect(btn("Prijava")).to_be_visible(); ok("signs out")
     b.close()
 assert not errors, errors
 print("\nall screens work")
