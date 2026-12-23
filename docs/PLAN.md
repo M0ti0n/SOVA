@@ -24,7 +24,9 @@ and trouble are seen at a glance, and cards can be dropped there too. The last l
 buttons for its step. Everything on a level can be reached by a click; the wheel and two fingers are a shortcut.
 
 - The way of a sklop prefers a zone in the building it is in.
-- Not yet: several floors in one building, work places inside a zone, a drawn plan of the site as a background.
+- Not yet: several floors in one building, a drawn plan of the site as a background.
+- **Zones, later (decided to wait):** limits of the machine (largest sheet, thickest plate, crane load), a responsible person,
+  work places inside a zone (welding table 1 and 2), skills (who may work there).
 
 ## What is tracked (decided)
 
