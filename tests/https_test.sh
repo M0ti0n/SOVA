@@ -10,7 +10,8 @@ run
 curl -fs "https://$N:8444/api/health" >/dev/null; curl -fs "https://$IP:8444/api/health" >/dev/null; ok "by name and by address, with a certificate this server trusts"
 curl -fs "http://$IP/ca.crt" | openssl x509 -noout -subject; ok "hands out the certificate for the PCs"
 [ "$(curl -s -o /dev/null -w '%{redirect_url}' "http://$N/")" = "https://$N:8444/" ]; curl -fs "http://$N:8095/api/health" >/dev/null; ok "plain http still works"
-curl -fs "https://$N:8444/sova.webmanifest" | python3 -m json.tool >/dev/null; api POST /auth/signin '{"name":"Admin","password":""}' >/dev/null; api GET /state >/dev/null; ok "signs in"
+curl -fs "https://$N:8444/favicon.ico" >/dev/null; for i in $(curl -fs "https://$N:8444/sova.webmanifest" | python3 -c "import json,sys;print(*(i['src'] for i in json.load(sys.stdin)['icons']))"); do curl -fs "https://$N:8444$i" >/dev/null; done; ok "has an icon for an installed app"
+api POST /auth/signin '{"name":"Admin","password":""}' >/dev/null; api GET /state >/dev/null; ok "signs in"
 (timeout 4 curl -sN -b $J "https://$N:8444/api/live" || true) | grep -q '^data: '; ok "live updates come through"
 curl -s -o /dev/null -X POST -H 'Content-Type: application/json' -d '{"name":"x","password":"x"}' "https://$IP:8444/api/auth/signin"; journalctl -u sova --no-pager | tail -20 | grep "refused from" | grep -vq "127.0.0.1"; ok "knows which computer it is talking to"
 
