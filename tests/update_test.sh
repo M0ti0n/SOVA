@@ -8,7 +8,7 @@ q() { runuser -u postgres -- psql -tAc "$1" sova; }; last() { q "SELECT max(name
 cd /tmp
 tar czf /tmp/next.tar.gz -C "$NEXT" sova
 # start as on a server that has the real 0.1.0: its database (without the later steps) and its program
-q "DROP TRIGGER track ON hall; ALTER TABLE zone DROP COLUMN hall_id; DROP TABLE hall; DELETE FROM migration WHERE name > '002-drawings.sql'"
+q "DROP TRIGGER track ON hall; ALTER TABLE zone DROP COLUMN hall_id; DROP TABLE hall; DROP TABLE stage; ALTER TABLE zone DROP COLUMN capacity; ALTER TABLE drawing DROP COLUMN single; ALTER TABLE event DROP COLUMN items, ADD COLUMN item_id bigint; DELETE FROM migration WHERE name > '002-drawings.sql'"
 SOVA_URL=https://github.com/M0ti0n/SOVA/releases/download/v0.1.0/sova-server-linux.tar.gz $U > /tmp/out 2>&1 || { cat /tmp/out; exit 1; }
 is "$(last)" 002-drawings.sql; rm -f /var/backups/sova/before-update-*; ZONES=$(q "SELECT count(*) FROM zone"); ok "0.1.0 from GitHub, as the first servers have it"
 FIRST=$(ver); BASE=$(last); q "INSERT INTO person (name) VALUES ('before the update')"; P=$(q "SELECT count(*) FROM person")

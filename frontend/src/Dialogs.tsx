@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, type DrawingFull, type Item, type KosOrder, type Order, type Person, type Zone } from "./api";
 import { errorText, useSova } from "./ctx";
-import { facts, isBuilt, itemName, itemsOf, orderOf, pName, STEPS, when } from "./logic";
+import { facts, isBuilt, itemName, itemsOf, nr, orderOf, pName, stageOf, when } from "./logic";
 
 export const link = (u: string) => (/^https?:\/\//.test(u) ? u : undefined);
 
@@ -29,34 +29,38 @@ export function PersonDialog({ p }: { p: Person }) {
 }
 
 export function ZoneDialog({ z }: { z: Zone }) {
-  const { t, act } = useSova(), [stop, setStop] = useState(z.stop ?? ""), [note, setNote] = useState(z.note);
+  const { t, s, act } = useSova(), [stop, setStop] = useState(z.stop ?? ""), [note, setNote] = useState(z.note), [cap, setCap] = useState(z.capacity === null ? "" : String(z.capacity)), st = stageOf(s, z.kind);
   return (
-    <Form title={z.name} save={() => act("zone.stop", { id: z.id, stop, note })}>
+    <Form title={z.name} save={async () => (cap === (z.capacity === null ? "" : String(z.capacity)) || (await act("zone.set", { id: z.id, capacity: cap ? +cap : null }))) && ((stop === (z.stop ?? "") && note === z.note) || act("zone.stop", { id: z.id, stop, note }))}>
       <label>{t("zoneState")}<select value={stop} onChange={(e) => setStop(e.target.value)}><option value="">{t("zoneWorks")}</option>{(["fault", "material", "people", "service", "other"] as const).map((k) => <option key={k} value={k}>{t(`st.${k}`)}</option>)}</select></label>
       {stop && <label>{t("note")}<input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} /></label>}
+      <label>{t(st?.whole ? "capacitySklop" : "capacity")}<input type="number" inputMode="numeric" min={1} max={9999} value={cap} placeholder={t("noLimit")} onChange={(e) => setCap(e.target.value)} /></label>
+      <p className="sm">{t("capacityHint")}</p>
     </Form>
   );
 }
 
-/** Where a card is, in storage or outside. With a zone it goes there first. */
-export function PlaceDialog({ i, z, to }: { i: Item; z: Zone; to?: boolean }) {
-  const { t, s, act } = useSova(), [l, setL] = useState(to ? "" : i.location), out = z.kind === "out";
+/** Where these drawings are, in storage or outside. With "to" they go there first. */
+export function PlaceDialog({ ids, z, to }: { ids: number[]; z: Zone; to?: boolean }) {
+  const { t, s, act } = useSova(), l = s.items.filter((i) => ids.includes(i.id)), [v, setV] = useState(to ? "" : (l[0]?.location ?? "")), out = z.kind === "out";
+  if (!l.length) return null;
   return (
-    <Form title={t(out ? "whereOut" : "whereStored")} save={() => (to ? act("item.move", { id: i.id, zoneId: z.id, location: l }) : act("item.place", { id: i.id, location: l }))}>
-      <p>{orderOf(s, i).number} {itemName(t, i)} → {z.name}</p>
-      <label>{t(out ? "companyWork" : "location")}<input autoFocus value={l} maxLength={120} placeholder={t(out ? "outPh" : "locPh")} onChange={(e) => setL(e.target.value)} /></label>
+    <Form title={t(out ? "whereOut" : "whereStored")} save={() => (to ? act("item.move", { ids, zoneId: z.id, location: v }) : act("item.place", { ids, location: v }))}>
+      <p>{orderOf(s, l[0]).number} {itemName(t, l[0])}, {l.length === 1 ? l[0].drawings[0]?.no : t("nDrawings", { n: l.length })} → {z.name}</p>
+      <label>{t(out ? "companyWork" : "location")}<input autoFocus value={v} maxLength={120} placeholder={t(out ? "outPh" : "locPh")} onChange={(e) => setV(e.target.value)} /></label>
     </Form>
   );
 }
 
-export function RouteDialog({ i, now }: { i: Item; now?: string }) {
-  const { t, act } = useSova(), [r, setR] = useState(i.route);
-  // steps keep the order they have now; a new one goes to its usual place
-  const list = [...i.route, ...STEPS.filter((k) => !i.route.includes(k))].sort((a, b) => (i.route.includes(a) && i.route.includes(b) ? i.route.indexOf(a) - i.route.indexOf(b) : STEPS.indexOf(a as "nest") - STEPS.indexOf(b as "nest")));
+export function RouteDialog({ items: l, now }: { items: Item[]; now?: string }) {
+  const { t, s, act } = useSova(), [r, setR] = useState(() => l[0].route.filter((k) => l.every((i) => i.route.includes(k)))), own = l.length === 1 ? l[0].route : [];
+  // a drawing keeps the order of the stages it has now; a new one goes to its usual place
+  const list = [...own];
+  for (const x of s.stages) if (!list.includes(x.key)) { const at = list.findIndex((k) => nr(s, k) > nr(s, x.key)); list.splice(at < 0 ? list.length : at, 0, x.key); }
   return (
-    <Form title={t("route")} save={() => act("item.route", { id: i.id, route: list.filter((k) => r.includes(k)) })}>
-      <p>{t("routeHint")}</p>
-      {list.map((k) => <label key={k} className="chk"><input type="checkbox" checked={r.includes(k)} disabled={k === now} onChange={(e) => setR(e.target.checked ? [...r, k] : r.filter((x) => x !== k))} />{pName(t, k)}</label>)}
+    <Form title={t("route")} save={() => act("item.route", { ids: l.map((i) => i.id), route: list.filter((k) => r.includes(k)) })}>
+      <p>{l.length === 1 ? l[0].drawings[0]?.no : t("routeFor", { n: l.length })}</p><p className="sm">{t("routeHint")}</p>
+      {list.map((k) => { const n = l.filter((i) => i.route.includes(k)).length; return <label key={k} className="chk"><input type="checkbox" checked={r.includes(k)} disabled={k === now} onChange={(e) => setR(e.target.checked ? [...r, k] : r.filter((x) => x !== k))} />{pName(t, s, k)}{n > 0 && n < l.length && <small>{t("nowHave", { a: n, b: l.length })}</small>}</label>; })}
     </Form>
   );
 }
@@ -88,7 +92,7 @@ export function OrderDialog({ o: o0 }: { o: Order }) {
       <h2>{o.number} {o.name}</h2>
       {o.customer && <p>{o.customer}</p>}
       <label>{t("priority")}<select disabled={!can} value={o.priority} onChange={(e) => set({ priority: +e.target.value })}><option value={0}>{t("none")}</option>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}{n === 5 ? ` (${t("first")})` : ""}</option>)}</select></label>
-      {itemsOf(s, o).some(isBuilt) && <><label>{t("whenWelded")}<select disabled={!can} value={o.delivery} onChange={(e) => set({ delivery: e.target.value })}>{(["open", "asm", "weld"] as const).map((k) => <option key={k} value={k}>{t(`dl.${k}`)}</option>)}</select></label><p className="sm">{facts(t, s, o)}</p></>}
+      {itemsOf(s, o).some((i) => isBuilt(s, i)) && <><label>{t("whenWelded")}<select disabled={!can} value={o.delivery} onChange={(e) => set({ delivery: e.target.value })}>{(["open", "asm", "weld"] as const).map((k) => <option key={k} value={k}>{t(`dl.${k}`)}</option>)}</select></label><p className="sm">{facts(t, s, o)}</p></>}
       {o.delivery === "asm" && <label className="chk"><input type="checkbox" disabled={!can} checked={o.hwReminder} onChange={(e) => set({ hwReminder: e.target.checked })} />{t("hwRemind")}</label>}
       <label>{t("due")}<input type="date" disabled={!can} defaultValue={o.due ?? ""} onBlur={(e) => { if (e.target.value !== (o.due ?? "")) set({ due: e.target.value }); }} /></label>
       <div className="grp">{t("filesTitle")}</div>

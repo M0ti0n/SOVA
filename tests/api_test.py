@@ -54,8 +54,7 @@ r = d("GET", "/api/kos/orders?q=0668")[1]["orders"]
 ok(len(r) == 1 and r[0]["number"] == "N26-0668" and not r[0]["here"], "finds an order in KOS")
 s, o = d("POST", "/api/orders", kosId=r[0]["kosId"]); O = o["id"]
 ok(s == 200, "adds it"); ok(code(d("POST", "/api/orders", kosId=r[0]["kosId"]), 400, "orderHere"), "but not twice")
-S = d.st; its = {i["sklop"]: i for i in S["items"]}
-hop, gate = its["Hopper body"], its["Slide gate"]
+S = d.st
 dr = {w["no"]: w for i in S["items"] for w in i["drawings"]}
 ok(set(dr) == {"1606-10-01", "1606-10-02", "1606-10-03", "1606-10-04", "1606-20-01", "1606-20-02"}, "all drawings, sub-assemblies too")
 ok(dr["1606-10-04"]["qty"] == 2 and dr["1606-10-04"]["parent"] == "1606-10-03", "a sub-assembly is counted and knows where it belongs")
@@ -66,47 +65,70 @@ ok([q["qty"] for q in p] == [4, 8] and "900 × 420" == p[0]["size"], "pieces are
 
 # ---- the floor
 z = {q["name"]: q["id"] for q in S["zones"]}
-def it(sk="Hopper body", zone=None): return [i for i in d.st["items"] if i["sklop"] == sk and (zone is None or i["zoneId"] == z[zone])][0]
-ok(d.do("item.move", id=hop["id"], zoneId=z["Laser"])[0] == 204, "to the laser")
+def D(no): return [i for i in d.st["items"] if i["drawings"][0]["no"] == no][0]
+def ids(*no): return [D(x)["id"] for x in no]
+HOP = ("1606-10-01", "1606-10-02", "1606-10-03", "1606-10-04")
+def at(no): return next((n for n, x in z.items() if x == D(no)["zoneId"]), None)
+def move(to, *no, **k): return d.do("item.move", ids=ids(*no), zoneId=to and z[to], **k)
+ok(len(S["items"]) == 6 and all(len(i["drawings"]) == 1 for i in S["items"]) and [i["drawings"][0]["no"] for i in S["items"]][:4] == ["1606-10-01", "1606-10-02", "1606-10-03", "1606-10-04"], "every drawing is on its way by itself, in the order of KOS")
+ok(D("1606-10-01")["route"] == ["nest", "cut", "pre", "weld", "post", "exit", "ship"] and D("1606-20-01")["route"] == ["nest", "cut", "post", "exit", "ship"] and "weld" in D("1606-10-04")["route"] and D("1606-10-03")["route"][0] == "cut", "a single piece is not welded, one that belongs to another drawing is; without plates nothing is nested")
+ok(move("Laser", *HOP)[0] == 204 and [at(x) for x in HOP] == ["Laser"] * 4 and at("1606-20-01") is None, "a whole sklop to the laser")
 def parts(no, on=True, only=None):
     q = d("GET", f"/api/drawings/{dr[no]['id']}")[1]["parts"]
     return d.do("parts.done", ids=[y["id"] for y in q if y["kind"] in "LSX" and (only is None or y["pos"] in only)], done=on)
-parts("1606-10-01")
-i = it(); w = {y["no"]: y for y in i["drawings"]}
-ok(w["1606-10-01"]["ok"] and not w["1606-10-02"]["ok"] and "cut" not in i["done"], "one drawing complete, cutting still open")
-ok(d.do("item.move", id=i["id"], zoneId=z["Predmontaža"], split=True)[0] == 204, "only the complete drawing moves on")
-A, L = it(zone="Predmontaža"), it(zone="Laser")
-ok(len(A["drawings"]) == 1 and len(L["drawings"]) == 3 and {"nest", "cut"} <= set(A["done"]), "the sklop is split")
-ok(code(d.do("item.confirm", id=L["id"]), 400, "partsOpen"), "cutting cannot be confirmed with open parts by accident")
-for q in ("1606-10-02", "1606-10-03", "1606-10-04"): parts(q)
-L = it(zone="Laser"); ok({"nest", "cut"} <= set(L["done"]), "with the last part cutting is done by itself")
-ok(all(y["ok"] for y in L["drawings"]) and [y for y in L["drawings"] if y["hw"]][0]["hwd"] == 0, "missing hardware does not hold it back")
-parts("1606-10-04", False); ok("cut" not in it(zone="Laser")["done"], "a part taken back opens cutting again"); parts("1606-10-04")
-ok(d.do("item.move", id=L["id"], zoneId=z["Predmontaža"])[0] == 204 and len(it()["drawings"]) == 4 and len([i for i in d.st["items"] if i["sklop"] == "Hopper body"]) == 1, "the rest follows and joins")
-d.do("item.start", id=it()["id"]); ok(it()["state"] == "work", "work started")
-d.do("item.move", id=it()["id"], zoneId=z["Skladišče"], location="Rack A3")
-i = it(); ok(i["location"] == "Rack A3" and "store" not in i["route"] and "cut" in i["done"], "stored, with its place; the route stays")
-d.do("item.move", id=i["id"], zoneId=z["Predmontaža"]); ok(it()["state"] == "work", "back from storage it goes on where it stopped")
-d.do("item.move", id=it()["id"], zoneId=z["Varjenje 1"], confirm=True)
-i = it(); ok("pre" in i["done"] and i["zoneId"] == z["Varjenje 1"] and i["state"] == "wait", "confirmed and moved on")
-d.do("item.move", id=i["id"], zoneId=z["Strojna obdelava"]); i = it()
-ok(i["route"].index("mach") == i["route"].index("weld") + 1, "a step that was not planned is added to the route")
+parts("1606-10-01"); ok({"nest", "cut"} <= set(D("1606-10-01")["done"]) and "cut" not in D("1606-10-02")["done"], "with its last part the cutting of that drawing is done, not of the others")
+ok(move("Varjenje 1", "1606-10-01")[0] == 204 and at("1606-10-01") == "Varjenje 1" and at("1606-10-02") == "Laser", "one drawing moves on, the others stay")
+ok(code(d.do("item.confirm", ids=ids("1606-10-02", "1606-10-03")), 400, "partsOpen"), "cutting cannot be confirmed with open parts by accident")
+for q in HOP[1:]: parts(q)
+ok(D("1606-10-03")["drawings"][0]["hw"] > D("1606-10-03")["drawings"][0]["hwd"] and D("1606-10-03")["drawings"][0]["ok"], "missing hardware does not hold a drawing back")
+parts("1606-10-04", False); ok("cut" not in D("1606-10-04")["done"], "a part taken back opens cutting again"); parts("1606-10-04")
+move("Varjenje 1", "1606-10-02"); move("Varjenje 2", "1606-10-03"); d.do("item.start", ids=ids("1606-10-01"))
+ok(D("1606-10-01")["state"] == "work" and D("1606-10-02")["state"] == "wait", "in the same zone one is in work and one waits")
+move("Skladišče", "1606-10-01", location="Rack A3"); i = D("1606-10-01")
+ok(i["location"] == "Rack A3" and "store" not in i["route"] and "cut" in i["done"], "stored, with its place; the route stays")
+move("Varjenje 1", "1606-10-01"); ok(D("1606-10-01")["state"] == "work", "back from storage it goes on where it stopped")
+ok(d.do("item.confirm", ids=ids("1606-10-01"))[0] == 204 and "weld" in D("1606-10-01")["done"] and "weld" not in D("1606-10-02")["done"], "one drawing is welded")
+move("Strojna obdelava", "1606-10-02", confirm=True); i = D("1606-10-02")
+ok("weld" in i["done"] and i["route"].index("mach") == i["route"].index("weld") + 1, "confirmed and moved; a stage that was not planned is added to its route")
+ok(code(d.do("item.move", ids=[], zoneId=z["Laser"]), 404) and code(d.do("item.move", ids=ids("1606-10-01") + [99999], zoneId=z["Laser"]), 404), "drawings that are not there")
+e = d("GET", f"/api/events?items={D('1606-10-02')['id']}")[1]; ok(len(e) >= 3 and all("sklop" in x["args"] for x in e) and e[0]["args"]["drawing"] == "1606-10-02", "each drawing has its own history")
+
+# ---- the route, for one or for several
+d.do("item.route", ids=ids("1606-20-01"), route=["cut", "nest", "ship"]); ok(D("1606-20-01")["route"] == ["cut", "nest", "ship"], "a route of its own")
+d.do("item.route", ids=ids("1606-20-01", "1606-20-02"), route=["nest", "cut", "bend", "ship"]); ok(D("1606-20-01")["route"] == ["cut", "nest", "bend", "ship"] and D("1606-20-02")["route"] == ["nest", "cut", "bend", "ship"], "for several at once: each keeps its order")
+ok(code(d.do("item.route", ids=ids("1606-10-01"), route=["cut"]), 400, "routeNeedsCurrent") and code(d.do("item.route", ids=ids("1606-20-01"), route=["fly"]), 400), "the stage it is in stays; an unknown one is refused")
+
+# ---- the stages, set by the user
+sg = lambda: {x["name"]: x for x in d.st["stages"]}; names = lambda: [x["name"] for x in d.st["stages"]]
+ok(names().index("Barvanje") == names().index("Končna montaža") + 1 and sg()["Barvanje"]["whole"], "painting comes after the assembly, with the whole sklop")
+ok(d.do("stage.add", name="Peskanje", icon="blast", ready=True, usual=True)[0] == 204 and names()[6:8] == ["Peskanje", "Končna montaža"], "a new stage goes before the assembly")
+ok(code(d.do("stage.add", name="peskanje"), 400, "stageExists") and code(d.do("stage.add", name=" "), 400, "nameNeeded") and code(v.do("stage.add", name="X"), 403), "not twice, not without a name, not by a viewer")
+d.do("stage.move", id=sg()["Peskanje"]["id"], by=-1); ok(names()[5:7] == ["Peskanje", "Varjenje"], "moved up"); d.do("stage.move", id=sg()["Peskanje"]["id"], by=1)
+K = sg()["Peskanje"]["key"]; d.do("zone.add", hallId=S["halls"][0]["id"], kind=K, name="Peskarna"); pz = [y["id"] for y in d.st["zones"] if y["name"] == "Peskarna"][0]
+ok(code(d.do("stage.delete", id=sg()["Peskanje"]["id"]), 400, "stageInUse") and code(d.do("stage.delete", id=sg()["Razrez"]["id"]), 400, "stageFixed"), "a stage with a zone stays, and so do the ones SOVA counts with")
+d.do("stage.apply"); ok(K in D("1606-20-02")["route"] and K not in D("1606-10-01")["route"], "the usual route again, only for drawings nobody started")
+d.do("stage.set", id=sg()["Peskanje"]["id"], name="Peskanje in čiščenje", usual=False); ok(sg()["Peskanje in čiščenje"]["ready"] and not sg()["Peskanje in čiščenje"]["usual"], "renamed; the rest stays")
+d.do("zone.delete", id=pz); d.do("stage.delete", id=sg()["Peskanje in čiščenje"]["id"]); ok(all(K not in i["route"] for i in d.st["items"]) and len(names()) == 10, "deleted, also from the routes")
+d("POST", "/api/undo"); ok(K in D("1606-20-02")["route"] and len(names()) == 11, "undo brings it back everywhere"); d.do("stage.delete", id=sg()["Peskanje in čiščenje"]["id"])
+
+# ---- how much fits
+d.do("zone.set", id=z["Varjenje 1"], capacity=3); q = lambda n: [y for y in d.st["zones"] if y["name"] == n][0]["capacity"]; ok(q("Varjenje 1") == 3 and q("Varjenje 2") is None, "a zone has room for so many"); d.do("zone.set", id=z["Varjenje 1"], capacity=None); ok(q("Varjenje 1") is None, "or no limit")
 
 # ---- assembled here or shipped welded: the whole order
-d.do("order.set", id=O, delivery="weld"); ok(all("post" not in i["route"] for i in d.st["items"]), "shipped welded: no card goes to assembly")
-d.do("order.set", id=O, delivery="asm"); ok(all("post" in i["route"] for i in d.st["items"]), "assembled here: all of them do")
-d.do("order.set", id=O, delivery="open"); d.do("item.move", id=it()["id"], zoneId=z["Končna montaža"]); ok(d.st["orders"][0]["delivery"] == "asm", "moving to assembly decides it")
+d.do("order.set", id=O, delivery="weld"); ok(all("post" not in i["route"] for i in d.st["items"]), "shipped welded: nothing goes to assembly")
+d.do("order.set", id=O, delivery="asm"); ok(all("post" in i["route"] for i in d.st["items"]) and D("1606-10-01")["route"][-3:] == ["post", "exit", "ship"], "assembled here: everything does")
+d.do("order.set", id=O, delivery="open"); move("Končna montaža", *HOP); ok(d.st["orders"][0]["delivery"] == "asm", "moving to assembly decides it")
 
 # ---- undo
 def core(): s = d.st; s.pop("undo"); return s
-b = core(); d.do("item.move", id=it()["id"], zoneId=z["Izhodna kontrola"], confirm=True); d.do("zone.stop", id=z["Laser"], stop="fault", note="head"); d.do("order.set", id=O, priority=5)
+b = core(); move("Izhodna kontrola", *HOP, confirm=True); d.do("zone.stop", id=z["Laser"], stop="fault", note="head"); d.do("order.set", id=O, priority=5)
 c = core(); ok(c["orders"][0]["priority"] == 5 and b != c, "three changes")
 for _ in range(3): assert d("POST", "/api/undo")[0] == 204
 ok(core() == b, "undone one by one, everything as before")
 k = 0
 while d("POST", "/api/undo")[0] == 204: k += 1
-s = core(); i2 = {i["sklop"]: i for i in s["items"]}
-ok(k > 15 and i2["Hopper body"]["zoneId"] is None and i2["Hopper body"]["done"] == {} and len(i2["Hopper body"]["drawings"]) == 4, f"and back to the start ({k} steps), splits and joins too")
+s = core()
+ok(k > 25 and all(i["zoneId"] is None and i["done"] == {} for i in s["items"]) and D("1606-10-01")["route"] == ["nest", "cut", "pre", "weld", "post", "exit", "ship"] and len(s["stages"]) == 10, f"and back to the start ({k} steps)")
 ok(code(d("POST", "/api/undo"), 400, "nothingToUndo"), "then there is nothing left")
 d.do("person.add", name="Welder 1"); P = d.st["people"][0]["id"]; a.do("person.rename", id=P, name="Welder A")
 ok(code(d("POST", "/api/undo"), 400, "changedSince"), "somebody else's later change is not lost by an undo")
@@ -115,18 +137,18 @@ h = d("GET", "/api/events")[1]; ok(h[0]["act"] == "person.rename" and h[0]["by"]
 # ---- people and zones
 ok(code(d.do("person.absence", id=P, kind="vacation", **{"from": "2026-12-24", "to": "2026-12-20"}), 400, "endBeforeStart"), "a vacation cannot end before it starts")
 ok(d.do("person.absence", id=P, kind="vacation", **{"from": "2026-12-24", "to": "2027-01-04"})[0] == 204 and d.st["people"][0]["absTo"] == "2027-01-04", "vacation from and to")
-d.do("person.zone", id=P, zoneId=z["Laser"]); d.do("item.move", id=it()["id"], zoneId=z["Laser"])
+d.do("person.zone", id=P, zoneId=z["Laser"]); move("Laser", "1606-10-01")
 ok(code(d.do("zone.delete", id=z["Laser"]), 400, "zoneNotEmpty"), "a zone with work in it is not deleted")
-d.do("item.move", id=it()["id"], zoneId=None); ok(d.do("zone.delete", id=z["Laser"])[0] == 204 and d.st["people"][0]["zoneId"] is None, "an empty one is; its people are free")
+move(None, "1606-10-01"); ok(d.do("zone.delete", id=z["Laser"])[0] == 204 and d.st["people"][0]["zoneId"] is None, "an empty one is; its people are free")
 d("POST", "/api/undo"); ok(d.st["people"][0]["zoneId"] == z["Laser"], "undo brings the zone and its people back")
 d.do("zone.set", id=z["Laser"], x=95, y=-5, w=20, h=20); q = [y for y in d.st["zones"] if y["id"] == z["Laser"]][0]
 ok((q["x"], q["y"], q["w"]) == (80, 0, 20), "a zone stays inside the hall")
-ok(code(d.do("zone.set", id=z["Laser"], x="a", y=1, w=1, h=1), 400, "badRequest") and code(d.do("nonsense"), 400) and code(d.do("item.move", id=999, zoneId=1), 404), "nonsense is refused")
+ok(code(d.do("zone.set", id=z["Laser"], x="a", y=1, w=1, h=1), 400, "badRequest") and code(d.do("nonsense"), 400) and code(d.do("item.move", ids=[999], zoneId=1), 404), "nonsense is refused")
 
 # ---- reading the order again
 parts("1606-10-01")
 r = d("POST", f"/api/orders/{O}/refresh"); ok(r[0] == 200 and r[1] == {"added": 0, "removed": 0, "changed": 0}, "nothing new in KOS: nothing changes")
-ok({y["no"]: y for y in it()["drawings"]}["1606-10-01"]["ok"], "what was done stays done")
+ok(D("1606-10-01")["drawings"][0]["ok"], "what was done stays done")
 try: urllib.request.urlopen(urllib.request.Request(KOS + "/test-change", data=b"{}")); fake = True
 except urllib.error.HTTPError: fake = False   # the real KOS
 if fake:

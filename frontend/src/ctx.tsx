@@ -1,6 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { Place } from "./logic";
-import { ApiError, type Item, type State, type User, type Zone } from "./api";
+import { ApiError, type State, type User, type Zone } from "./api";
 import { isKey, t, type T } from "./i18n";
 
 export type Choice = [label: string, run: () => void];
@@ -16,7 +16,7 @@ export interface Ctx {
   say: (text: string) => void; fail: (e: unknown) => void;
   /** opens a drawing file of an order in a tab of its own */
   view: (ord: number, file: string) => void;
-  move: (i: Item, z: Zone | null) => void;
+  move: (ids: number[], z: Zone | null) => void;
   /** what the floor shows: all buildings, one building, or one zone */
   place: Place; goTo: (p: Place) => void;
 }

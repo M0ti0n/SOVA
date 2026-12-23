@@ -1,6 +1,7 @@
-import type { Item, Order, Person } from "./api";
+import type { Item, Order, Person, State } from "./api";
+import type { T } from "./i18n";
 import { useSova } from "./ctx";
-import { isAway, isPark, isSoon, itemName, okN, orderOf, partsD, partsN, pct, pName, progress, shortDay, skipped, zoneName, zoneOf, isFull } from "./logic";
+import { average, isAway, isFull, isPark, isSoon, itemName, orderOf, partsD, partsN, pct, pName, shortDay, sklopOf, skipped, zoneName, zoneOf, type Group } from "./logic";
 import { Icon } from "./icons";
 import { PersonDialog, PlaceDialog } from "./Dialogs";
 
@@ -11,24 +12,27 @@ export function Prio({ o }: { o: Order }) {
   return o.priority ? <em className="pr" title={t("priorityOf", { n: o.priority })}>★{o.priority}</em> : null;
 }
 
-/** list: in the order list the card shows where it is and its whole progress; on the floor, how it stands there. */
-export function Card({ i, list }: { i: Item; list?: boolean }) {
-  const { t, s, sel, select } = useSova(), o = orderOf(s, i), z = zoneOf(s, i), k = z?.kind, park = isPark(k);
-  let st: [string, string] = ["", t("waiting")], x = k && i.done[k] ? 1 : i.state === "work" ? 0.5 : 0;
-  if (!z) st = ["", `${partsD(i)}/${partsN(i)}`];
-  else if (list) st = ["", zoneName(s, z) + (park && i.location ? `, ${i.location}` : "")];
-  else if (park) st = ["", i.location || (i.done.exit ? t("finished") : t(k === "out" ? "outside" : "stored"))];
-  else if (skipped(i, k).length) st = ["bad", t("skipped")];
-  else if (k === "cut" && i.done.cut && !isFull(i)) st = ["", t("needsParts")];
-  else if (i.done[k!]) st = ["ok", t(k === "ship" ? "delivered" : "ready")];
-  else if (k === "cut") st = ["", t("nCut", { d: partsD(i), n: partsN(i) })];
-  else if (i.state === "work") st = ["", t("working")];
-  if (k === "cut" && !i.done.cut) x = partsN(i) ? partsD(i) / partsN(i) : 0;
-  if (list || park) x = progress(i, k);
+/** The drawings of a sklop that are together somewhere. list: in the order list the card shows where it is and its whole progress; on the floor, how it stands there. */
+export function Card({ g, list }: { g: Group; list?: boolean }) {
+  const { t, s, sel, select } = useSova(), o = orderOf(s, g), z = zoneOf(s, g), k = z?.kind, park = isPark(k), n = g.items.length, all = sklopOf(s, g).length, on = sel !== null && g.ids.includes(sel);
+  const done = k && !park ? g.items.filter((i) => i.done[k]).length : 0, work = g.items.filter((i) => i.state === "work" && !(k && i.done[k])).length;
+  const of = (x: number, w: string) => (n > 1 ? `${w} ${x}/${n}` : w);
+  let st: [string, string] = ["", t("waiting")], x = k ? (done + work / 2) / n : 0;
+  if (!z) st = ["", t("nCut", { d: partsD(g), n: partsN(g) })];
+  else if (list) st = ["", zoneName(s, z) + (park && g.location ? `, ${g.location}` : "")];
+  else if (park) st = ["", g.location || t(k === "out" ? "outside" : "stored")];
+  else if (g.items.some((i) => skipped(i, k).length)) st = ["bad", t("skipped")];
+  else if (k === "cut" && done === n && !isFull(g)) st = ["", t("needsParts")];
+  else if (done === n) st = ["ok", t(k === "ship" ? "delivered" : "ready")];
+  else if (k === "cut") st = ["", t("nCut", { d: partsD(g), n: partsN(g) })];
+  else if (done) st = ["", of(done, t("ready"))];
+  else if (work) st = ["", of(work, t("working"))];
+  if (k === "cut" && done < n) x = partsN(g) ? partsD(g) / partsN(g) : 0;
+  if (list || park) x = average(s, g.items);
   return (
-    <button className={`card${sel === i.id ? " sel" : ""}`} data-c={i.id} style={{ "--c": o.color } as React.CSSProperties} onClick={() => select(sel === i.id ? null : i.id)}>
-      <b><Prio o={o} />{itemName(t, i)}</b>
-      <span><i title={t("completeTip")}>{o.number.replace(/^N?\d\d-/, "")} · {okN(i)}/{i.drawings.length}</i><i className={st[0]}>{st[1]}</i></span>
+    <button className={`card${on ? " sel" : ""}`} data-c={g.ids.join()} style={{ "--c": o.color } as React.CSSProperties} onClick={() => select(on ? null : g.ids[0])}>
+      <b><Prio o={o} />{itemName(t, g)}</b>
+      <span><i title={t("ofSklop", { a: n, b: all })}>{n === 1 && all > 1 ? g.drawings[0]?.no : `${o.number.replace(/^N?\d\d-/, "")} · ${t("nOf", { a: n, b: all })}`}</i><i className={st[0]}>{st[1]}</i></span>
       <Bar x={x} color={o.color} />
     </button>
   );
@@ -44,18 +48,28 @@ export function Who({ p }: { p: Person }) {
   );
 }
 
-/** What can be done with a card in its zone: start, confirm, say where it is. */
-export function StepButtons({ i }: { i: Item }) {
-  const { t, s, can, act, ask, open } = useSova(), z = zoneOf(s, i), k = z?.kind;
-  const confirm = () => {
-    const n = partsN(i) - partsD(i);
-    if (k === "cut" && n > 0) ask(t("partsOpenT"), t("partsOpenQ", { n }), [[t("confirmAll"), () => void act("item.confirm", { id: i.id, all: true })], [t("cancel"), () => {}]]);
-    else void act("item.confirm", { id: i.id });
-  };
+/** What can be done with these drawings where they are (all in one place): start, confirm, say where they are. */
+export function StepButtons({ items }: { items: Item[] }) {
+  const { t, s, can, act, ask, open } = useSova(), z = items.length ? zoneOf(s, items[0]) : undefined, k = z?.kind, ids = items.map((i) => i.id);
   if (!z || !k) return null;
-  if (isPark(k)) return <button className="btn main wide" disabled={!can} onClick={() => open(<PlaceDialog i={i} z={z} />)}>{i.location ? t("placeIs", { l: i.location }) : t("setPlace")}</button>;
-  if (i.done[k]) return <button className="btn wide" disabled>{t("confirmed", { p: pName(t, k) })}</button>;
+  if (isPark(k)) return <button className="btn main wide" disabled={!can} onClick={() => open(<PlaceDialog ids={ids} z={z} />)}>{items[0].location ? t("placeIs", { l: items[0].location }) : t("setPlace")}</button>;
+  const left = items.filter((i) => !i.done[k]), wait = left.filter((i) => i.state === "wait"), p = pName(t, s, k), of = left.length < items.length || items.length > 1 ? ` (${left.length})` : "";
+  if (!left.length) return <button className="btn wide" disabled>{t("confirmed", { p })}</button>;
   if (!can) return null;
-  if (i.state === "wait" && k !== "ship") return <div className="cols"><button className="btn main" onClick={() => void act("item.start", { id: i.id })}>{t("start", { p: pName(t, k) })}</button><button className="btn" onClick={confirm}>{t("confirm", { p: pName(t, k) })}</button></div>;
-  return <button className="btn main wide" onClick={confirm}>{k === "ship" ? t("confirmShip") : t("confirm", { p: pName(t, k) })}</button>;
+  const confirm = () => {
+    const n = left.reduce((a, i) => a + partsN(i) - partsD(i), 0), go = { ids: left.map((i) => i.id) };
+    if (k === "cut" && n > 0) ask(t("partsOpenT"), t("partsOpenQ", { n }), [[t("confirmAll"), () => void act("item.confirm", { ...go, all: true })], [t("cancel"), () => {}]]);
+    else void act("item.confirm", go);
+  };
+  const ok = (k === "ship" ? t("confirmShip") : t("confirm", { p })) + of;
+  if (wait.length && k !== "ship") return <div className="cols"><button className="btn main" onClick={() => void act("item.start", { ids: wait.map((i) => i.id) })}>{t("start", { p }) + (items.length > 1 ? ` (${wait.length})` : "")}</button><button className="btn" onClick={confirm}>{ok}</button></div>;
+  return <button className="btn main wide" onClick={confirm}>{ok}</button>;
+}
+
+/** How one drawing stands in its zone. */
+export function itemState(t: T, s: State, i: Item): [cls: string, text: string] {
+  const k = zoneOf(s, i)?.kind, d = i.drawings[0];
+  if (k && !isPark(k) && i.done[k]) return ["ok", `✓ ${t(k === "ship" ? "delivered" : "ready")}`];
+  if (k && !isPark(k) && k !== "cut" && k !== "nest" && (isFull(i) || i.state === "work")) return ["", t(i.state === "work" ? "working" : "waiting")];
+  return isFull(i) ? ["ok", `✓ ${t("complete")}`] : ["bad", !d?.bom ? t("noBom") : t("nParts", { d: d.d, n: d.n })];
 }

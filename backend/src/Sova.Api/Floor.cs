@@ -8,8 +8,28 @@ namespace Sova.Api;
 /// database (see track() in 001-start.sql), so the event can be undone. One act at a time, so two people cannot mix.</summary>
 public sealed class Floor(NpgsqlDataSource ds, Live live)
 {
-    /// <summary>The steps in their usual order.</summary>
-    public static readonly string[] Steps = ["nest", "cut", "mach", "bend", "pre", "weld", "paint", "post", "exit", "ship"];
+    /// <summary>A stage of work, set by the user. Whole: the sklop goes through it together. Ready: it needs complete drawings.
+    /// Usual: new drawings have it in their route.</summary>
+    public sealed record Stage(long Id, string Key, string Name, string Icon, bool Whole, bool Ready, bool Usual);
+    /// <summary>Stages the program itself knows: parts are confirmed in nesting and cutting, the order's choice adds or drops the
+    /// assembly, and dispatch is the end. They cannot be deleted.</summary>
+    private static readonly string[] Fixed = ["nest", "cut", "post", "ship"];
+    public static Task<List<Stage>> StagesAsync(NpgsqlConnection c) => c.Rows("SELECT id, key, name, icon, whole, ready, usual FROM stage ORDER BY sort, id",
+        r => new Stage(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.GetBoolean(5), r.GetBoolean(6)));
+
+    /// <summary>The usual route of a drawing, as far as its parts tell: without plates nothing is nested, and a single piece is
+    /// not put together with anything. The user changes it for each drawing.</summary>
+    public static string[] UsualRoute(List<Stage> stages, string delivery, int plates, int made, bool single) =>
+        [.. stages.Where(s => s.Usual && !(s.Key == "nest" && plates == 0 && made > 0) && !(s.Key is "pre" or "weld" && single) && !(s.Key == "post" && delivery == "weld")).Select(s => s.Key)];
+
+    /// <summary>Where a stage belongs in a route: before the first one that comes later.</summary>
+    private static void Insert(List<string> route, string key, List<Stage> stages)
+    {
+        int Nr(string k) => stages.FindIndex(s => s.Key == k);
+        var at = route.FindIndex(k => Nr(k) > Nr(key));
+        route.Insert(at < 0 ? route.Count : at, key);
+    }
+
     private static bool Park(string? kind) => kind is "store" or "out";
     private static readonly string[] Stops = ["fault", "material", "people", "service", "other"];
 
@@ -19,7 +39,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
     {
         public NpgsqlConnection C => c;
         public Who Who => who;
-        public long? OrdId, ItemId;
+        public long? OrdId; public long[] Items = []; public List<Stage> Stages = [];
         public readonly Dictionary<string, object?> Args = [];
 
         private bool Get(string n, out JsonElement v) => p.TryGetProperty(n, out v) && v.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined);
@@ -50,6 +70,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
             "zone.add" => ZoneAdd, "zone.set" => ZoneSet, "zone.stop" => ZoneStop, "zone.delete" => ZoneDelete,
             "person.add" => PersonAdd, "person.rename" => PersonRename, "person.delete" => PersonDelete, "person.zone" => PersonZone, "person.absence" => PersonAbsence,
             "item.move" => ItemMove, "item.start" => ItemStart, "item.confirm" => ItemConfirm, "item.place" => ItemPlace, "item.route" => ItemRoute,
+            "stage.add" => StageAdd, "stage.set" => StageSet, "stage.move" => StageMove, "stage.delete" => StageDelete, "stage.apply" => StageApply,
             "order.set" => OrderSet, "order.archive" => OrderArchive,
             "parts.done" => PartsDone, "part.kind" => PartKind, "drawing.confirm" => DrawingConfirm,
             _ => throw new Refused("badRequest", new { field = "act" }),
@@ -64,10 +85,10 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         await Lock(c);
         var e = await c.One<long>("INSERT INTO event (user_id, user_name, act) VALUES ($1, $2, $3) RETURNING id", who.Id, who.Name, act);
         await c.Exec("SELECT set_config('sova.event', $1, true)", e.ToString(CultureInfo.InvariantCulture));
-        var x = new Act(c, p, who);
+        var x = new Act(c, p, who) { Stages = await StagesAsync(c) };
         await f(x);
         if (!await c.One<bool>("SELECT EXISTS (SELECT 1 FROM change WHERE event_id = $1)", e)) return;   // nothing changed: no event either
-        await c.Exec("UPDATE event SET ord_id = $2, item_id = $3, args = $4 WHERE id = $1", e, x.OrdId, x.ItemId, Json.Of(x.Args));
+        await c.Exec("UPDATE event SET ord_id = $2, items = $3, args = $4 WHERE id = $1", e, x.OrdId, x.Items, Json.Of(x.Args));
         await tx.CommitAsync();
         live.Bump();
     }
@@ -81,12 +102,12 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         await using var c = await ds.OpenConnectionAsync();
         await using var tx = await c.BeginTransactionAsync();
         await Lock(c);
-        var e = (await c.Rows("SELECT id, act, args::text, ord_id, item_id FROM event WHERE user_id = $1 AND undoable AND NOT undone ORDER BY id DESC LIMIT 1",
-            r => (Id: r.GetInt64(0), Act: r.GetString(1), Args: r.GetString(2), Ord: r.Long(3), Item: r.Long(4)), who.Id)).FirstOrDefault();
+        var e = (await c.Rows("SELECT id, act, args::text, ord_id, items FROM event WHERE user_id = $1 AND undoable AND NOT undone ORDER BY id DESC LIMIT 1",
+            r => (Id: r.GetInt64(0), Act: r.GetString(1), Args: r.GetString(2), Ord: r.Long(3), Items: r.GetFieldValue<long[]>(4)), who.Id)).FirstOrDefault();
         if (e.Id == 0) throw new Refused("nothingToUndo");
         if (!await c.One<bool>("SELECT undo_event($1)", e.Id)) throw new Refused("changedSince");
-        await c.Exec("INSERT INTO event (user_id, user_name, act, ord_id, item_id, args, undoable) VALUES ($1, $2, 'undo', $3, $4, $5, false)",
-            who.Id, who.Name, e.Ord, e.Item, new Json($$"""{"act":{{JsonSerializer.Serialize(e.Act)}},"args":{{e.Args}}}"""));
+        await c.Exec("INSERT INTO event (user_id, user_name, act, ord_id, items, args, undoable) VALUES ($1, $2, 'undo', $3, $4, $5, false)",
+            who.Id, who.Name, e.Ord, e.Items, new Json($$"""{"act":{{JsonSerializer.Serialize(e.Act)}},"args":{{e.Args}}}"""));
         try { await tx.CommitAsync(); }
         catch (PostgresException x) when (x.SqlState is PostgresErrorCodes.ForeignKeyViolation) { throw new Refused("changedSince"); }
         live.Bump();
@@ -137,7 +158,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
 
     private static async Task ZoneAdd(Act a)
     {
-        var kind = a.OneOf("kind", [.. Steps, "store", "out"]);
+        var kind = a.OneOf("kind", [.. a.Stages.Select(s => s.Key), "store", "out"]);
         var name = a.Text("name", 60) ?? throw new Refused("nameNeeded");
         var hall = a.Long("hallId");
         await GetHall(a, hall);
@@ -154,6 +175,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
             await a.C.Exec("UPDATE zone SET x = $2, y = $3, w = $4, h = $5 WHERE id = $1", z.Id, a.Num("x", 0, 100 - w), a.Num("y", 0, 100 - h), w, h);
         }
         if (a.LongOr("hallId") is { } hall) { await GetHall(a, hall); await a.C.Exec("UPDATE zone SET hall_id = $2 WHERE id = $1", z.Id, hall); }
+        if (a.Has("capacity")) await a.C.Exec("UPDATE zone SET capacity = $2 WHERE id = $1", z.Id, a.LongOr("capacity") is { } n and > 0 ? (int)Math.Min(n, 9999) : null);
         if (a.Has("name")) await a.C.Exec("UPDATE zone SET name = $2 WHERE id = $1", z.Id, a.Text("name", 60) ?? throw new Refused("nameNeeded"));
         a.Args["zone"] = a.Text("name", 60) ?? z.Name;
     }
@@ -225,37 +247,113 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         a.Args["kind"] = kind; a.Args["from"] = from; a.Args["to"] = to;
     }
 
-    // ---- cards ---------------------------------------------------------------------------------------------------
+    // ---- stages --------------------------------------------------------------------------------------------------
+    private static Stage GetStage(Act a) { var id = a.Long("id"); return a.Stages.Find(s => s.Id == id) ?? throw new Refused("notFound", null, 404); }
+    private static string? Icon(Act a) => a.Text("icon", 20) is not { } i ? null : i.All(char.IsAsciiLetterLower) ? i : throw new Refused("badRequest", new { field = "icon" });
+    private static string StageName(Act a, long except = 0)
+    {
+        var name = a.Text("name", 40) ?? throw new Refused("nameNeeded");
+        return a.Stages.Any(s => s.Id != except && string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)) ? throw new Refused("stageExists", new { name }) : name;
+    }
+
+    private static async Task StageAdd(Act a)
+    {
+        var name = StageName(a);
+        var last = a.Stages.FindIndex(s => s.Whole);   // before the stages of the whole sklop, or at the end when it is one of them
+        var id = await a.C.One<long>("SELECT nextval(pg_get_serial_sequence('stage', 'id'))");
+        await a.C.Exec("INSERT INTO stage (id, key, name, icon, sort, whole, ready, usual) VALUES ($1, 's' || $1, $2, $3, 0, $4, $5, $6)", id, name, Icon(a) ?? "mach", a.Flag("whole"), a.Flag("ready"), a.Flag("usual"));
+        var ship = a.Stages.FindIndex(s => s.Key == "ship");
+        var at = a.Flag("whole") || last < 0 ? (ship < 0 ? a.Stages.Count : ship) : last;
+        await Sort(a, [.. a.Stages.Take(at).Select(s => s.Id), id, .. a.Stages.Skip(at).Select(s => s.Id)]);
+        a.Args["stage"] = name;
+    }
+
+    private static async Task Sort(Act a, List<long> ids)
+    {
+        for (var n = 0; n < ids.Count; n++) await a.C.Exec("UPDATE stage SET sort = $2 WHERE id = $1", ids[n], n + 1);
+    }
+
+    private static async Task StageSet(Act a)
+    {
+        var s = GetStage(a);
+        await a.C.Exec("UPDATE stage SET name = $2, icon = $3, whole = $4, ready = $5, usual = $6 WHERE id = $1", s.Id, a.Has("name") ? StageName(a, s.Id) : s.Name, Icon(a) ?? s.Icon,
+            a.Has("whole") ? a.Flag("whole") : s.Whole, a.Has("ready") ? a.Flag("ready") : s.Ready, a.Has("usual") ? a.Flag("usual") : s.Usual);
+        a.Args["stage"] = a.Text("name", 40) ?? s.Name;
+    }
+
+    /// <summary>One place up (by = -1) or down (1).</summary>
+    private static async Task StageMove(Act a)
+    {
+        var s = GetStage(a);
+        var ids = a.Stages.Select(x => x.Id).ToList();
+        var at = ids.IndexOf(s.Id);
+        ids.RemoveAt(at);
+        ids.Insert(Math.Clamp(at + (int)a.Num("by", -50, 50), 0, ids.Count), s.Id);
+        await Sort(a, ids);
+        a.Args["stage"] = s.Name;
+    }
+
+    private static async Task StageDelete(Act a)
+    {
+        var s = GetStage(a);
+        if (Fixed.Contains(s.Key)) throw new Refused("stageFixed", new { stage = s.Name });
+        var zones = await a.C.Rows("SELECT name FROM zone WHERE kind = $1 ORDER BY id", r => r.GetString(0), s.Key);
+        if (zones.Count > 0) throw new Refused("stageInUse", new { stage = s.Name, zones = string.Join(", ", zones) });
+        await a.C.Exec("UPDATE item SET route = array_remove(route, $1), done = done - $1 WHERE $1 = ANY(route)", s.Key);
+        await a.C.Exec("DELETE FROM stage WHERE id = $1", s.Id);
+        a.Args["stage"] = s.Name;
+    }
+
+    /// <summary>Gives the usual route, as the stages are now, to every drawing nobody has started yet.</summary>
+    private static async Task StageApply(Act a)
+    {
+        var all = await a.C.Rows("""
+            SELECT i.id, o.delivery, count(p.id) FILTER (WHERE p.kind = 'L'), count(p.id) FILTER (WHERE p.kind IN ('L', 'S', 'X')), d.single FROM item i
+            JOIN ord o ON o.id = i.ord_id AND NOT o.archived JOIN drawing d ON d.item_id = i.id LEFT JOIN part p ON p.drawing_id = d.id
+            WHERE i.zone_id IS NULL AND i.done = '{}' GROUP BY i.id, o.delivery, d.id
+            """, r => (Id: r.GetInt64(0), Delivery: r.GetString(1), Plates: (int)r.GetInt64(2), Made: (int)r.GetInt64(3), Single: r.GetBoolean(4)));
+        foreach (var i in all) await a.C.Exec("UPDATE item SET route = $2 WHERE id = $1", i.Id, UsualRoute(a.Stages, i.Delivery, i.Plates, i.Made, i.Single));
+        a.Args["n"] = all.Count;
+    }
+
+    // ---- drawings on the floor -----------------------------------------------------------------------------------
+    /// <summary>One drawing on its way. The sklop is only its group.</summary>
     private sealed class Item
     {
-        public long Id, OrdId; public required string Sklop, State, Delivery; public required List<string> Route;
+        public long Id, OrdId; public required string Sklop, State, Delivery, No; public required List<string> Route;
         public required Dictionary<string, DateTime> Done; public long? ZoneId; public string? Kind, ZoneName; public string Location = "";
         public Hold? Hold;
-        /// <summary>Preassembly, welding or assembly is on its way: the order's choice matters for it.</summary>
-        public bool Built => Route.Contains("pre") || Route.Contains("weld") || Route.Contains("post");
-        public bool Gone => Done.ContainsKey("exit") || Kind is "exit" or "ship";
     }
     private sealed record Hold(string Step, string State);
 
     private const string ItemSql = """
-        SELECT i.id, i.ord_id, i.sklop, i.state, o.delivery, i.route, i.done::text, i.zone_id, z.kind, z.name, i.location, i.hold::text
+        SELECT i.id, i.ord_id, i.sklop, i.state, o.delivery, i.route, i.done::text, i.zone_id, z.kind, z.name, i.location, i.hold::text, coalesce((SELECT min(no) FROM drawing WHERE item_id = i.id), '')
         FROM item i JOIN ord o ON o.id = i.ord_id LEFT JOIN zone z ON z.id = i.zone_id
         """;
     private static Item MapItem(NpgsqlDataReader r) => new()
     {
         Id = r.GetInt64(0), OrdId = r.GetInt64(1), Sklop = r.GetString(2), State = r.GetString(3), Delivery = r.GetString(4), Route = [.. r.GetFieldValue<string[]>(5)],
         Done = JsonSerializer.Deserialize<Dictionary<string, DateTime>>(r.GetString(6))!, ZoneId = r.Long(7), Kind = r.Str(8), ZoneName = r.Str(9), Location = r.GetString(10),
-        Hold = r.Str(11) is { } h ? JsonSerializer.Deserialize<Hold>(h, JsonSerializerOptions.Web) : null,
+        Hold = r.Str(11) is { } h ? JsonSerializer.Deserialize<Hold>(h, JsonSerializerOptions.Web) : null, No = r.GetString(12),
     };
 
-    private static async Task<Item> GetItem(Act a, long id)
+    private static Task<List<Item>> Read(Act a, long[] ids) => a.C.Rows($"{ItemSql} WHERE i.id = ANY($1) AND NOT o.archived ORDER BY i.sort, i.id", MapItem, ids);
+
+    /// <summary>The drawings an act is about: "ids", all of one order.</summary>
+    private static async Task<List<Item>> GetItems(Act a, params long[] these)
     {
-        var i = (await a.C.Rows($"{ItemSql} WHERE i.id = $1 AND NOT o.archived", MapItem, id)).FirstOrDefault() ?? throw new Refused("notFound", null, 404);
-        a.ItemId = i.Id; a.OrdId = i.OrdId;
-        a.Args["sklop"] = i.Sklop;
-        a.Args["order"] = await a.C.One<string>("SELECT number FROM ord WHERE id = $1", i.OrdId);
-        return i;
+        var ids = these.Length > 0 ? these : a.List("ids", e => e.TryGetInt64(out var v) ? v : 0).Distinct().ToArray();
+        var l = await Read(a, ids);
+        if (l.Count == 0 || l.Count != ids.Length) throw new Refused("notFound", null, 404);
+        if (l.Any(i => i.OrdId != l[0].OrdId)) throw new Refused("badRequest", new { field = "ids" });
+        a.Items = [.. l.Select(i => i.Id)]; a.OrdId = l[0].OrdId;
+        a.Args["order"] = await a.C.One<string>("SELECT number FROM ord WHERE id = $1", l[0].OrdId);
+        a.Args["sklop"] = string.Join(", ", l.Select(i => i.Sklop).Distinct());
+        a.Args["n"] = l.Count;
+        if (l.Count == 1) a.Args["drawing"] = l[0].No;
+        return l;
     }
+    private static string? Names(IEnumerable<string?> v) => string.Join(", ", v.Where(x => x is not null).Distinct()) is { Length: > 0 } s ? s : null;
 
     private static Task Save(Act a, Item i, bool moved = false) => a.C.Exec(
         $"UPDATE item SET route = $2, done = $3, zone_id = $4, location = $5, state = $6, hold = $7{(moved ? ", since = now()" : "")} WHERE id = $1",
@@ -263,108 +361,87 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
 
     private static async Task ItemMove(Act a)
     {
-        var i = await GetItem(a, a.Long("id"));
         var z = a.LongOr("zoneId") is { } zid ? await GetZone(a, zid) : null;
-        if (i.ZoneId == z?.Id) return;
-        a.Args["from"] = i.ZoneName; a.Args["to"] = z?.Name;
+        var l = (await GetItems(a)).Where(i => i.ZoneId != z?.Id).ToList();
+        if (l.Count == 0) return;
+        a.Args["from"] = Names(l.Select(i => i.ZoneName)); a.Args["to"] = z?.Name;
 
-        if (a.Flag("confirm") && i.Kind is { } k && i.Route.Contains(k) && i.Done.TryAdd(k, DateTime.UtcNow)) { a.Args["confirmed"] = k; await Save(a, i); }
-        if (a.Text("delivery") is not null) { await SetDelivery(a, i.OrdId, a.OneOf("delivery", "asm", "weld")); i = await GetItem(a, i.Id); }
-        if (z?.Kind == "post" && i.Delivery == "open") { await SetDelivery(a, i.OrdId, "asm"); i = await GetItem(a, i.Id); }
+        if (a.Flag("confirm")) foreach (var i in l) if (i.Kind is { } k && i.Route.Contains(k) && i.Done.TryAdd(k, DateTime.UtcNow)) { a.Args["confirmed"] = k; await Save(a, i); }
+        // assembled here or not: said now, or decided by taking it to the assembly
+        var decide = a.Text("delivery") is not null ? a.OneOf("delivery", "asm", "weld") : z?.Kind == "post" && l[0].Delivery == "open" ? "asm" : null;
+        if (decide is not null) { await SetDelivery(a, l[0].OrdId, decide); l = await Read(a, [.. l.Select(i => i.Id)]); }
 
-        if (a.Flag("split"))
+        foreach (var i in l)
         {
-            var all = await a.C.Rows($"SELECT d.id, {State.Complete} FROM drawing d WHERE d.item_id = $1", r => (Id: r.GetInt64(0), Ok: r.GetBoolean(1)), i.Id);
-            var ok = all.Where(d => d.Ok).Select(d => d.Id).ToArray();
-            if (ok.Length > 0 && ok.Length < all.Count)
+            if (i.Kind is not null && !Park(i.Kind)) i.Hold = new Hold(i.Kind, i.State);
+            var from = i.Kind;
+            i.State = "wait"; i.Location = ""; i.ZoneId = z?.Id;
+            if (z is not null && Park(z.Kind)) { i.Location = a.Text("location", 120) ?? ""; a.Args["location"] = i.Location; }
+            else if (z is not null)
             {
-                var id = await a.C.One<long>("""
-                    INSERT INTO item (ord_id, sklop, route, done, zone_id, location, state, since, hold, sort)
-                    SELECT ord_id, sklop, route, done, zone_id, location, state, since, hold, sort FROM item WHERE id = $1 RETURNING id
-                    """, i.Id);
-                await a.C.Exec("UPDATE drawing SET item_id = $2 WHERE id = ANY($1)", ok, id);
-                i = await GetItem(a, id);
-                foreach (var s in new[] { "nest", "cut" }) if (i.Route.Contains(s)) i.Done.TryAdd(s, DateTime.UtcNow);
-                a.Args["split"] = ok.Length;
+                if (!i.Route.Contains(z.Kind))
+                {
+                    var at = from is not null && i.Route.Contains(from) ? i.Route.IndexOf(from) : i.Route.FindLastIndex(s => i.Done.ContainsKey(s));
+                    i.Route.Insert(at + 1, z.Kind);
+                }
+                foreach (var s in i.Route.Skip(i.Route.IndexOf(z.Kind))) i.Done.Remove(s);   // from here on it is done again
+                if (z.Kind == "cut" && i.Route.Contains("nest")) i.Done.TryAdd("nest", DateTime.UtcNow);   // nothing is cut before it is nested
+                if (Park(from) && i.Hold?.Step == z.Kind) i.State = i.Hold.State;             // back from storage: goes on where it stopped
             }
-        }
-
-        if (i.Kind is not null && !Park(i.Kind)) i.Hold = new Hold(i.Kind, i.State);
-        var from = i.Kind;
-        i.State = "wait"; i.Location = ""; i.ZoneId = z?.Id;
-        if (z is not null && Park(z.Kind)) { i.Location = a.Text("location", 120) ?? ""; a.Args["location"] = i.Location; }
-        else if (z is not null)
-        {
-            if (!i.Route.Contains(z.Kind))
-            {
-                var at = from is not null && i.Route.Contains(from) ? i.Route.IndexOf(from) : i.Route.FindLastIndex(s => i.Done.ContainsKey(s));
-                i.Route.Insert(at + 1, z.Kind);
-            }
-            foreach (var s in i.Route.Skip(i.Route.IndexOf(z.Kind))) i.Done.Remove(s);   // from here on it is done again
-            if (z.Kind == "cut" && i.Route.Contains("nest")) i.Done.TryAdd("nest", DateTime.UtcNow);   // nothing is cut before it is nested
-            if (Park(from) && i.Hold?.Step == z.Kind) i.State = i.Hold.State;             // back from storage: goes on where it stopped
-        }
-        await Save(a, i, moved: true);
-
-        // the other part of the same sklop is there already: together again
-        if (z is not null)
-        {
-            var twin = (await a.C.Rows($"{ItemSql} WHERE i.ord_id = $1 AND i.sklop = $2 AND i.zone_id = $3 AND i.id <> $4 ORDER BY i.id LIMIT 1", MapItem, i.OrdId, i.Sklop, z.Id, i.Id)).FirstOrDefault();
-            if (twin is not null)
-            {
-                await a.C.Exec("UPDATE drawing SET item_id = $2 WHERE item_id = $1", i.Id, twin.Id);
-                await a.C.Exec("DELETE FROM item WHERE id = $1", i.Id);
-                foreach (var s in twin.Done.Keys.Where(s => !i.Done.ContainsKey(s)).ToList()) twin.Done.Remove(s);
-                if (twin.Location.Length == 0) twin.Location = i.Location;
-                await Save(a, twin);
-                a.ItemId = twin.Id; a.Args["joined"] = true;
-            }
+            await Save(a, i, moved: true);
         }
     }
 
     private static async Task ItemStart(Act a)
     {
-        var i = await GetItem(a, a.Long("id"));
-        if (i.Kind is null || Park(i.Kind) || i.Done.ContainsKey(i.Kind)) throw new Refused("cannotStart");
-        i.State = "work";
-        await Save(a, i);
-        a.Args["zone"] = i.ZoneName;
+        var l = (await GetItems(a)).Where(i => i.Kind is not null && !Park(i.Kind) && !i.Done.ContainsKey(i.Kind)).ToList();
+        if (l.Count == 0) throw new Refused("cannotStart");
+        foreach (var i in l) { i.State = "work"; await Save(a, i); }
+        a.Args["zone"] = Names(l.Select(i => i.ZoneName));
     }
 
     private static async Task ItemConfirm(Act a)
     {
-        var i = await GetItem(a, a.Long("id"));
-        if (i.Kind is null || !i.Route.Contains(i.Kind)) throw new Refused("cannotConfirm");
-        if (i.Kind == "cut")
+        var l = (await GetItems(a)).Where(i => i.Kind is { } k && i.Route.Contains(k)).ToList();
+        if (l.Count == 0) throw new Refused("cannotConfirm");
+        var cut = l.Where(i => i.Kind == "cut").Select(i => i.Id).ToArray();
+        if (cut.Length > 0)
         {
-            var open = await a.C.Rows("SELECT p.id FROM part p JOIN drawing d ON d.id = p.drawing_id WHERE d.item_id = $1 AND p.kind IN ('L', 'S', 'X') AND NOT p.done", r => r.GetInt64(0), i.Id);
+            var open = await a.C.Rows("SELECT p.id FROM part p JOIN drawing d ON d.id = p.drawing_id WHERE d.item_id = ANY($1) AND p.kind IN ('L', 'S', 'X') AND NOT p.done", r => r.GetInt64(0), cut);
             if (open.Count > 0 && !a.Flag("all")) throw new Refused("partsOpen", new { n = open.Count });
             if (open.Count > 0) { await a.C.Exec("UPDATE part SET done = true, done_by = $2, done_at = now() WHERE id = ANY($1)", open.ToArray(), a.Who.Name); a.Args["parts"] = open.Count; }
-            if (i.Route.Contains("nest")) i.Done.TryAdd("nest", DateTime.UtcNow);
         }
-        i.Done.TryAdd(i.Kind, DateTime.UtcNow);
-        await Save(a, i);
-        a.Args["step"] = i.Kind;
+        foreach (var i in l)
+        {
+            if (i.Kind == "cut" && i.Route.Contains("nest")) i.Done.TryAdd("nest", DateTime.UtcNow);
+            i.Done.TryAdd(i.Kind!, DateTime.UtcNow);
+            await Save(a, i);
+        }
+        a.Args["step"] = l[0].Kind; a.Args["stepName"] = Names(l.Select(i => a.Stages.Find(s => s.Key == i.Kind)?.Name));
     }
 
     private static async Task ItemPlace(Act a)
     {
-        var i = await GetItem(a, a.Long("id"));
-        if (!Park(i.Kind)) throw new Refused("notStored");
-        i.Location = a.Text("location", 120) ?? "";
-        await Save(a, i);
-        a.Args["zone"] = i.ZoneName; a.Args["location"] = i.Location;
+        var l = await GetItems(a);
+        if (l.Any(i => !Park(i.Kind))) throw new Refused("notStored");
+        foreach (var i in l) { i.Location = a.Text("location", 120) ?? ""; await Save(a, i); }
+        a.Args["zone"] = Names(l.Select(i => i.ZoneName)); a.Args["location"] = l[0].Location;
     }
 
+    /// <summary>Which stages these drawings need. A drawing keeps its own order of the ones it had.</summary>
     private static async Task ItemRoute(Act a)
     {
-        var i = await GetItem(a, a.Long("id"));
+        var l = await GetItems(a);
         var r = a.List("route", e => e.ValueKind == JsonValueKind.String ? e.GetString()! : "").Distinct().ToList();
-        if (r.Count == 0 || r.Any(s => !Steps.Contains(s))) throw new Refused("badRequest", new { field = "route" });
-        if (i.Kind is { } k && !Park(k) && !r.Contains(k)) throw new Refused("routeNeedsCurrent");
-        i.Route = r;
-        foreach (var s in i.Done.Keys.Where(s => !r.Contains(s)).ToList()) i.Done.Remove(s);
-        await Save(a, i);
+        if (r.Count == 0 || r.Any(s => a.Stages.All(x => x.Key != s))) throw new Refused("badRequest", new { field = "route" });
+        if (l.Any(i => i.Kind is { } k && !Park(k) && !r.Contains(k))) throw new Refused("routeNeedsCurrent");
+        foreach (var i in l)
+        {
+            if (l.Count == 1) i.Route = r;
+            else { i.Route.RemoveAll(s => !r.Contains(s)); foreach (var s in r.Where(s => !i.Route.Contains(s))) Insert(i.Route, s, a.Stages); }
+            foreach (var s in i.Done.Keys.Where(s => !r.Contains(s)).ToList()) i.Done.Remove(s);
+            await Save(a, i);
+        }
         a.Args["route"] = r;
     }
 
@@ -380,14 +457,17 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         if (a.Has("delivery")) await SetDelivery(a, id, a.OneOf("delivery", "open", "asm", "weld"));
     }
 
-    /// <summary>Assembled here or shipped as welded parts: one choice for the whole order, and every card still on its way follows it.</summary>
+    /// <summary>Assembled here or shipped as welded parts: one choice for the whole order, and every drawing that is not past the
+    /// assembly yet follows it.</summary>
     private static async Task SetDelivery(Act a, long ordId, string v)
     {
         await a.C.Exec("UPDATE ord SET delivery = $2 WHERE id = $1", ordId, v);
         a.Args["delivery"] = v;
+        var post = a.Stages.FindIndex(s => s.Key == "post");
+        var later = a.Stages.Skip(post + 1).Select(s => s.Key).ToHashSet();
         foreach (var i in await a.C.Rows($"{ItemSql} WHERE i.ord_id = $1", MapItem, ordId))
         {
-            if (!i.Built || i.Gone) continue;
+            if (i.Kind is { } k && later.Contains(k) || i.Done.Keys.Any(later.Contains)) continue;
             if (v == "weld")
             {
                 if (i.Kind == "post" || !i.Route.Remove("post")) continue;
@@ -395,9 +475,8 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
             }
             else
             {
-                if (i.Route.Contains("post")) continue;
-                var at = i.Route.IndexOf("exit");
-                i.Route.Insert(at < 0 ? i.Route.Count : at, "post");
+                if (i.Route.Contains("post") || v == "open" && !a.Stages[post].Usual) continue;
+                Insert(i.Route, "post", a.Stages);
             }
             await Save(a, i);
         }
@@ -415,7 +494,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
     {
         var d = (await a.C.Rows("SELECT item_id, no FROM drawing WHERE id = $1", r => (Item: r.GetInt64(0), No: r.GetString(1)), drawingId)).FirstOrDefault();
         if (d.No is null) throw new Refused("notFound", null, 404);
-        var i = await GetItem(a, d.Item);
+        var i = (await GetItems(a, d.Item))[0];
         a.Args["drawing"] = d.No;
         return i;
     }

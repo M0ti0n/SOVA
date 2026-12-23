@@ -1,22 +1,23 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, type Role, type User } from "./api";
+import { api, type Role, type Stage, type User } from "./api";
 import { useSova } from "./ctx";
 import { History } from "./Detail";
 import { device, INPUTS, setDevice, SIZES } from "./device";
-import { Owl } from "./icons";
+import { Form } from "./Dialogs";
+import { Icon, Owl, STAGE_ICONS } from "./icons";
 import { when } from "./logic";
 import type { Key } from "./i18n";
 
-export type SetTab = "personal" | "thisDevice" | "administration" | "kosConnection" | "drawingsFolder" | "history" | "about";
+export type SetTab = "personal" | "thisDevice" | "stages" | "administration" | "kosConnection" | "drawingsFolder" | "history" | "about";
 /** Settings as in KOSOVNICE: sections on the left, each saying whom it is for; what everybody shares only admins see. */
 export function Settings({ version, tab: want, setTab, reload }: { version: string; tab: SetTab; setTab: (k: SetTab) => void; reload: () => Promise<void> }) {
-  const { t, me } = useSova(), admin = me.role === "admin";
-  const tabs: [SetTab, Key][] = [["personal", "s.you"], ["thisDevice", "s.device"], ...(admin ? [["kosConnection", "s.shared"], ["drawingsFolder", "s.shared"], ["administration", "s.admins"]] as [SetTab, Key][] : []), ["history", "s.floor"], ["about", "s.version"]];
+  const { t, me, can } = useSova(), admin = me.role === "admin";
+  const tabs: [SetTab, Key][] = [["personal", "s.you"], ["thisDevice", "s.device"], ...(can ? [["stages", "s.shared"]] as [SetTab, Key][] : []), ...(admin ? [["kosConnection", "s.shared"], ["drawingsFolder", "s.shared"], ["administration", "s.admins"]] as [SetTab, Key][] : []), ["history", "s.floor"], ["about", "s.version"]];
   const tab = tabs.some(([k]) => k === want) ? want : "personal";
   return (
     <div className="set">
       <nav aria-label={t("settings")}>{tabs.map(([k, sub]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(k)}<small>{t(sub, { v: version })}</small></button>)}</nav>
-      <main>{tab === "administration" ? <Administration reload={reload} /> : <section className="cardx">{tab === "personal" ? <Personal reload={reload} /> : tab === "thisDevice" ? <Device /> : tab === "drawingsFolder" ? <DrawingsSet /> : tab === "kosConnection" ? <KosSet /> : tab === "history" ? <><h2>{t("history")}</h2><History path="" /></>
+      <main>{tab === "administration" ? <Administration reload={reload} /> : <section className="cardx">{tab === "personal" ? <Personal reload={reload} /> : tab === "thisDevice" ? <Device /> : tab === "drawingsFolder" ? <DrawingsSet /> : tab === "kosConnection" ? <KosSet /> : tab === "stages" ? <Stages /> : tab === "history" ? <><h2>{t("history")}</h2><History path="" /></>
         : <><Owl size={72} /><h2>SOVA</h2><p>{t("version", { v: version })}</p><p>{t("aboutT")}</p></>}</section>}</main>
     </div>
   );
@@ -79,6 +80,45 @@ function DrawingsSet() {
         <li><div>DWG<small className={tools.dwg ? "good" : "bad"}>{tools.dwg ? `✓ ${t("works")}` : t("e.noOda")}</small></div></li>
       </ul>
     </form>
+  );
+}
+
+/** The stages of work, in their order: the user's own list. */
+function Stages() {
+  const { t, s, act, open, ask, say } = useSova(), last = s.stages.length - 1;
+  return (
+    <>
+      <h2>{t("stages")}</h2><p>{t("stagesIntro")}</p>
+      <div className="tbl stg"><table>
+        <thead><tr><th>{t("order2")}</th><th>{t("name")}</th><th>{t("goes")}</th><th>{t("needsFull")}</th><th>{t("inRoute")}</th><th /></tr></thead>
+        <tbody>{s.stages.map((x, n) => (
+          <tr key={x.id}>
+            <td><span className="inl"><button className="btn sm_" disabled={!n} aria-label={t("earlier", { n: x.name })} onClick={() => void act("stage.move", { id: x.id, by: -1 })}>▲</button><button className="btn sm_" disabled={n === last} aria-label={t("later", { n: x.name })} onClick={() => void act("stage.move", { id: x.id, by: 1 })}>▼</button></span></td>
+            <td><span className="inl ic"><Icon n={x.icon} /><b>{x.name}</b></span></td>
+            <td data-l={t("goes")}><select aria-label={`${t("goes")}: ${x.name}`} value={x.whole ? "1" : ""} onChange={(e) => void act("stage.set", { id: x.id, whole: !!e.target.value })}><option value="">{t("goesOwn")}</option><option value="1">{t("goesWhole")}</option></select></td>
+            <td data-l={t("needsFull")}><label className="chk"><input type="checkbox" aria-label={`${t("needsFull")}: ${x.name}`} checked={x.ready} onChange={(e) => void act("stage.set", { id: x.id, ready: e.target.checked })} />{t(x.ready ? "yes" : "no")}</label></td>
+            <td data-l={t("inRoute")}><label className="chk"><input type="checkbox" aria-label={`${t("inRoute")}: ${x.name}`} checked={x.usual} onChange={(e) => void act("stage.set", { id: x.id, usual: e.target.checked })} />{t(x.usual ? "yes" : "no")}</label></td>
+            <td><span className="inl"><button className="btn sm_" aria-label={t("editX", { n: x.name })} onClick={() => open(<StageDialog x={x} />)}>{t("edit")}</button>{!["nest", "cut", "post", "ship"].includes(x.key) && <button className="btn sm_ bad" aria-label={t("removeX", { n: x.name })} onClick={() => ask(t("removeStageQ", { n: x.name }), t("removeStageT"), [[t("remove"), () => void act("stage.delete", { id: x.id })], [t("cancel"), () => {}]])}>{t("remove")}</button>}</span></td>
+          </tr>))}</tbody>
+      </table></div>
+      <div className="row"><button className="btn main" onClick={() => open(<StageDialog />)}>+ {t("addStage")}</button>
+        <button className="btn" onClick={() => ask(t("applyQ"), t("applyT"), [[t("apply"), () => void act("stage.apply").then((ok) => { if (ok) say(t("applied")); })], [t("cancel"), () => {}]])}>{t("applyStages")}</button></div>
+      <p className="sm">{t("stagesHelp")}</p><p className="sm">{t("stagesFixed")}</p>
+    </>
+  );
+}
+
+function StageDialog({ x }: { x?: Stage }) {
+  const { t, act } = useSova(), [name, setName] = useState(x?.name ?? ""), [icon, setIcon] = useState(x?.icon ?? "blast"), [whole, setWhole] = useState(x?.whole ?? false), [ready, setReady] = useState(x?.ready ?? false), [usual, setUsual] = useState(x?.usual ?? false);
+  const v = { name, icon, whole, ready, usual };
+  return (
+    <Form title={x ? x.name : t("addStage")} save={() => (x ? act("stage.set", { id: x.id, ...v }) : act("stage.add", v))}>
+      <label>{t("name")}<input autoFocus required maxLength={40} value={name} placeholder={t("stagePh")} onChange={(e) => setName(e.target.value)} /></label>
+      <div className="icons" role="group" aria-label={t("icon")}>{STAGE_ICONS.map((k) => <button key={k} type="button" aria-pressed={k === icon} aria-label={k} onClick={() => setIcon(k)}><Icon n={k} /></button>)}</div>
+      <label>{t("goes")}<select value={whole ? "1" : ""} onChange={(e) => setWhole(!!e.target.value)}><option value="">{t("goesOwn")}</option><option value="1">{t("goesWhole")}</option></select></label>
+      <label className="chk"><input type="checkbox" checked={ready} onChange={(e) => setReady(e.target.checked)} />{t("needsFull")}</label>
+      <label className="chk"><input type="checkbox" checked={usual} onChange={(e) => setUsual(e.target.checked)} />{t("inRoute")}</label>
+    </Form>
   );
 }
 

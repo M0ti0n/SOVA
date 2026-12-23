@@ -10,8 +10,8 @@ import { Floor } from "./Floor";
 import { Flow } from "./Flow";
 import { t } from "./i18n";
 import { Icon, Owl } from "./icons";
-import { eventText, finds, placeIn, type Place } from "./logic";
-import { moveItem } from "./move";
+import { eventText, finds, groupOf, placeIn, type Place } from "./logic";
+import { moveItems } from "./move";
 import { OrdersPanel, PeoplePanel, WatchPanel } from "./Panels";
 import { Settings, type SetTab } from "./Settings";
 import { useDrag } from "./useDrag";
@@ -143,11 +143,11 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
   }, [undo, can, dlg, file]);
 
   const base = s && { t, theme: p.theme, setTheme: p.setTheme, s, me, can, sel, select, act, reload, open, close, ask, say, fail, view: show };
-  const move: Ctx["move"] = (i, z) => { if (base) moveItem(base, i, z, (to) => open(<PlaceDialog i={i} z={to} to />)); };
+  const move: Ctx["move"] = (ids, z) => { if (base) void moveItems(base, ids, z, (l, to) => open(<PlaceDialog ids={l} z={to} to />)); };
   useDrag(can && view === "floor" && !edit && !dlg && !file, (d, to) => {
     if (!s) return;
     if (d.person) { const w = s.people.find((x) => x.id === d.person); if (w && (to.zone ?? null) !== w.zoneId && (to.zone || to.list)) void act("person.zone", { id: d.person, zoneId: to.zone ?? null }); }
-    else { const i = s.items.find((x) => x.id === d.item); if (i && (to.zone || to.list)) move(i, s.zones.find((z) => z.id === to.zone) ?? null); }
+    else if (d.items && (to.zone || to.list)) { move(d.items, s.zones.find((z) => z.id === to.zone) ?? null); }
   }, (key) => goTo(key === "site" ? {} : { hall: +key.slice(1) }));
   // a card chosen in a list: its building is shown, unless all of them are
   useEffect(() => {
@@ -156,7 +156,7 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
   }, [sel]);
   if (!base || !s) return lost ? <p className="band">{t("offline")}</p> : null;
 
-  const F = finds(t, s), reds = F.filter((f) => f.tone === "r").length, item = s.items.find((i) => i.id === sel);
+  const F = finds(t, s), reds = F.filter((f) => f.tone === "r").length, card = groupOf(s, sel);
   return (
     <C.Provider value={{ ...base, move, place, goTo }}>
       <div id="app" className={file ? "fix" : undefined}>
@@ -170,11 +170,11 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
             <nav id="rail" aria-label={t("orders")}>{(["orders", "people", "watch"] as const).map((k) => <button key={k} aria-pressed={panel === k} onClick={() => setPanel(k)}><Icon n={k} />{t(k)}{k === "watch" && reds > 0 && <b>{reds}</b>}</button>)}</nav>
             <aside id="left" className="side" data-list="">{panel === "orders" ? <OrdersPanel /> : panel === "people" ? <PeoplePanel /> : <WatchPanel list={F} show={(f) => { go("floor"); select(f.item ?? null); const z = s.zones.find((x) => x.id === f.zone); if (z && place.hall) goTo({ hall: z.hallId }); setHot(f.zone ?? null); setTimeout(() => setHot(null), 2500); }} />}</aside>
             <main id="main" className={view === "floor" ? "fl" : undefined}>{view === "floor" ? <Floor edit={edit && can} hot={hot} /> : <Flow />}</main>
-            {item && <aside id="det" className="side"><Detail key={item.id} i={item} /></aside>}
+            {card && <aside id="det" className="side"><Detail key={`${card.ordId}|${card.sklop}|${card.zoneId}`} g={card} /></aside>}
           </div>)}
         {tabs.filter((x) => x.seen).map((x) => <Viewer key={x.id} ord={x.ord} first={x.name} on={view === x.id} busy={!!dlg} closing={x.closing} close={() => closeTab(x.id)} named={(n) => tab(x.id, { name: n })} dirty={(n) => tab(x.id, { dirty: n })} />)}
       </div>
-      <dialog ref={dref} className={dlg?.wide ? "wide" : ""} onClose={close} onClick={(e) => { if (e.target === dref.current) close(); }}>{dlg && <><button className="x" aria-label={t("close")} onClick={close}>✕</button>{dlg.n}<div className="toast" role="status">{toast}</div></>}</dialog>
+      <dialog ref={dref} className={dlg?.wide ? "wide" : ""} onClose={() => { if (!dref.current?.open) close(); /* else the next question is already in it */ }} onClick={(e) => { if (e.target === dref.current) close(); }}>{dlg && <><button className="x" aria-label={t("close")} onClick={close}>✕</button>{dlg.n}<div className="toast" role="status">{toast}</div></>}</dialog>
       {!dlg && <div className="toast" role="status">{toast}</div>}
     </C.Provider>
   );

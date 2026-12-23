@@ -2,6 +2,15 @@
 
 ## Next build
 
+- **Drawings move by themselves.** Each drawing has its own place, route and state; a sklop is only their group. Drag the whole
+  card, one drawing, or tick a few. From the final assembly on the sklop goes together, and SOVA says which drawings are missing
+- **Your own stages:** Settings → Koraki dela. Add, rename, reorder and remove them, choose a picture, and say whether drawings
+  go through singly or the sklop together. Painting now comes after the assembly
+- **What comes next:** a zone lists the drawings on their way to it, by priority, and which could start now
+- **How much fits:** a zone can have room for so many drawings (or sklopi); SOVA asks before it gets too full, and warns after
+- The table (Potek) opens each sklop into its drawings
+- Fixed: when one question followed another, the second window closed by itself
+- What was done before this version can no longer be undone; the history stays
 - **HTTPS:** `INSTALLATION GUIDE/https.sh` puts SOVA on `https://<server>:8444`, behind the same Caddy and the same certificate
   as GNEZDO and KOS. SOVA can also read from KOS over https, and says plainly when it does not trust a certificate
 - SOVA can be installed as an app, on a PC, a tablet and a phone, with its icon

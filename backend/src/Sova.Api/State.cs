@@ -15,8 +15,9 @@ public static class State
 
     private static readonly string Sql = $$"""
         SELECT jsonb_build_object(
+          'stages', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'key', key, 'name', name, 'icon', icon, 'whole', whole, 'ready', ready, 'usual', usual) ORDER BY sort, id), '[]') FROM stage),
           'halls', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'x', x, 'y', y, 'w', w, 'h', h) ORDER BY id), '[]') FROM hall),
-          'zones', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'hallId', hall_id, 'kind', kind, 'name', name, 'x', x, 'y', y, 'w', w, 'h', h, 'stop', stop, 'note', note) ORDER BY id), '[]') FROM zone),
+          'zones', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'hallId', hall_id, 'kind', kind, 'name', name, 'x', x, 'y', y, 'w', w, 'h', h, 'stop', stop, 'note', note, 'capacity', capacity) ORDER BY id), '[]') FROM zone),
           'people', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'zoneId', zone_id, 'absKind', abs_kind, 'absFrom', abs_from, 'absTo', abs_to) ORDER BY name, id), '[]') FROM person),
           'orders', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'number', number, 'name', name, 'customer', customer, 'color', color, 'priority', priority,
                        'delivery', delivery, 'hwReminder', hw_reminder, 'due', due, 'url', {{Link("url")}}, 'syncedAt', synced_at) ORDER BY priority DESC, id), '[]') FROM ord WHERE NOT archived),
@@ -58,13 +59,13 @@ public static class State
         });
 
         // the history: of an order, of a card, or all of it
-        app.MapGet("/api/events", async (long? ord, long? item, long? before, NpgsqlDataSource ds) =>
+        app.MapGet("/api/events", async (long? ord, string? items, long? before, NpgsqlDataSource ds) =>
         {
             await using var c = await ds.OpenConnectionAsync();
             return Results.Text(await c.One<string>("""
                 SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'at', at, 'by', user_name, 'act', act, 'args', args, 'undone', undone) ORDER BY id DESC), '[]')::text
-                FROM (SELECT * FROM event WHERE ($1::bigint IS NULL OR ord_id = $1) AND ($2::bigint IS NULL OR item_id = $2) AND ($3::bigint IS NULL OR id < $3) ORDER BY id DESC LIMIT 60) e
-                """, NullLong(ord), NullLong(item), NullLong(before)), "application/json");
+                FROM (SELECT * FROM event WHERE ($1::bigint IS NULL OR ord_id = $1) AND ($2::bigint[] IS NULL OR items && $2) AND ($3::bigint IS NULL OR id < $3) ORDER BY id DESC LIMIT 60) e
+                """, NullLong(ord), string.IsNullOrEmpty(items) ? DBNull.Value : items.Split(',').Select(x => long.TryParse(x, out var n) ? n : 0).ToArray(), NullLong(before)), "application/json");
         });
     }
 

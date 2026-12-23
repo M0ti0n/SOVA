@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Card, Prio, Progress, Who } from "./Bits";
 import { useSova } from "./ctx";
 import { AddOrderDialog, DrawingDialog, OrderDialog } from "./Dialogs";
-import { counts, itemName, itemsOf, orderProgress, zoneName, zoneOf, type Find } from "./logic";
+import { counts, groups, itemName, itemsOf, orderProgress, zoneName, zoneOf, type Find } from "./logic";
 
 export function OrdersPanel() {
   const { t, s, can, open, me } = useSova(), [q0, setQ] = useState(""), [shown, setShown] = useState<number[]>([]);
@@ -20,7 +20,7 @@ export function OrdersPanel() {
       <input type="search" value={q0} placeholder={t("searchOrders")} aria-label={t("searchOrders")} onChange={(e) => setQ(e.target.value)} />
       {drawings.length > 0 && <><div className="grp">{t("drawings")}<small>{drawings.length}</small></div><div className="list">{drawings.slice(0, 12).map(({ i, d }) => {
         const z = zoneOf(s, i);
-        return <button key={d.id} className={`dwg${d.ok ? " ok" : ""}`} onClick={() => open(<DrawingDialog id={d.id} />, true)}><b>{d.no}</b><span>{d.name}, {s.orders.find((o) => o.id === i.ordId)?.number}</span><em>{z ? zoneName(s, z) + (i.location ? `, ${i.location}` : "") : t("notStarted")}</em></button>;
+        return <button key={d.id} className={`dwg${d.ok ? " ok" : ""}`} data-c={i.id} onClick={() => open(<DrawingDialog id={d.id} />, true)}><b>{d.no}</b><span>{d.name}, {s.orders.find((o) => o.id === i.ordId)?.number}</span><em>{z ? zoneName(s, z) + (i.location ? `, ${i.location}` : "") : t("notStarted")}</em></button>;
       })}</div></>}
       {list.map(({ o, all, hit }) => {
         const c = counts(s, o), is = !!q || shown.includes(o.id);
@@ -29,8 +29,8 @@ export function OrdersPanel() {
             <div className="oh"><button className="on" aria-expanded={is} onClick={() => setShown(is ? shown.filter((x) => x !== o.id) : [...shown, o.id])}><Prio o={o} /><b>{o.number}</b> {o.name}</button>
               <button className="more" aria-label={t("orderSettings", { o: o.number })} onClick={() => open(<OrderDialog o={o} />)}>…</button></div>
             <Progress x={orderProgress(s, o)} color={o.color} />
-            <div className="cn"><span>{t("parts")} <b>{c.d}/{c.n}</b></span><span>{t("drawings")} <b>{c.ok}/{c.all}</b></span>{c.welds > 0 && <span>{t("welded")} <b>{c.weld}/{c.welds}</b></span>}</div>
-            <div className="list">{(is ? hit : all.filter((i) => !i.zoneId)).map((i) => <Card key={i.id} i={i} list />)}</div>
+            <div className="cn"><span>{t("parts")} <b>{c.d}/{c.n}</b></span><span>{t("complete2")} <b>{c.ok}/{c.all}</b></span>{c.owns > 0 && <span>{c.last!.name} <b>{c.own}/{c.owns}</b></span>}</div>
+            <div className="list">{groups(is ? hit : all.filter((i) => !i.zoneId)).map((g) => <Card key={g.ids[0]} g={g} list />)}</div>
           </section>);
       })}
       {!list.length && !drawings.length && <p>{t(q ? "noMatch" : "noOrders")}</p>}

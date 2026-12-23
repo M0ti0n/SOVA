@@ -70,7 +70,7 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
 
     // ---- reading an order ----------------------------------------------------------------------------------------
     private sealed record Part(string Pos, char Kind, string Name, string Size, decimal Qty);
-    private sealed class Drawing { public long? KosId; public required string No, Name, Url, Parent; public decimal Qty; public bool HasBom; public List<Part> Parts = []; }
+    private sealed class Drawing { public long? KosId; public required string No, Name, Url, Parent; public decimal Qty; public bool HasBom, HasSub; public List<Part> Parts = []; }
     private sealed record Order(long KosId, string Number, string Name, string Customer, string Url, List<(string Sklop, List<Drawing> Drawings)> Sklopi);
 
     private static string N(decimal d) => d.ToString("0.##", CultureInfo.InvariantCulture);
@@ -119,22 +119,16 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
             var lines = List(b, "lines").ToList();
             d.HasBom = lines.Count > 0;
             d.Parts = [.. lines.Where(l => S(l, "type") != "sub-assembly").Select(ToPart).Where(p => p.Name.Length > 0 || p.Pos.Length > 0)];
+            d.HasSub = lines.Any(l => S(l, "type") == "sub-assembly");
             foreach (var l in lines.Where(l => S(l, "type") == "sub-assembly"))
                 await Add(to, L(l, "artikel_id"), First(S(l, "drawing_no"), S(l, "artikel_no"), S(l, "name")), S(l, "name"), qty * (D(l, "qty") ?? 1), d.No, [.. path, id.Value]);
         }
     }
 
-    /// <summary>Which steps a sklop needs, as far as its parts tell; the dispatcher changes it by moving the card or in its route.</summary>
-    private static string[] Route(List<Drawing> ds, string delivery)
-    {
-        var parts = ds.SelectMany(d => d.Parts).ToList();
-        var r = new List<string>();
-        if (parts.Any(p => p.Kind == 'L') || parts.Count == 0) r.Add("nest");
-        r.AddRange(["cut", "pre", "weld"]);
-        if (delivery != "weld") r.Add("post");
-        r.AddRange(["exit", "ship"]);
-        return [.. r];
-    }
+    /// <summary>One made piece that belongs to no other drawing: there is nothing to put together or weld. (A sub-assembly is welded into its drawing.)</summary>
+    private static bool Single(Drawing d) => !d.HasSub && d.Parent.Length == 0 && d.Parts.Where(p => p.Kind is 'L' or 'S' or 'X').ToList() is [{ Qty: <= 1 }];
+    private static string[] Route(List<Floor.Stage> stages, Drawing d, string delivery) =>
+        Floor.UsualRoute(stages, delivery, d.Parts.Count(p => p.Kind == 'L'), d.Parts.Count(p => p.Kind is 'L' or 'S' or 'X'), Single(d));
 
     // ---- adding and refreshing -----------------------------------------------------------------------------------
     public async Task<long> Import(Floor.Who who, long kosId, CancellationToken ct)
@@ -149,24 +143,20 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
         var id = await c.One<long>("INSERT INTO ord (kos_id, number, name, customer, color, url) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
             kosId, o.Number, o.Name, o.Customer, Colors[n % Colors.Length], o.Url);
         var sort = 0;
-        foreach (var (sklop, drawings) in o.Sklopi) await NewItem(c, id, sklop, drawings, "open", sort++);
+        var stages = await Floor.StagesAsync(c);
+        foreach (var (sklop, drawings) in o.Sklopi) { for (var n1 = 0; n1 < drawings.Count; n1++) await NewDrawing(c, id, sklop, drawings[n1], Route(stages, drawings[n1], "open"), sort * 1000 + n1); sort++; }
         await Log(c, who, "order.add", id, new { order = o.Number, drawings = o.Sklopi.Sum(s => s.Drawings.Count) });
         await tx.CommitAsync(ct);
         live.Bump();
         return id;
     }
 
-    private static async Task NewItem(NpgsqlConnection c, long ordId, string sklop, List<Drawing> drawings, string delivery, int sort)
+    /// <summary>Every drawing is on its way by itself; the sklop only groups them.</summary>
+    private static async Task NewDrawing(NpgsqlConnection c, long ordId, string sklop, Drawing d, string[] route, int sort)
     {
-        var item = await c.One<long>("INSERT INTO item (ord_id, sklop, route, sort) VALUES ($1, $2, $3, $4) RETURNING id", ordId, sklop, Route(drawings, delivery), sort);
-        var n = 0;
-        foreach (var d in drawings) await NewDrawing(c, item, d, n++);
-    }
-
-    private static async Task NewDrawing(NpgsqlConnection c, long item, Drawing d, int sort)
-    {
-        var id = await c.One<long>("INSERT INTO drawing (item_id, kos_id, no, name, qty, parent, has_bom, url, sort) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id",
-            item, d.KosId, d.No, d.Name, d.Qty, d.Parent, d.HasBom, d.Url, sort);
+        var item = await c.One<long>("INSERT INTO item (ord_id, sklop, route, sort) VALUES ($1, $2, $3, $4) RETURNING id", ordId, sklop, route, sort);
+        var id = await c.One<long>("INSERT INTO drawing (item_id, kos_id, no, name, qty, parent, has_bom, single, url, sort) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id",
+            item, d.KosId, d.No, d.Name, d.Qty, d.Parent, d.HasBom, Single(d), d.Url, sort % 1000);
         var n = 0;
         foreach (var p in d.Parts) await NewPart(c, id, p, p.Qty * d.Qty, n++);
     }
@@ -195,30 +185,25 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
         int added = 0, removed = 0, changed = 0;
         var delivery = await c.One<string>("SELECT delivery FROM ord WHERE id = $1", ordId) ?? "open";
         await c.Exec("UPDATE ord SET number = $2, name = $3, customer = $4, url = $5, synced_at = now() WHERE id = $1", ordId, o.Number, o.Name, o.Customer, o.Url);
-        var items = await c.Rows("SELECT id, sklop, done ? 'cut' FROM item WHERE ord_id = $1 ORDER BY sort, id", r => (Id: r.GetInt64(0), Sklop: r.GetString(1), Cut: r.GetBoolean(2)), ordId);
-        var old = await c.Rows("SELECT d.id, i.sklop, d.kos_id, d.no, d.qty FROM drawing d JOIN item i ON i.id = d.item_id WHERE i.ord_id = $1",
-            r => (Id: r.GetInt64(0), Sklop: r.GetString(1), Kos: r.Long(2), No: r.GetString(3), Qty: r.GetDecimal(4)), ordId);
+        var stages = await Floor.StagesAsync(c);
+        var old = await c.Rows("SELECT d.id, i.sklop, d.kos_id, d.no, i.id FROM drawing d JOIN item i ON i.id = d.item_id WHERE i.ord_id = $1",
+            r => (Id: r.GetInt64(0), Sklop: r.GetString(1), Kos: r.Long(2), No: r.GetString(3), Item: r.GetInt64(4)), ordId);
         var oldParts = (await c.Rows("SELECT p.id, p.drawing_id, p.pos, p.name, p.size, p.qty FROM part p JOIN drawing d ON d.id = p.drawing_id JOIN item i ON i.id = d.item_id WHERE i.ord_id = $1 ORDER BY p.sort, p.id",
             r => new OldPart(r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetDecimal(5)), ordId)).ToLookup(p => p.Drawing);
         var kept = new HashSet<long>();
         var sort = 0;
         foreach (var (sklop, drawings) in o.Sklopi)
         {
-            var mine = items.Where(i => i.Sklop == sklop).ToList();
-            var fresh = new List<(Drawing D, int Sort)>();
             for (var n = 0; n < drawings.Count; n++)
             {
                 var d = drawings[n];
                 var was = old.Find(x => x.Sklop == sklop && !kept.Contains(x.Id) && (d.KosId is not null ? x.Kos == d.KosId : x.No == d.No));
-                if (was.Id == 0) { fresh.Add((d, n)); added++; continue; }
+                if (was.Id == 0) { await NewDrawing(c, ordId, sklop, d, Route(stages, d, delivery), sort * 1000 + n); added++; continue; }
                 kept.Add(was.Id);
-                await c.Exec("UPDATE drawing SET no = $2, name = $3, qty = $4, parent = $5, has_bom = $6, url = $7, sort = $8 WHERE id = $1", was.Id, d.No, d.Name, d.Qty, d.Parent, d.HasBom, d.Url, n);
+                await c.Exec("UPDATE drawing SET no = $2, name = $3, qty = $4, parent = $5, has_bom = $6, url = $7, sort = $8, single = $9 WHERE id = $1", was.Id, d.No, d.Name, d.Qty, d.Parent, d.HasBom, d.Url, n, Single(d));
+                await c.Exec("UPDATE item SET sort = $2 WHERE id = $1", was.Item, sort * 1000 + n);
                 if (await Parts(was.Id, d)) changed++;
             }
-            if (mine.Count == 0) await NewItem(c, ordId, sklop, [.. fresh.Select(f => f.D)], delivery, sort);
-            // a new drawing goes to the card that is not cut yet; when all are, to a new card
-            else if (fresh.Count > 0 && mine.Find(i => !i.Cut) is { Id: > 0 } open) foreach (var (d, n) in fresh) await NewDrawing(c, open.Id, d, n);
-            else if (fresh.Count > 0) await NewItem(c, ordId, sklop, [.. fresh.Select(f => f.D)], delivery, sort);
             sort++;
         }
         foreach (var x in old.Where(x => !kept.Contains(x.Id)))

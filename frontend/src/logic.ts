@@ -1,10 +1,13 @@
 // What the floor means: progress, what is complete, and what needs attention. Only reads the state.
-import type { Drawing, Item, Order, Person, State, Zone } from "./api";
+import type { Drawing, Item, Order, Person, Stage, State, Zone } from "./api";
 import type { T } from "./i18n";
 
-export const STEPS = ["nest", "cut", "mach", "bend", "pre", "weld", "paint", "post", "exit", "ship"] as const;
 export const isPark = (k?: string) => k === "store" || k === "out";
-export const pName = (t: T, k: string) => t(`p.${k}` as "p.nest");
+export const stageOf = (s: State, k?: string): Stage | undefined => s.stages.find((x) => x.key === k);
+/** the name of a stage; of storage and outside work too */
+export const pName = (t: T, s: State, k: string) => (isPark(k) ? t(`p.${k}` as "p.store") : (stageOf(s, k)?.name ?? k));
+export const iconOf = (s: State, k: string) => stageOf(s, k)?.icon ?? k;
+export const nr = (s: State, k?: string) => s.stages.findIndex((x) => x.key === k);
 
 /** the three levels of the floor: all buildings (nothing set), a building, a zone in it */
 export interface Place { hall?: number; zone?: number }
@@ -19,34 +22,75 @@ export const hallOf = (s: State, z: Zone) => s.halls.find((h) => h.id === z.hall
 /** the zone's name, with its building when there are several */
 export const zoneName = (s: State, z: Zone) => (s.halls.length > 1 ? `${z.name} (${hallOf(s, z).name})` : z.name);
 
-export const zoneOf = (s: State, i: Item) => s.zones.find((z) => z.id === i.zoneId);
-export const orderOf = (s: State, i: Item) => s.orders.find((o) => o.id === i.ordId)!;
+export const zoneOf = (s: State, i: { zoneId: number | null }) => s.zones.find((z) => z.id === i.zoneId);
+export const orderOf = (s: State, i: { ordId: number }) => s.orders.find((o) => o.id === i.ordId)!;
 export const itemsOf = (s: State, o: Order) => s.items.filter((i) => i.ordId === o.id);
-export const inZone = (s: State, z: Zone) => s.items.filter((i) => i.zoneId === z.id).sort((a, b) => orderOf(s, b).priority - orderOf(s, a).priority || a.since.localeCompare(b.since));
-export const itemName = (t: T, i: Item) => i.sklop || t("noSklop");
+export const itemName = (t: T, i: { sklop: string }) => i.sklop || t("noSklop");
+
+/** The drawings of one sklop that are in the same place: one card on the floor. In storage each location has its own. */
+export interface Group { ids: number[]; items: Item[]; drawings: Drawing[]; ordId: number; sklop: string; zoneId: number | null; location: string; since: string }
+export function groups(items: Item[]): Group[] {
+  const m = new Map<string, Item[]>();
+  for (const i of items) { const k = `${i.ordId}|${i.zoneId}|${i.location}|${i.sklop}`, l = m.get(k); if (l) l.push(i); else m.set(k, [i]); }
+  return [...m.values()].map((l) => ({ ids: l.map((i) => i.id), items: l, drawings: l.flatMap((i) => i.drawings), ordId: l[0].ordId, sklop: l[0].sklop, zoneId: l[0].zoneId, location: l[0].location, since: l.reduce((a, i) => (i.since < a ? i.since : a), l[0].since) }));
+}
+export const groupOf = (s: State, id: number | null): Group | undefined => { const i = s.items.find((x) => x.id === id); return i && groups(s.items).find((g) => g.ids.includes(i.id)); };
+export const sklopOf = (s: State, g: { ordId: number; sklop: string }) => s.items.filter((i) => i.ordId === g.ordId && i.sklop === g.sklop);
+export const inZone = (s: State, z: Zone) => s.items.filter((i) => i.zoneId === z.id);
+const first = (s: State) => (a: Group, b: Group) => orderOf(s, b).priority - orderOf(s, a).priority || a.since.localeCompare(b.since);
+export const cardsIn = (s: State, z: Zone) => groups(inZone(s, z)).sort(first(s));
+
+/** What a zone holds, in the unit of its capacity: drawings, or sklopi where they go together. */
+export const holds = (s: State, z: Zone, more: Item[] = []) => { const l = [...inZone(s, z), ...more.filter((i) => i.zoneId !== z.id)]; return stageOf(s, z.kind)?.whole ? new Set(l.map((i) => `${i.ordId}|${i.sklop}`)).size : l.length; };
+export const isOver = (s: State, z: Zone) => z.capacity !== null && holds(s, z) > z.capacity;
+
+/** The next stage of a drawing: the one after where it is, or the first that is not done. */
+export function nextStep(s: State, i: Item): string | undefined {
+  const k = zoneOf(s, i)?.kind, at = k && !isPark(k) ? i.route.indexOf(k) : -1;
+  return at >= 0 ? i.route[at + 1] : i.route.find((x) => !i.done[x]);
+}
+/** What has this stage still before it, but another one first. */
+export const laterOn = (s: State, z: Zone) => s.items.filter((i) => { const k = zoneOf(s, i)?.kind, n = i.route.indexOf(z.kind); return n >= 0 && !i.done[z.kind] && k !== z.kind && nextStep(s, i) !== z.kind && (!k || isPark(k) || i.route.indexOf(k) < n); }).length;
+/** What comes to a zone next, by priority; able: what could start there now. */
+export function upcoming(s: State, z: Zone): { g: Group; able: Set<number> }[] {
+  const st = stageOf(s, z.kind);
+  if (!st) return [];
+  const l = s.items.filter((i) => nextStep(s, i) === z.kind && !(i.zoneId === z.id));
+  const can = (i: Item) => { const k = zoneOf(s, i)?.kind; return (!k || isPark(k) || !!i.done[k]) && (!st.ready || isFull(i)); };
+  const by = new Map<string, Item[]>();
+  for (const i of l) { const k = `${i.ordId}|${i.sklop}`; by.set(k, [...(by.get(k) ?? []), i]); }
+  return [...by.values()].map((x) => {
+    const g: Group = { ...groups(x)[0], ids: x.map((i) => i.id), items: x, drawings: x.flatMap((i) => i.drawings) };
+    // where the sklop goes together, it can start when all of it can
+    const all = !st.whole || sklopOf(s, g).every((i) => i.zoneId === z.id || (x.includes(i) && can(i)));
+    return { g, able: new Set(all ? x.filter(can).map((i) => i.id) : []) };
+  }).sort((a, b) => orderOf(s, b.g).priority - orderOf(s, a.g).priority || b.able.size - a.able.size || a.g.ordId - b.g.ordId);
+}
 
 export const isAway = (s: State, p: Person) => !!p.absKind && !!p.absFrom && p.absFrom <= s.today && (!p.absTo || p.absTo >= s.today);
 export const isSoon = (s: State, p: Person) => !!p.absKind && !!p.absFrom && p.absFrom > s.today;
 export const here = (s: State, z: Zone) => s.people.filter((p) => p.zoneId === z.id && !isAway(s, p));
 
 const sum = (a: Drawing[], f: (d: Drawing) => number) => a.reduce((n, d) => n + f(d), 0);
-export const partsN = (i: Item) => sum(i.drawings, (d) => d.n), partsD = (i: Item) => sum(i.drawings, (d) => d.d);
-export const okN = (i: Item) => i.drawings.filter((d) => d.ok).length;
-export const isFull = (i: Item) => okN(i) === i.drawings.length;
-export const isBuilt = (i: Item) => ["pre", "weld", "post"].some((s) => i.route.includes(s));
+type Has = { drawings: Drawing[] };
+export const partsN = (i: Has) => sum(i.drawings, (d) => d.n), partsD = (i: Has) => sum(i.drawings, (d) => d.d);
+export const okN = (i: Has) => i.drawings.filter((d) => d.ok).length;
+export const isFull = (i: Has) => okN(i) === i.drawings.length;
+/** it is put together from parts, so the order's choice (assembled here or shipped welded) matters for it */
+export const isBuilt = (s: State, i: Item) => i.route.some((k) => k === "post" || (stageOf(s, k)?.ready && !stageOf(s, k)?.whole));
+/** the last stage each drawing goes through on its own, usually welding */
+export const lastOwn = (s: State) => [...s.stages].reverse().find((x) => !x.whole);
 
 /** Every step of the route counts the same; nesting and cutting grow with each finished part, a started step counts half. */
 export function progress(i: Item, kind?: string): number {
   const cut = partsN(i) ? partsD(i) / partsN(i) : 0;
   return i.route.reduce((n, s) => n + (i.done[s] ? 1 : s === "nest" || s === "cut" ? cut : s === kind && i.state === "work" ? 0.5 : 0), 0) / (i.route.length || 1);
 }
-export function orderProgress(s: State, o: Order): number {
-  const its = itemsOf(s, o), n = its.reduce((a, i) => a + i.drawings.length, 0);
-  return n ? its.reduce((a, i) => a + progress(i, zoneOf(s, i)?.kind) * i.drawings.length, 0) / n : 0;
-}
+export const average = (s: State, l: Item[]) => (l.length ? l.reduce((a, i) => a + progress(i, zoneOf(s, i)?.kind), 0) / l.length : 0);
+export const orderProgress = (s: State, o: Order) => average(s, itemsOf(s, o));
 export function counts(s: State, o: Order) {
-  const its = itemsOf(s, o), ds = its.flatMap((i) => i.drawings), w = its.filter((i) => i.route.includes("weld"));
-  return { d: sum(ds, (x) => x.d), n: sum(ds, (x) => x.n), ok: ds.filter((x) => x.ok).length, all: ds.length, weld: w.filter((i) => i.done.weld).length, welds: w.length };
+  const its = itemsOf(s, o), ds = its.flatMap((i) => i.drawings), last = lastOwn(s), w = last ? its.filter((i) => i.route.includes(last.key)) : [];
+  return { d: sum(ds, (x) => x.d), n: sum(ds, (x) => x.n), ok: ds.filter((x) => x.ok).length, all: ds.length, last, own: w.filter((i) => i.done[last!.key]).length, owns: w.length };
 }
 export const pct = (x: number) => `${Math.floor(x * 100 + 0.001)} %`;
 
@@ -57,44 +101,51 @@ export function skipped(i: Item, kind?: string): string[] {
 }
 
 export function facts(t: T, s: State, o: Order): string {
-  const k = counts(s, o), post = s.zones.filter((z) => z.kind === "post"), waiting = post.reduce((n, z) => n + inZone(s, z).filter((i) => !i.done.post).length, 0);
-  return t("facts", { a: k.weld, b: k.welds, c: k.ok, d: k.all }) + " " + (post.length && s.people.length && !post.some((z) => here(s, z).length) ? t("asmNobody") : waiting ? t("asmBusy", { n: waiting }) : t("asmFree"));
+  const k = counts(s, o), post = s.zones.filter((z) => z.kind === "post"), waiting = post.reduce((n, z) => n + groups(inZone(s, z).filter((i) => !i.done.post)).length, 0);
+  return (k.last ? t("factsOwn", { p: k.last.name, a: k.own, b: k.owns }) + " " : "") + t("facts", { c: k.ok, d: k.all }) + " " + (post.length && s.people.length && !post.some((z) => here(s, z).length) ? t("asmNobody") : waiting ? t("asmBusy", { n: waiting }) : t("asmFree"));
 }
+
+/** the numbers of a few drawings */
+export const nos = (l: Has[], max = 5) => { const d = l.flatMap((i) => i.drawings.map((x) => x.no)); return d.slice(0, max).join(", ") + (d.length > max ? ` +${d.length - max}` : ""); };
 
 export interface Find { tone: "r" | "y" | "g"; title: string; text: string; zone?: number; item?: number; decide?: number; hw?: number }
 export function finds(t: T, s: State): Find[] {
   const F: Find[] = [];
   for (const z of s.zones) {
-    const all = inZone(s, z), open = all.filter((i) => !i.done[z.kind]), n = open.length;
+    const all = inZone(s, z), st = stageOf(s, z.kind), open = all.filter((i) => !i.done[z.kind]), n = st?.whole ? groups(open).length : open.length, u = t(st?.whole ? "uSklop" : "uDrawing");
     if (z.stop) { F.push({ tone: "r", title: t("w.stop", { z: z.name }), text: t("w.stopT", { r: t(`st.${z.stop}` as "st.fault") + (z.note ? `: ${z.note}` : ""), n: all.length }), zone: z.id }); continue; }
-    if (isPark(z.kind) || z.kind === "ship" || !n || !s.people.length) continue;
-    const m = here(s, z).length;
-    if (!m) F.push({ tone: "r", title: t("w.nobody", { z: z.name }), text: t("w.nobodyT", { n }), zone: z.id });
-    else if (n >= 4 && n / m >= 3) {
-      const alt = s.zones.find((a) => a.kind === z.kind && a.id !== z.id && !a.stop && here(s, a).length && inZone(s, a).length / here(s, a).length < n / m / 2);
-      F.push({ tone: "r", title: t("w.neck", { z: z.name }), text: t("w.neckT", { n, m }) + (alt ? " " + t("w.neckAlt", { z: alt.name }) : ""), zone: z.id });
+    if (isOver(s, z)) F.push({ tone: "y", title: t("w.over", { z: z.name }), text: t("w.overT", { u, n: holds(s, z), m: z.capacity }), zone: z.id });
+    if (!st || z.kind === "ship" || !n || !s.people.length) continue;
+    const m = here(s, z).length, [many, each] = st.whole ? [4, 3] : [10, 5];
+    if (!m) F.push({ tone: "r", title: t("w.nobody", { z: z.name }), text: t("w.nobodyT", { u, n }), zone: z.id });
+    else if (z.capacity === null && n >= many && n / m >= each) {
+      const alt = s.zones.find((a) => a.kind === z.kind && a.id !== z.id && !a.stop && here(s, a).length && holds(s, a) / here(s, a).length < n / m / 2);
+      F.push({ tone: "r", title: t("w.neck", { z: z.name }), text: t("w.neckT", { u, n, m }) + (alt ? " " + t("w.neckAlt", { z: alt.name }) : ""), zone: z.id });
     }
   }
   for (const o of s.orders) {
     const its = itemsOf(s, o), at = (i: Item) => zoneOf(s, i)?.kind ?? "", name = `${o.number} ${o.name}`.trim();
-    const bare = its.flatMap((i) => i.drawings).filter((d) => !d.bom && !d.confirmed);
-    if (bare.length) F.push({ tone: "y", title: t("w.bom", { o: o.number }), text: t("w.bomT", { l: bare.slice(0, 5).map((d) => d.no).join(", ") + (bare.length > 5 ? ` +${bare.length - 5}` : "") }), item: its.find((i) => i.drawings.includes(bare[0]))?.id });
-    const near = its.filter((i) => ["pre", "weld"].includes(at(i)));
+    const bare = its.filter((i) => i.drawings.some((d) => !d.bom && !d.confirmed));
+    if (bare.length) F.push({ tone: "y", title: t("w.bom", { o: o.number }), text: t("w.bomT", { l: nos(bare) }), item: bare[0].id });
+    const near = its.filter((i) => { const x = stageOf(s, at(i)); return x?.ready && !x.whole; });
     if (o.delivery === "open" && near.length) F.push({ tone: "y", title: t("w.dec", { o: name }), text: facts(t, s, o), item: near[0].id, decide: o.id });
-    const hw = its.filter((i) => ["weld", "post"].includes(at(i)) && i.drawings.some((d) => d.hwd < d.hw));
-    if (o.hwReminder && o.delivery === "asm" && hw.length) F.push({ tone: "y", title: t("w.hw", { o: o.number }), text: t("w.hwT", { l: hw.map((i) => itemName(t, i)).join(", ") }), item: hw[0].id, hw: o.id });
+    const hw = its.filter((i) => (at(i) === lastOwn(s)?.key || at(i) === "post") && i.drawings.some((d) => d.hwd < d.hw));
+    if (o.hwReminder && o.delivery === "asm" && hw.length) F.push({ tone: "y", title: t("w.hw", { o: o.number }), text: t("w.hwT", { l: nos(hw) }), item: hw[0].id, hw: o.id });
   }
-  for (const i of s.items) {
-    const z = zoneOf(s, i);
-    if (!z || isPark(z.kind) || i.done.ship) continue;
-    const n = `${orderOf(s, i).number} ${itemName(t, i)}`, k = z.kind, part = isFull(i) ? 0 : i.drawings.filter((d) => !d.ok && d.bom).length;
-    if (part && i.route.indexOf(k) > i.route.indexOf("cut") && k !== "mach" && k !== "bend") F.push({ tone: "r", title: t("w.part", { s: n, z: z.name }), text: t("w.partT", { n: part }), item: i.id });
-    const sk = skipped(i, k);
-    if (sk.length) F.push({ tone: "r", title: t("w.skip", { s: n }), text: t("w.skipT", { l: sk.map((x) => pName(t, x)).join(", ") }), item: i.id });
-    const next = i.route[i.route.indexOf(k) + 1];
-    if (i.done[k] && k !== "ship") F.push({ tone: "g", title: t("w.ready", { s: n }), text: t("w.readyT", { a: pName(t, k), b: next ? pName(t, next) : "–" }), item: i.id });
-    const days = Math.floor((Date.now() - Date.parse(i.since)) / 864e5);
-    if (!i.done[k] && i.state === "wait" && days >= 4 && !z.stop) F.push({ tone: "y", title: t("w.still", { s: n }), text: t("w.stillT", { z: z.name, n: days }), item: i.id });
+  for (const g of groups(s.items)) {
+    const z = zoneOf(s, g), k = z?.kind, st = stageOf(s, k);
+    if (!z || !k || !st) continue;
+    const l = g.items.filter((i) => !i.done.ship), n = `${orderOf(s, g).number} ${itemName(t, g)}`;
+    const part = st.ready ? l.filter((i) => i.drawings.some((d) => !d.ok && d.bom)) : [];
+    if (part.length) F.push({ tone: "r", title: t("w.part", { s: n, z: z.name }), text: t("w.partT", { l: nos(part) }), item: part[0].id });
+    const rest = st.whole && l.length ? sklopOf(s, g).filter((i) => i.zoneId !== z.id && !st.key.startsWith("ship") && !i.done[k]) : [];
+    if (rest.length) F.push({ tone: "y", title: t("w.apart", { s: n, z: z.name }), text: t("w.apartT", { l: nos(rest) }), item: l[0].id });
+    const sk = l.filter((i) => skipped(i, k).length);
+    if (sk.length) F.push({ tone: "r", title: t("w.skip", { s: n }), text: t("w.skipT", { l: [...new Set(sk.flatMap((i) => skipped(i, k)))].map((x) => pName(t, s, x)).join(", "), d: nos(sk) }), item: sk[0].id });
+    const ready = l.filter((i) => i.done[k]);
+    if (ready.length && k !== "ship") { const next = ready[0].route[ready[0].route.indexOf(k) + 1]; F.push({ tone: "g", title: t("w.ready", { s: n }), text: t("w.readyT", { a: st.name, b: next ? pName(t, s, next) : "–", d: nos(ready) }), item: ready[0].id }); }
+    const days = (i: Item) => Math.floor((Date.now() - Date.parse(i.since)) / 864e5), still = l.filter((i) => !i.done[k] && i.state === "wait" && days(i) >= 4);
+    if (still.length && !z.stop) F.push({ tone: "y", title: t("w.still", { s: n }), text: t("w.stillT", { z: z.name, n: Math.max(...still.map(days)), d: nos(still) }), item: still[0].id });
   }
   return F.sort((a, b) => "ryg".indexOf(a.tone) - "ryg".indexOf(b.tone));
 }
@@ -103,11 +154,11 @@ const ISO = /^\d{4}-\d\d-\d\d$/;
 export function eventText(t: T, act: string, a: Record<string, unknown>): string {
   const v: Record<string, unknown> = { ...a };
   const day = (x: unknown) => (typeof x === "string" && ISO.test(x) ? shortDay(x) : "?");
-  if ("sklop" in a) v.sklop = `${a.order ?? ""} ${a.sklop || t("noSklop")}`.trim();
+  if ("sklop" in a) v.sklop = `${a.order ?? ""} ${a.sklop || t("noSklop")}`.trim() + (!act.startsWith("item.") ? "" : a.drawing ? `, ${String(a.drawing)}` : a.n ? `, ${t("nDrawings", { n: a.n })}` : "");
   let k = act;
   if (act === "undo") return t("ev.undo", { x: eventText(t, String(a.act), (a.args ?? {}) as Record<string, unknown>) });
   if (act === "item.move") { v.from = a.from ?? t("list"); v.to = (a.to ?? t("list")) + (a.location ? `, ${String(a.location)}` : ""); }
-  if (act === "item.confirm") v.step = pName(t, String(a.step));
+  if (act === "item.confirm") v.step = a.stepName ?? t(`p.${String(a.step)}` as "p.nest");
   if (act === "zone.stop") { if (a.stop) v.stop = t(`st.${String(a.stop)}` as "st.fault") + (a.note ? `, ${String(a.note)}` : ""); else k = "zone.run"; }
   if (act === "person.zone") v.zone = a.zone ?? t("free");
   if (act === "person.absence") { if (a.kind) { v.kind = t(a.kind as "vacation").toLowerCase(); v.from = day(a.from); v.to = day(a.to); } else k = "person.back"; }

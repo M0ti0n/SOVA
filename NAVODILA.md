@@ -7,7 +7,11 @@ vašem strežniku, uporabniki jo odprejo v brskalniku. Namestitev je opisana v
 ## Kako je razdeljeno
 
 **Del → risba → sklop → naročilo.** Del je pozicija v kosovnici. Risba je **kompletna**, ko so vsi njeni razrezani in
-žagani deli potrjeni. Kartica v hali je en sklop naročila (naročilo brez sklopov ima eno kartico, »Brez sklopa«).
+žagani deli potrjeni.
+
+**Skozi halo potuje risba.** Vsaka ima svojo pot, svoje mesto in svoje stanje. Sklop je samo skupina risb, ki spadajo
+skupaj (ohišje, transporter …). Risbe istega sklopa v isti coni so na eni kartici, na primer »3 od 8 risb«. Od končne
+montaže naprej gre sklop skupaj; to nastaviš v [korakih dela](#koraki-dela).
 
 ## Prijava in uporabniki
 
@@ -66,26 +70,47 @@ Vidijo jo samo skrbniki.
 
 ### Delo v hali
 
-* **Sklop povleci v cono.** S prstom ali pisalom kartico najprej na kratko **pridrži**, da se dvigne, nato jo povleci; hiter
+* **Sklop povleci v cono,** z njim gredo vse risbe na kartici. **Eno risbo** povleci iz seznama na kartici sklopa ali iz
+  pogleda cone. S prstom ali pisalom kartico najprej na kratko **pridrži**, da se dvigne, nato jo povleci; hiter
   poteg pomika seznam. Pri robu zaslona se hala pomika sama. Drugi prst vlečenje prekliče.
-* **Brez vlečenja:** klikni kartico in izberi **Pošlji v**.
-* Če risbe niso kompletne ali korak ni potrjen, SOVA vpraša. Lahko premakneš **samo kompletne risbe**; ostale pridejo za
-  njimi in se v isti coni spet združijo. Nič ni nikoli zaklenjeno, vedno lahko premakneš vse.
+* **Brez vlečenja:** klikni kartico in izberi **Pošlji v**. Če prej označiš nekaj risb, gredo samo te.
+* Če risbe niso kompletne ali korak ni potrjen, SOVA vpraša. Lahko premakneš **samo kompletne risbe**; ostale
+  pridejo za njimi. V korak, skozi katerega gre sklop skupaj, SOVA ponudi **cel sklop** in pove, kje so ostale risbe. Nič ni nikoli zaklenjeno, vedno lahko premakneš vse.
 * **Skladišče** in **Zunaj** nista korak poti. SOVA vpraša za lokacijo (regal, dvorišče) ali podjetje (cinkanje). Ko se
   sklop vrne, nadaljuje, kjer je ostal.
 * **Stanje cone:** v pogledu cone klikni **Stanje** in jo ustavi z razlogom: okvara, ni materiala, ni ljudi, vzdrževanje.
+* **Prostor:** na istem mestu vpišeš, koliko risb (v montaži: sklopov) gre naenkrat v cono. Cona potem kaže na primer
+  »2/3«. Ko je polna, SOVA vpraša, a premakneš lahko vseeno. Prazno pomeni brez omejitve.
+* **Prihaja:** v pogledu cone spodaj vidiš risbe, ki pridejo naslednje, po prioriteti, in katere **lahko začnejo** (kompletne
+  in s potrjenim korakom prej). Od tam jih povlečeš v cono. V tlorisu je njihovo število ob imenu cone (**+3**).
 * **Uredi halo:** dodaj, premakni, povečaj, preimenuj ali izbriši cone.
 * **Razveljavi** (ali Ctrl+Z) vrne tvoje zadnje dejanje, tudi več korakov nazaj. Če je isto stvar medtem spremenil nekdo
   drug, SOVA to pove in ne spremeni ničesar.
 
 ## Kartica sklopa
 
-* **Začni** in **Potrdi** za korak, v katerem je sklop.
+* **Začni** in **Potrdi** za korak, v katerem so risbe. Gumba veljata za vse risbe na kartici ali samo za označene; v pogledu
+  cone ima vsaka risba svoj gumb.
+* **Drugje iz tega sklopa** pokaže, kje so ostale risbe.
 * **Risbe:** klik odpre dele. Del potrdiš, ko je razrezan, nažagan ali prispel. Dele, razrezane drugje, potrdiš enako.
 * **Vrsta dela** (pločevina, žagano, oprema, neznano, ni potrebno) pride iz KOS in jo lahko popraviš. Oprema ne zadržuje
   risbe, »ni potrebno« pa sploh ne šteje.
 * **Risba je kompletna:** za risbe, ki v KOS nimajo kosovnice.
-* **Uredi pot:** kateri koraki veljajo za ta sklop. Če ga povlečeš v cono, ki je ni v poti, se korak doda sam.
+* **Uredi pot:** kateri koraki veljajo za risbo ali za vse označene. Če jo povlečeš v cono, ki je ni v poti, se korak doda
+  sam.
+
+## Koraki dela
+
+**Nastavitve → Koraki dela** (skrbnik ali SOVA): koraki so vaši. Dodaš jih, preimenuješ, prestaviš s puščicama ali odstraniš
+in jim izbereš sliko. Potem v hali z **Uredi halo** dodaš cono za nov korak. Za vsak korak določiš:
+
+* **Kako gre skozi:** vsaka risba zase (razrez, varjenje) ali cel sklop skupaj (montaža, barvanje, kontrola, odprema).
+* **Potrebuje kompletne risbe:** SOVA opozori, če risbi še manjkajo deli.
+* **Na poti novih risb:** korak dobi vsaka nova risba. Brez pločevine izpusti gnezdenje, samostojna risba z enim samim kosom
+  izpusti predmontažo in varjenje.
+
+**Uporabi za risbe, ki še niso začete** da to pot tudi risbam naročil, ki so že v seznamu, a še niso v delu. Gnezdenja,
+razreza, končne montaže in odpreme ni mogoče odstraniti, lahko pa jih preimenuješ ali izpustiš s poti.
 
 ## Risbe
 
@@ -129,9 +154,11 @@ samo še premikajo list.
 
 ## Potek in Opozorila
 
-* **Potek** je ista slika kot tabela: napredek, deli, risbe in koraki vsakega sklopa.
-* **Opozorila** SOVA izračuna sproti: cona stoji ali je brez ljudi, ozko grlo, nekompleten sklop v predmontaži ali
-  varjenju, preskočen korak, risbe brez kosovnice, sklop, ki stoji, in sklopi, pripravljeni za naprej.
+* **Potek** je ista slika kot tabela: napredek, deli, risbe in koraki vsakega sklopa. Puščica pred sklopom odpre njegove
+  risbe.
+* **Opozorila** SOVA izračuna sproti: cona stoji ali je brez ljudi, ozko grlo ali prepolna, nekompletne risbe tam,
+  kjer morajo biti kompletne, sklop v montaži, ki ni skupaj, preskočen korak, risbe brez kosovnice, risbe, ki stojijo, in
+  risbe, pripravljene za naprej.
 * **Napredek:** vsak korak poti šteje enako, gnezdenje in razrez rasteta z vsakim končanim delom.
 
 ## Povezava s KOS

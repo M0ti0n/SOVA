@@ -1,11 +1,11 @@
 // The floor on three levels, like zooming a map: all buildings, the floor of one building, one work zone.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Hall, Item, Zone } from "./api";
-import { Card, Prio, Progress, StepButtons, Who } from "./Bits";
+import { Card, itemState, Prio, Progress, StepButtons, Who } from "./Bits";
 import { useSova } from "./ctx";
 import { DrawingDialog, ZoneDialog } from "./Dialogs";
 import { Icon, Plan } from "./icons";
-import { finds, hallOf, here, inZone, isPark, itemName, okN, orderOf, partsD, partsN, pName, progress, STEPS, zoneOf, type Place } from "./logic";
+import { average, cardsIn, finds, hallOf, here, holds, iconOf, inZone, isFull, isOver, isPark, itemName, laterOn, okN, orderOf, partsD, partsN, pName, stageOf, upcoming, zoneOf, type Group, type Place } from "./logic";
 
 type Box = Pick<Zone, "x" | "y" | "w" | "h">;
 const css = (b: Box) => ({ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%` });
@@ -24,7 +24,7 @@ export function Floor({ edit, hot }: { edit: boolean; hot: number | null }) {
     was.current = place;
   }
   useEffect(() => { document.getElementById("scroll")?.scrollTo(0, 0); }, [key]);
-  useEffect(() => { document.querySelector(`.stage [data-c="${sel}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [sel, key]);
+  useEffect(() => { document.querySelector(".stage .card.sel")?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [sel, key]);
   useZoom(place, goTo, !edit);
   const up: Place | null = zone ? { hall: zone.hallId } : hall ? {} : null;
   return (
@@ -33,14 +33,14 @@ export function Floor({ edit, hot }: { edit: boolean; hot: number | null }) {
         <button className="btn sm_" disabled={!up} onClick={() => up && goTo(up)}><Icon n="zoomout" />{t("levelUp")}</button>
         <button className="cr" data-go="site" aria-current={!hall ? "page" : undefined} onClick={() => goTo({})}><Icon n="site" />{t("allHalls")}</button>
         {hall && <><i>›</i><button className="cr" data-go={`h${hall.id}`} aria-current={!zone ? "page" : undefined} onClick={() => goTo({ hall: hall.id })}><Icon n="floor" />{hall.name}</button></>}
-        {zone && <><i>›</i><button className="cr" aria-current="page"><Icon n={zone.kind} />{zone.name}</button></>}
+        {zone && <><i>›</i><button className="cr" aria-current="page"><Icon n={iconOf(s, zone.kind)} />{zone.name}</button></>}
       </nav>
       {edit && !hall && <form className="row addz" onSubmit={(e) => { e.preventDefault(); const f = e.currentTarget, name = String(new FormData(f).get("name")); void act("hall.add", { name }).then((ok) => { if (ok) { f.reset(); say(t("hallAdded")); } }); }}>
         <input name="name" required maxLength={60} placeholder={t("newHall")} aria-label={t("newHall")} /><button className="btn">+ {t("addHall")}</button></form>}
-      {edit && hall && !zone && <div className="row addz"><b>{t("addZone")}</b>{[...STEPS, "store", "out"].map((k) => <button key={k} className="btn" onClick={() => {
+      {edit && hall && !zone && <div className="row addz"><b>{t("addZone")}</b>{[...s.stages.map((x) => x.key), "store", "out"].map((k) => <button key={k} className="btn" onClick={() => {
         const n = s.zones.filter((z) => z.kind === k).length;
-        void act("zone.add", { hallId: hall.id, kind: k, name: pName(t, k) + (n ? ` ${n + 1}` : "") }).then((ok) => { if (ok) say(t("zoneAdded")); });
-      }}>{pName(t, k)}</button>)}</div>}
+        void act("zone.add", { hallId: hall.id, kind: k, name: pName(t, s, k) + (n ? ` ${n + 1}` : "") }).then((ok) => { if (ok) say(t("zoneAdded")); });
+      }}>{pName(t, s, k)}</button>)}</div>}
       <div id="scroll"><div className="stage"><div key={key} className={`grow ${zoom.current.how}`} style={{ transformOrigin: zoom.current.from }}>
         {zone ? <ZoneView z={zone} /> : hall ? <HallView h={hall} edit={edit} red={red} hot={hot} /> : <Site edit={edit} red={red} hot={hot} />}
       </div></div></div>
@@ -138,11 +138,11 @@ function Building({ h, edit, red, hot, site }: { h: Hall; edit: boolean; red: Se
       <header>{edit ? <><NameInput name={h.name} save={(name) => void act("hall.set", { id: h.id, name })} /><button className="del" aria-label={t("deleteHall", { h: h.name })} onClick={() => void act("hall.delete", { id: h.id })}>✕</button></>
         : <><button className="zn" onClick={() => goTo({ hall: h.id })}><h3>{h.name}</h3></button><small>{t("hallSum", { n, m })}</small>{bad > 0 && <b className="badge" title={t("watch")}>{bad}</b>}</>}</header>
       <div className="mini">{zs.map((z) => {
-        const its = inZone(s, z);
+        const its = cardsIn(s, z), n = inZone(s, z).length;
         return (
-          <div key={z.id} className={`mz${red.has(z.id) || z.stop ? " hot" : ""}${hot === z.id ? " over" : ""}${its.some((i) => i.id === sel) ? " sel" : ""}`} data-z={edit ? undefined : z.id} style={css(z)} title={z.name}>
-            <span><Icon n={z.kind} /><em>{z.name}</em>{its.length > 0 && <b>{its.length}</b>}</span>
-            <div>{its.slice(0, 24).map((i) => <u key={i.id} className={i.id === sel ? "sel" : ""} style={{ background: orderOf(s, i).color }} />)}</div>
+          <div key={z.id} className={`mz${red.has(z.id) || z.stop ? " hot" : ""}${hot === z.id ? " over" : ""}${its.some((g) => sel !== null && g.ids.includes(sel)) ? " sel" : ""}`} data-z={edit ? undefined : z.id} style={css(z)} title={z.name}>
+            <span><Icon n={iconOf(s, z.kind)} /><em>{z.name}</em>{n > 0 && <b className={isOver(s, z) ? "over_" : undefined}>{n}</b>}</span>
+            <div>{its.slice(0, 24).map((g) => <u key={g.ids[0]} className={sel !== null && g.ids.includes(sel) ? "sel" : ""} style={{ background: orderOf(s, g).color }} />)}</div>
           </div>);
       })}</div>
       {edit && <span className="grip" />}
@@ -168,19 +168,19 @@ function StopBar({ z }: { z: Zone }) {
 }
 
 function ZoneBox({ z, edit, red, hot, hall }: { z: Zone; edit: boolean; red: boolean; hot: boolean; hall: RefObject<HTMLDivElement | null> }) {
-  const { s, t, act, goTo } = useSova(), its = inZone(s, z), box = useBox(z, edit, hall, [12, 14], (b) => act("zone.set", { id: z.id, ...b })), into = () => goTo({ hall: z.hallId, zone: z.id });
+  const { s, t, act, goTo } = useSova(), its = cardsIn(s, z), next = upcoming(s, z).reduce((a, x) => a + x.g.items.length, 0), box = useBox(z, edit, hall, [12, 14], (b) => act("zone.set", { id: z.id, ...b })), into = () => goTo({ hall: z.hallId, zone: z.id });
   return (
     <section className={`zone${red ? " hot" : ""}${z.stop ? " off" : ""}${hot ? " over" : ""}`} data-z={z.id} {...box} aria-label={z.name} onClick={(e) => { if (!edit && !(e.target as Element).closest("button")) into(); }}>
-      <Plan n={z.kind} />
-      <header><Icon n={z.kind} />
+      <Plan n={iconOf(s, z.kind)} />
+      <header><Icon n={iconOf(s, z.kind)} />
         {edit ? <><NameInput name={z.name} save={(name) => void act("zone.set", { id: z.id, name })} />
           <button className="del" aria-label={t("deleteZone", { z: z.name })} onClick={() => void act("zone.delete", { id: z.id })}>✕</button></>
-          : <><button className="zn" onClick={into}><h3>{z.name}</h3></button><span className="load">{its.length || ""}</span></>}
+          : <><button className="zn" onClick={into}><h3>{z.name}</h3></button>{next > 0 && <small className="nx" title={t("upcomingN", { n: next })}>+{next}</small>}<Load z={z} /></>}
       </header>
       {edit && s.halls.length > 1 && <select className="toh" aria-label={t("hallOf", { z: z.name })} value={z.hallId} onChange={(e) => void act("zone.set", { id: z.id, hallId: +e.target.value })}>{s.halls.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}</select>}
       {!edit && <StopBar z={z} />}
       <div className="ppl">{s.people.filter((p) => p.zoneId === z.id).map((p) => <Who key={p.id} p={p} />)}</div>
-      <div className="cards">{its.map((i) => <Card key={i.id} i={i} />)}</div>
+      <div className="cards">{its.map((g) => <Card key={g.ids[0]} g={g} />)}</div>
       {edit && <span className="grip" />}
     </section>
   );
@@ -188,16 +188,17 @@ function ZoneBox({ z, edit, red, hot, hall }: { z: Zone; edit: boolean; red: boo
 
 // ---- level 3: one work zone --------------------------------------------------------------------------------------------
 function ZoneView({ z }: { z: Zone }) {
-  const { s, t, can, open } = useSova(), its = inZone(s, z), who = s.people.filter((p) => p.zoneId === z.id);
+  const { s, t, can, open } = useSova(), its = cardsIn(s, z), who = s.people.filter((p) => p.zoneId === z.id);
   const near = s.zones.filter((x) => x.hallId === z.hallId);
   return (
     <section id="zone" className={z.stop ? "off" : ""} data-z={z.id} aria-label={z.name}>
-      <header><Icon n={z.kind} /><h2>{z.name}</h2><span className="load">{t("nCards", { n: its.length })}</span>
+      <header><Icon n={iconOf(s, z.kind)} /><h2>{z.name}</h2><Load z={z} long />
         {can && <button className="btn" onClick={() => open(<ZoneDialog z={z} />)}>{t("zoneState")}: {t(z.stop ? (`st.${z.stop}` as "st.fault") : "zoneWorks")}</button>}
         <Jump z={z} near={near} /></header>
       <StopBar z={z} />
       <div className="ppl">{who.map((p) => <Who key={p.id} p={p} />)}{!who.length && <span className="sm">{t(can ? "nobodyDrag" : "nobody")}</span>}</div>
-      {its.length ? <div className="bigs">{its.map((i) => <Big key={i.id} i={i} z={z} />)}</div> : <p className="none">{t("zoneEmpty")}</p>}
+      {its.length ? <div className="bigs">{its.map((g) => <Big key={g.ids[0]} g={g} z={z} />)}</div> : <p className="none">{t("zoneEmpty")}</p>}
+      <Upcoming z={z} />
     </section>
   );
 }
@@ -210,17 +211,48 @@ function Jump({ z, near }: { z: Zone; near: Zone[] }) {
   return <span className="jump">{b(-1, "‹", t("prevZone"))}{b(1, "›", t("nextZone"))}</span>;
 }
 
-function Big({ i, z }: { i: Item; z: Zone }) {
-  const { s, t, open, sel } = useSova(), o = orderOf(s, i), left = i.drawings.filter((d) => !d.ok).length;
+/** How much is in the zone, against how much fits. */
+function Load({ z, long }: { z: Zone; long?: boolean }) {
+  const { s, t } = useSova(), n = holds(s, z), c = z.capacity, x = c === null ? String(n) : `${n}/${c}`;
+  return <span className={`load${isOver(s, z) ? " over_" : c !== null && n === c ? " full_" : ""}`} title={c === null ? undefined : t("fits", { n: c })}>{long ? `${t(stageOf(s, z.kind)?.whole ? "uSklop" : "uDrawing")}: ${c === null ? n : t("aOfB", { a: n, b: c })}` : n || c !== null ? x : ""}</span>;
+}
+
+function Big({ g, z }: { g: Group; z: Zone }) {
+  const { s, t, sel } = useSova(), o = orderOf(s, g);
   return (
-    <article className={`big${sel === i.id ? " sel" : ""}`} style={{ "--c": o.color } as React.CSSProperties}>
-      <Card i={i} />
+    <article className={`big${sel !== null && g.ids.includes(sel) ? " sel" : ""}`} style={{ "--c": o.color } as React.CSSProperties}>
+      <Card g={g} />
       <p><Prio o={o} /><b>{o.number}</b> {o.name}{o.customer && `, ${o.customer}`}</p>
-      <Progress x={progress(i, z.kind)} color={o.color} />
-      <div className="cn"><span>{t("parts")} <b>{partsD(i)}/{partsN(i)}</b></span><span>{t("drawings")} <b>{okN(i)}/{i.drawings.length}</b></span>{left > 0 && !isPark(z.kind) && <span>{t("openDrawings", { n: left })}</span>}</div>
-      <div className="chips">{i.drawings.map((d) => <button key={d.id} className={d.ok ? "ok" : ""} title={d.name} aria-label={`${itemName(t, i)}: ${d.no}`} onClick={() => open(<DrawingDialog id={d.id} />, true)}>{d.ok && "✓ "}{d.no}</button>)}</div>
-      <StepButtons i={i} />
+      <Progress x={average(s, g.items)} color={o.color} />
+      <div className="cn"><span>{t("parts")} <b>{partsD(g)}/{partsN(g)}</b></span><span>{t("complete2")} <b>{okN(g)}/{g.drawings.length}</b></span></div>
+      <div className="rows">{g.items.map((i) => <Row key={i.id} i={i} z={z} />)}</div>
+      <StepButtons items={g.items} />
     </article>
+  );
+}
+
+/** One drawing in its zone, with the button for what comes next. In a stage of the whole sklop the buttons are only below. */
+function Row({ i, z }: { i: Item; z: Zone }) {
+  const { s, t, can, act, open } = useSova(), d = i.drawings[0], st = stageOf(s, z.kind), [c, x] = itemState(t, s, i);
+  if (!d) return null;
+  const own = can && st && !st.whole && z.kind !== "cut" && z.kind !== "nest" && !i.done[z.kind], go = i.state === "wait" ? "item.start" : "item.confirm", l = t(i.state === "wait" ? "startIt" : "confirmIt");
+  return <div className="rw"><button data-c={i.id} aria-label={`${itemName(t, i)}: ${d.no}`} onClick={() => open(<DrawingDialog id={d.id} />, true)}><b>{d.no}</b> {d.name}</button><em className={c}>{x}</em>{own && <button className="btn sm_" aria-label={`${l}: ${d.no}`} onClick={() => void act(go, { ids: [i.id] })}>{l}</button>}</div>;
+}
+
+/** What comes to this zone next: drawings in their sklopi, by priority, and which of them could start now. */
+function Upcoming({ z }: { z: Zone }) {
+  const { s, t, open } = useSova(), l = upcoming(s, z), n = l.reduce((a, x) => a + x.g.items.length, 0), ok = l.reduce((a, x) => a + x.able.size, 0), more = laterOn(s, z), st = stageOf(s, z.kind);
+  if (!st) return null;
+  const why = (i: Item) => { const q = zoneOf(s, i); return st.ready && !isFull(i) ? itemState(t, s, { ...i, state: "wait", zoneId: null })[1] : q ? q.name : t("notStarted"); };
+  return (
+    <section className="up" aria-label={t("upcoming")}>
+      <h3>{t("upcoming")} <small>{n ? t("upcomingOf", { n, k: ok }) : t("upcomingNone")}{more > 0 && `, ${t("laterOn", { n: more })}`}</small></h3>
+      <div className="bigs">{l.map(({ g, able }) => { const o = orderOf(s, g); return (
+        <article key={g.ids[0]} className="big" style={{ "--c": o.color } as React.CSSProperties}>
+          <div className="uh" data-c={g.ids.join()}><b><Prio o={o} />{itemName(t, g)}</b> <span>{o.number} {o.name}</span></div>
+          <div className="rows">{g.items.map((i) => i.drawings.map((d) => <div key={d.id} className="rw"><button data-c={i.id} onClick={() => open(<DrawingDialog id={d.id} />, true)}><b>{d.no}</b> {d.name}</button><em className={able.has(i.id) ? "ok" : ""}>{able.has(i.id) ? `✓ ${t("canStart")}` : why(i)}</em></div>))}</div>
+        </article>); })}</div>
+    </section>
   );
 }
 

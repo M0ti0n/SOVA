@@ -5,10 +5,17 @@
 - **The floor is the main screen.** Zones are added and arranged by the user. Each zone has a phase (nesting,
   cutting, machining, bending, preassembly, welding, painting, final assembly, exit check, dispatch) and people.
   Several zones can share a phase.
-- **A card is one sklop of an order**, not the whole order: one order is often in several zones at once. A sklop
-  can be split when only some of its drawings are complete, and joins again when they meet.
-- **Every sklop has a route**, the list of phases it passes. Leaving a phase needs its checkpoint. It can be
-  skipped, but the skip stays visible.
+- **A drawing is what moves.** Each drawing has its own place, route and state. A sklop is only a group of drawings that
+  belong to the same subassembly. A card on the floor is the drawings of one sklop that are in the same zone; it can be
+  dragged whole, or its drawings one by one.
+- **From the final assembly on the sklop goes together:** assembly, painting (done after it), exit check, dispatch.
+- **The stages are the user's own** (table `stage`, Settings → Koraki dela): names, order, whether drawings go through singly
+  or the sklop together, whether complete drawings are needed, and whether new drawings get the stage. Nesting, cutting, final
+  assembly and dispatch mean something to the program, so they cannot be deleted.
+- **Every drawing has a route**, the list of stages it passes. Leaving a stage needs its checkpoint. It can be
+  skipped, but the skip stays visible. A single piece that belongs to no other drawing gets no preassembly and welding.
+- **Zones show what comes next** (a queue worked out from routes and priority) and **how much fits**, counted in drawings, or
+  in sklopi where they go together. Full zones only ask; nothing is locked.
 - **SOVA only reads from KOS and GNEZDO.** It never writes to them.
 - **Progress, not dates.** Every screen leads with how far the work is: parts, drawings, sklopi, order. SOVA does not
   warn about late orders and shows no due dates on the main screens.
@@ -40,14 +47,14 @@ buttons for its step. Everything on a level can be reached by a click; the wheel
 The parts of one drawing have different materials, thicknesses and kinds, so they are ready at different times.
 SOVA shows the stage of each part, which parts a drawing still misses, and which drawings a sklop still misses.
 
-**Preassembly and welding need complete drawings.** When a sklop is moved there too early, SOVA offers to move
+**Preassembly and welding need complete drawings.** When drawings are moved there too early, SOVA offers to move
 only the complete drawings. Moving everything is still possible, but it stays marked as not complete.
 
 ## Progress (decided)
 
 - **Parts, drawings, sklopi and orders** each have a progress bar and plain counts, such as "Parts 13/20".
-- A sklop's progress counts every step of its route the same. Nesting and cutting grow with each finished part.
-- An order's progress is the average of its sklopi, weighted by their number of drawings.
+- A drawing's progress counts every stage of its route the same. Nesting and cutting grow with each finished part.
+- The progress of a sklop and of an order is the average of their drawings.
 
 ## Order settings (decided)
 

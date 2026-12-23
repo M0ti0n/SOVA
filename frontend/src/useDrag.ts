@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { device, kindOf } from "./device";
 
-interface Drag { el: HTMLElement; item?: number; person?: number; id: number; x: number; y: number; hold?: number; ghost?: HTMLElement; now: boolean }
+interface Drag { el: HTMLElement; items?: number[]; person?: number; id: number; x: number; y: number; hold?: number; ghost?: HTMLElement; now: boolean }
 /** How long a finger or a pen rests on a card to pick it up [ms]; moving sooner scrolls the list under it. */
 const HOLD = 220;
 /** So near the edge of the floor [px] a drag scrolls it, to reach zones that are off the screen. */
@@ -15,9 +15,9 @@ const SPEED = 600;
  * Dragging cards and people. A mouse drags at once; a finger or a pen holds for a moment first, so that a swipe still scrolls.
  * With "pen" chosen in the settings of the device, the pen drags at once too.
  * Resting over a building, or over a level above the floor (data-go), opens it, so a card can go to another building in one drag.
- * A second finger drops the drag and nothing moves. Elements carry data-c (card), data-w (person), data-z (zone), data-list (the panel).
+ * A second finger drops the drag and nothing moves. Elements carry data-c (drawings: their items), data-w (person), data-z (zone), data-list (the panel).
  */
-export function useDrag(on: boolean, drop: (d: { item?: number; person?: number }, target: { zone?: number; list: boolean }) => void, go: (key: string) => void) {
+export function useDrag(on: boolean, drop: (d: { items?: number[]; person?: number }, target: { zone?: number; list: boolean }) => void, go: (key: string) => void) {
   const cb = useRef({ drop, go });
   cb.current = { drop, go };
   useEffect(() => {
@@ -85,7 +85,7 @@ export function useDrag(on: boolean, drop: (d: { item?: number; person?: number 
       const el = (e.target as Element).closest<HTMLElement>("[data-c],[data-w]");
       if (e.button || !e.isPrimary || !el || el.closest("dialog,.editing")) return;
       at = { x: e.clientX, y: e.clientY };
-      d = { el, item: el.dataset.c ? +el.dataset.c : undefined, person: el.dataset.w ? +el.dataset.w : undefined, id: e.pointerId, ...at, now: e.pointerType === "mouse" || (device.input === "pen" && kindOf(e) === "pen") };
+      d = { el, items: el.dataset.c?.split(",").map(Number), person: el.dataset.w ? +el.dataset.w : undefined, id: e.pointerId, ...at, now: e.pointerType === "mouse" || (device.input === "pen" && kindOf(e) === "pen") };
       if (e.pointerType !== "mouse") d.hold = window.setTimeout(lift, HOLD);
     };
     const move = (e: PointerEvent) => {
