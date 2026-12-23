@@ -29,20 +29,23 @@ SOVA shows the stage of each part, which parts a drawing still misses, and which
 **Preassembly and welding need complete drawings.** When a sklop is moved there too early, SOVA offers to move
 only the complete drawings. Moving everything is still possible, but it stays marked as not complete.
 
-## Delivery of an order (decided)
+## Assembled here or shipped as welded parts (decided)
 
-The same machine can be ordered in different ways, so every order has a delivery type:
+The same machine is sometimes assembled here and sometimes shipped as welded parts for the customer to assemble. This
+is often not known at the start. It is decided along the way, depending on the due date, room in the assembly zone and
+so on. So:
 
-| Delivery | Final assembly | Hardware (bolts, bearings, electrical components) |
-|---|---|---|
-| Assembled, hardware from customer | yes | reminder only |
-| Assembled, hardware from us | yes | reminder only |
-| Welded parts only | no, the customer assembles | not needed, no reminder |
+- The choice is made **per sklop**: *not decided yet* (the default), *assemble here*, or *ship as welded parts*. It can
+  also be set for the whole order at once.
+- It can be changed until the sklop is in final assembly or exit check. Every change goes into the history.
+- *Ship as welded parts* takes final assembly off the route.
+- While a sklop without a decision is in preassembly or welding, Watch shows the facts: days needed with and without
+  assembly, the due date, and how much work is waiting in final assembly. The dispatcher decides.
+- Moving an undecided sklop to exit check asks for the decision. Moving it to final assembly decides it.
 
-**Hardware never blocks anything.** At most there is one reminder per order, while its sklopi are in welding or final
-assembly. The dispatcher can dismiss it for that order, and turn it on again in the order's panel.
-
-KOS does not know the delivery type, so the dispatcher chooses it when picking the order.
+**Hardware** (bolts, bearings, electrical components) is often supplied by the customer and **never blocks anything**.
+At most there is one reminder per order, for sklopi that will be assembled here and are in welding or final assembly.
+The dispatcher can dismiss it for that order and turn it on again.
 
 ## Drawings and nest reports (decided)
 
@@ -88,8 +91,9 @@ Nesting and cutting checkpoints close by themselves when GNEZDO reports them don
 
 - `zone`: name, phase, position and size on the floor
 - `person`: name, zone
-- `order`: number, due date, delivery type, link to KOS
-- `work_item`: order, sklop, drawings on it, route, current zone, state (waiting, working, done)
+- `order`: number, due date, hardware reminder on or off, link to KOS
+- `work_item`: order, sklop, drawings on it, route, current zone, state (waiting, working, done),
+  assembled or shipped welded
 - `drawing` and `part`: what KOS lists for the order, with the stage of each part and where it came from (GNEZDO or
   by hand)
 - `event`: work item, time, what happened, who recorded it. Only ever added to, so the history is complete and
@@ -109,8 +113,7 @@ its own database.
 
 ## Open questions
 
-1. Can one order mix delivery types, with some sklopi assembled and others only welded?
-2. Which zones does the hall have, and where?
-3. Is the interface in Slovenian, in English, or both?
-4. Technology as proposed above?
-5. License: AGPL-3.0, like GNEZDO?
+1. Which zones does the hall have, and where?
+2. Is the interface in Slovenian, in English, or both?
+3. Technology as proposed above?
+4. License: AGPL-3.0, like GNEZDO?
