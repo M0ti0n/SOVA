@@ -4,6 +4,7 @@
 - SOVA only reads from KOS and GNEZDO. Never add anything that writes to them.
 - Keep the look of the family: Barlow fonts, GNEZDO's shell (top bar, left rail, docked panel) and icon style.
   SOVA's top bar is burnt orange (`#a8430f`).
+- Lead with progress (parts, drawings, sklopi, orders), not with dates. Rarely used settings go behind a … button.
 
 ## Commits and builds
 

@@ -22,9 +22,10 @@ Download [`prototype/index.html`](prototype/index.html) and open it in a browser
 - Drag a *sklop* (a production group of an order) from **Orders** onto a work zone.
 - Click a card to see its drawings, route, checkpoints and history.
 - Open a drawing to see the stage of each part, and the nest sheet it is on.
+- **…** on an order opens its settings.
 - Drag people between zones.
 - **Edit layout** adds, moves, resizes and renames zones.
-- **Watch** lists bottlenecks, late orders, missing drawings and work standing still.
+- **Watch** lists bottlenecks, missing drawings and work standing still.
 - **Flow** shows the same data as a table.
 
 The plan is in [docs/PLAN.md](docs/PLAN.md).

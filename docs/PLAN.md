@@ -10,7 +10,9 @@
 - **Every sklop has a route**, the list of phases it passes. Leaving a phase needs its checkpoint. It can be
   skipped, but the skip stays visible.
 - **SOVA only reads from KOS and GNEZDO.** It never writes to them.
-- **Rules first, AI later.** Rules find late orders, bottlenecks and missing parts. An AI agent then reads the
+- **Progress, not dates.** Every screen leads with how far the work is: parts, drawings, sklopi, order. SOVA does not
+  warn about late orders and shows no due dates on the main screens.
+- **Rules first, AI later.** Rules find bottlenecks, missing parts and work standing still. An AI agent then reads the
   same facts to explain them and suggest a fix.
 - **It follows orders, not people.** Zones show who is assigned, but there are no performance figures per person.
 
@@ -29,6 +31,17 @@ SOVA shows the stage of each part, which parts a drawing still misses, and which
 **Preassembly and welding need complete drawings.** When a sklop is moved there too early, SOVA offers to move
 only the complete drawings. Moving everything is still possible, but it stays marked as not complete.
 
+## Progress (decided)
+
+- **Parts, drawings, sklopi and orders** each have a progress bar and plain counts, such as "Parts 13/20".
+- A sklop's progress counts every step of its route the same. Nesting and cutting grow with each finished part.
+- An order's progress is the average of its sklopi, weighted by their number of drawings.
+
+## Order settings (decided)
+
+Settings that are rarely touched stay out of the way: the **…** button on an order opens a small window with them. Now
+that is the choice below and the hardware reminder. New special settings go there too.
+
 ## Assembled here or shipped as welded parts (decided)
 
 The same machine is sometimes assembled here and sometimes shipped as welded parts for the customer to assemble. This
@@ -41,8 +54,9 @@ so on. So:
   the history.
 - All sklopi follow it: *ship as welded parts* takes final assembly off their routes, *assemble here* puts it back. A
   sklop already in exit check or dispatch stays there; the dispatcher sends it back if needed.
-- While an undecided order has sklopi in preassembly or welding, Watch shows the facts: days needed for the whole
-  order with and without assembly, the due date, and how much work is waiting in final assembly. The dispatcher decides.
+- While an undecided order has sklopi in preassembly or welding, Watch shows how far
+  the order is and whether final assembly is free. The settings window also compares the time with and without assembly
+  to the due date. The dispatcher decides.
 - Moving a sklop of an undecided order to exit check asks for the decision. Moving one to final assembly decides
   *assemble here* for the order.
 
