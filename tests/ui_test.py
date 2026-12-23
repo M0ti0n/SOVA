@@ -20,7 +20,7 @@ with sync_playwright() as p:
         g.mouse.move(a["x"] + 30, a["y"] + 12); g.mouse.down(); g.mouse.move(a["x"] + 60, a["y"] + 40, steps=3); g.mouse.move(z["x"] + z["width"] / 2, z["y"] + z["height"] - 14, steps=6); g.mouse.up()
 
     expect(g.get_by_text("Prvi zagon")).to_be_visible(); shot("01-sign-in"); btn("Prijava").click(); expect(zone("Laser")).to_be_visible(); ok("first sign-in as Admin")
-    expect(g.get_by_text("nima gesla", exact=False)).to_be_visible(); ok("reminds the admin to set a password")
+    q = page(); expect(btn("Prijava", q)).to_be_visible(); expect(q.get_by_text("Prvi zagon")).to_have_count(0); q.context.close(); ok("only the first start tells how to sign in")
     btn("SOVA", exact=False).first.click(); btn("Nastavitve").click(); btn("Uporabniki").click()
     for n, r in (("Dispečer", "sova"), ("Zaslon", "viewer")):
         btn("+ Nov uporabnik").click(); dlg.get_by_label("Ime").fill(n); dlg.get_by_label("Pravice").select_option(r); btn("Shrani", dlg).click(); expect(dlg).to_be_hidden(); expect(g.get_by_role("listitem").get_by_text(n, exact=True)).to_be_visible()

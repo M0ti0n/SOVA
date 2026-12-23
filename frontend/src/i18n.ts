@@ -2,8 +2,7 @@
 const sl = {
   floor: "Hala", flow: "Potek", orders: "Naročila", people: "Ljudje", watch: "Opozorila", undo: "Razveljavi", editHall: "Uredi halo", doneEditing: "Končaj urejanje",
   settings: "Nastavitve", signOut: "Odjava", signIn: "Prijava", name: "Ime", password: "Geslo", save: "Shrani", cancel: "Prekliči", close: "Zapri", remove: "Odstrani", add: "Dodaj", ok: "V redu", none: "Brez",
-  signInFresh: "Prvi zagon: prijavi se kot Admin, brez gesla. Nato mu v Nastavitvah nastavi geslo.",
-  adminNoPassword: "Tvoj skrbniški račun nima gesla: vsak v omrežju se lahko prijavi z njim.", setPassword: "Nastavi geslo",
+  signInFresh: "Prvi zagon: prijavi se kot Admin, brez gesla.",
   offline: "Ni povezave s strežnikom. Poskušam znova …", viewOnlyNote: "Samo ogled",
   ordersHint: "Povleci sklop v delovno cono. Klikni naročilo, da vidiš vse njegove sklope.", ordersHintView: "Klikni naročilo, da vidiš vse njegove sklope.",
   searchOrders: "Naročilo, sklop ali št. risbe", addOrder: "Dodaj naročilo iz KOS", noOrders: "V hali še ni naročil.", noMatch: "Ni zadetkov.",

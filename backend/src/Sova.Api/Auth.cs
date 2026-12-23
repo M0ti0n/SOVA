@@ -82,8 +82,8 @@ public static class Auth
         {
             await using var c = await ds.OpenConnectionAsync();
             var u = x.User.Identity?.IsAuthenticated == true ? await Find(c, Id(x.User)) : null;
-            // the first start: the page says how to sign in
-            var fresh = await c.One<bool>("SELECT EXISTS (SELECT 1 FROM app_user WHERE name = $1 AND role = 'admin' AND password_hash IS NULL)", DefaultAdmin);
+            // until the first sign-in the page says how to; after it nobody is told that this account may have no password
+            var fresh = await c.One<bool>("SELECT EXISTS (SELECT 1 FROM app_user WHERE name = $1 AND role = 'admin' AND password_hash IS NULL AND last_sign_in_at IS NULL)", DefaultAdmin);
             return Results.Ok(new { user = u is null ? null : View(u), fresh, version = Program.Version });
         });
 

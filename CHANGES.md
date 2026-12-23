@@ -8,6 +8,7 @@
 - **`update.sh`** comes with SOVA (`/opt/sova/update.sh`): `--check` tells the version and lists all of them, without anything it
   updates, with a version number it goes to that one, also back. It puts the matching database back when an older version needs
   it, after asking, and returns to the version before when the new one does not start
+- No more reminder that the admin has no password; after the first sign-in the sign-in page no longer says how to get in
 - The installer no longer lets Ubuntu restart other programs on the server after it installs a package
 - DWG: uses the converter GNEZDO's `dwg-converter.sh` has set up on the same server
 - Links into KOS open on the address KOS has in the settings, also after it changes

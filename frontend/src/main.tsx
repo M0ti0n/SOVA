@@ -125,7 +125,6 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
           <span className="user">{me.name}</span>
         </header>
         {lost && <p className="band">{t("offline")}</p>}
-        {me.role === "admin" && !me.hasPassword && view !== "settings" && <p className="band">{t("adminNoPassword")} <button className="lnk" onClick={() => setView("settings")}>{t("setPassword")}</button></p>}
         {view === "settings" ? <Settings version={p.version} reload={reloadUser} /> : (
           <div id="body">
             <nav id="rail" aria-label={t("orders")}>{(["orders", "people", "watch"] as const).map((k) => <button key={k} aria-pressed={panel === k} onClick={() => setPanel(k)}><Icon n={k} />{t(k)}{k === "watch" && reds > 0 && <b>{reds}</b>}</button>)}</nav>
