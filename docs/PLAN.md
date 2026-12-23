@@ -127,6 +127,19 @@ its own database.
 3. A phone and tablet view for the dispatcher walking the floor
 4. Watch rules, then the AI agent
 
+## Ideas from an open-source ERP's manufacturing module (not decided)
+
+Ideas only, no code taken.
+
+1. **Priority star** on an order. Starred orders come first in the order list and in every zone.
+2. **Stop a zone with a reason**: machine fault, no material, no people. It shows on the floor and in Watch.
+3. **Report a problem** on a sklop, drawing or part: what is wrong, a photo, send back for rework.
+4. **QR code on the printed drawing.** Scanning it with a phone opens that drawing in SOVA.
+5. **Undo** right after a move or a confirmation.
+6. **Outside work**: a zone for parts that are away, for example for galvanizing or machining at another company.
+
+Left out on purpose: planning by dates, time and performance per worker, machine efficiency figures, costs, stock.
+
 ## Open questions
 
 1. Which zones does the hall have, and where?
