@@ -35,12 +35,12 @@ The same machine can be ordered in different ways, so every order has a delivery
 
 | Delivery | Final assembly | Hardware (bolts, bearings, electrical components) |
 |---|---|---|
-| Assembled, hardware from customer | yes | SOVA waits for it to arrive from the customer |
-| Assembled, hardware from us | yes | SOVA waits for it to be in stock |
-| Welded parts only | no, the customer assembles | not needed, shown but never waited for |
+| Assembled, hardware from customer | yes | reminder only |
+| Assembled, hardware from us | yes | reminder only |
+| Welded parts only | no, the customer assembles | not needed, no reminder |
 
-Hardware never holds back preassembly or welding. It is needed only before final assembly, and SOVA warns about it
-while the sklop is still in welding.
+**Hardware never blocks anything.** At most there is one reminder per order, while its sklopi are in welding or final
+assembly. The dispatcher can dismiss it for that order, and turn it on again in the order's panel.
 
 KOS does not know the delivery type, so the dispatcher chooses it when picking the order.
 
