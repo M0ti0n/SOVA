@@ -6,6 +6,10 @@
   card, one drawing, or tick a few. From the final assembly on the sklop goes together, and SOVA says which drawings are missing
 - **Your own stages:** Settings → Koraki dela. Add, rename, reorder and remove them, choose a picture, and say whether drawings
   go through singly or the sklop together. Painting now comes after the assembly
+- **The route comes from the bill of materials:** sheet metal goes to nesting, cutting, bending, preassembly and welding; pipes and
+  bars go to the new stage Žaga (saw); a drawing with both is at the laser and at the saw at once. The rules are in Koraki dela.
+  Drag a whole sklop, and only the drawings that go there move
+- A stage a drawing does not need is taken off its route with one click ("Ni potrebno") while it is moved
 - **What comes next:** a zone lists the drawings on their way to it, by priority, and which could start now
 - **How much fits:** a zone can have room for so many drawings (or sklopi); SOVA asks before it gets too full, and warns after
 - The table (Potek) opens each sklop into its drawings

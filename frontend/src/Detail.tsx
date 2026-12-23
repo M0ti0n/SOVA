@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, type Ev, type Item } from "./api";
-import { Bar, Card, itemState, Prio, Progress, StepButtons } from "./Bits";
+import { Bar, Card, itemState, Prio, Progress, SawnButton, StepButtons } from "./Bits";
 import { useSova } from "./ctx";
 import { DrawingDialog, OrderDialog, RouteDialog } from "./Dialogs";
-import { average, eventText, groups, isFull, itemName, okN, orderOf, partsD, partsN, pName, sklopOf, skipped, when, zoneName, zoneOf, type Group } from "./logic";
+import { average, eventText, groups, isParts, itemName, okN, orderOf, partsD, partsN, pName, sklopOf, skipped, stageParts, when, zoneName, zoneOf, type Group } from "./logic";
 
 /** The drawings of a sklop in one place. With some of them ticked, everything below is about those; otherwise about all. */
 export function Detail({ g }: { g: Group }) {
@@ -23,6 +23,7 @@ export function Detail({ g }: { g: Group }) {
           <button className={`dwg${d.ok ? " ok" : ""}`} data-c={i.id} onClick={() => open(<DrawingDialog id={d.id} />, true)}><b>{d.no}</b><span>{d.name}</span><em className={c}>{x}</em><Bar x={d.ok ? 1 : d.n ? d.d / d.n : 0} color={o.color} /></button></div>)); })}</div>
       <div className="acts">
         <StepButtons items={l} />
+        <SawnButton items={l} />
         {can && <label className="send">{some.length ? t("sendSome", { n: some.length }) : t("sendTo")}<select value="" onChange={(e) => { const v = e.target.value; if (v) move(ids, v === "-" ? null : s.zones.find((x) => x.id === +v)!); }}>
           <option value="">{z ? t("nowIn", { z: zoneName(s, z) }) : t("chooseZone")}</option>{s.zones.filter((x) => x.id !== g.zoneId).map((x) => <option key={x.id} value={x.id}>{zoneName(s, x)}</option>)}{z && <option value="-">{t("backToList")}</option>}</select></label>}
       </div>
@@ -42,8 +43,8 @@ function Steps({ l }: { l: Item[] }) {
     <ol className="steps">{route.map((x) => {
       const has = l.filter((i) => i.route.includes(x)), done = has.filter((i) => i.done[x]), sk = has.some((i) => skipped(i, k).includes(x));
       const c = done.length === has.length ? "d" : sk ? "s" : x === k ? "n" : "", of = n > 1 ? `${done.length}/${has.length}` : "";
-      const state = () => (x === "cut" && !l.every(isFull) ? t("nCut", { d: l.reduce((a, i) => a + partsD(i), 0), n: l.reduce((a, i) => a + partsN(i), 0) }) : of ? `${t("ready")} ${of}` : t(l[0].state === "work" ? "working" : "waiting"));
-      return <li key={x} className={c}><b>{pName(t, s, x)}</b><small>{c === "d" ? t("done", { d: when(done.map((i) => i.done[x]).sort().at(-1)!) }) : c === "s" ? t("skippedLong") : c === "n" ? t("inZone", { z: z!.name, s: state() }) : x === "post" && o.delivery === "open" ? t("notDecided") : done.length ? `${t("ready")} ${of}` : t("notYet")}</small></li>;
+      const state = () => (isParts(x) ? t("nCut", { d: stageParts(has, x)[0], n: stageParts(has, x)[1] }) : of ? `${t("ready")} ${of}` : t(l[0].state === "work" ? "working" : "waiting"));
+      return <li key={x} className={c}><b>{pName(t, s, x)}</b><small>{c === "d" ? t("done", { d: when(done.map((i) => i.done[x]).sort().at(-1)!) }) : c === "s" ? t("skippedLong") : c === "n" ? t("inZone", { z: z!.name, s: state() }) : isParts(x) && stageParts(has, x)[0] ? t("nCut", { d: stageParts(has, x)[0], n: stageParts(has, x)[1] }) : x === "post" && o.delivery === "open" ? t("notDecided") : done.length ? `${t("ready")} ${of}` : t("notYet")}</small></li>;
     })}</ol>
   );
 }

@@ -12,6 +12,11 @@
 - **The stages are the user's own** (table `stage`, Settings → Koraki dela): names, order, whether drawings go through singly
   or the sklop together, whether complete drawings are needed, and whether new drawings get the stage. Nesting, cutting, final
   assembly and dispatch mean something to the program, so they cannot be deleted.
+- **Nobody types routes in.** Each stage has a rule (all drawings, those with sheet metal, those with sawn parts, none), and the
+  bill of materials from KOS decides: kind B is sheet metal, kind A is sawn. The usual ways, as the owner described them: sheet
+  metal: nesting → laser or plasma → press brake → preassembly → welding → storage or assembly; pipes, flat bar, bar: saw, and
+  on from there. With both, the card goes the way of the sheet metal and the saw works beside it. Exceptions are settled while
+  moving: "not needed" takes the stage off the route.
 - **Every drawing has a route**, the list of stages it passes. Leaving a stage needs its checkpoint. It can be
   skipped, but the skip stays visible. A single piece that belongs to no other drawing gets no preassembly and welding.
 - **Zones show what comes next** (a queue worked out from routes and priority) and **how much fits**, counted in drawings, or

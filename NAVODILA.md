@@ -106,11 +106,24 @@ in jim izbereš sliko. Potem v hali z **Uredi halo** dodaš cono za nov korak. Z
 
 * **Kako gre skozi:** vsaka risba zase (razrez, varjenje) ali cel sklop skupaj (montaža, barvanje, kontrola, odprema).
 * **Potrebuje kompletne risbe:** SOVA opozori, če risbi še manjkajo deli.
-* **Na poti novih risb:** korak dobi vsaka nova risba. Brez pločevine izpusti gnezdenje, samostojna risba z enim samim kosom
-  izpusti predmontažo in varjenje.
+* **Kdo gre sem:** vse risbe, risbe s pločevino, risbe s cevmi in profili ali nihče sam od sebe (samo ročno).
+
+**Poti ni treba vpisovati.** SOVA jo določi sama iz kosovnice v KOS:
+
+| Risba ima | Običajna pot |
+|---|---|
+| samo pločevino | Gnezdenje → Razrez → Krivljenje → Predmontaža → Varjenje → montaža |
+| cevi, ploščato, profile | Žaga → Predmontaža → Varjenje → montaža |
+| oboje | na razrezu in na žagi **hkrati**, skupaj od predmontaže naprej |
+| en sam kos | brez predmontaže in varjenja |
+
+* **Izjeme uredi med delom:** risbo povleci, kamor res gre. Če SOVA vpraša po koraku, ki ga ni bilo, izberi **Ni potrebno**
+  (korak izgine s poti) ali **Preskoči** (moral bi biti narejen, ostane rdeče opozorilo).
+* Ko povlečeš cel sklop, gredo zraven samo risbe, ki imajo ta korak na poti. Za ostale SOVA pove, da so ostale.
+* **Žaga** pod **Prihaja** vidi vse cevi in profile, tudi risb, ki so ravno na laserju. Potrdi jih z **Potrdi nažagano**.
 
 **Uporabi za risbe, ki še niso začete** da to pot tudi risbam naročil, ki so že v seznamu, a še niso v delu. Gnezdenja,
-razreza, končne montaže in odpreme ni mogoče odstraniti, lahko pa jih preimenuješ ali izpustiš s poti.
+razreza, žage, končne montaže in odpreme ni mogoče odstraniti, lahko pa jih preimenuješ ali izpustiš s poti.
 
 ## Risbe
 

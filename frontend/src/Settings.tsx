@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, type Role, type Stage, type User } from "./api";
+import { api, RULES, type Role, type Rule, type Stage, type User } from "./api";
 import { useSova } from "./ctx";
 import { History } from "./Detail";
 import { device, INPUTS, setDevice, SIZES } from "./device";
@@ -94,11 +94,11 @@ function Stages() {
         <tbody>{s.stages.map((x, n) => (
           <tr key={x.id}>
             <td><span className="inl"><button className="btn sm_" disabled={!n} aria-label={t("earlier", { n: x.name })} onClick={() => void act("stage.move", { id: x.id, by: -1 })}>▲</button><button className="btn sm_" disabled={n === last} aria-label={t("later", { n: x.name })} onClick={() => void act("stage.move", { id: x.id, by: 1 })}>▼</button></span></td>
-            <td><span className="inl ic"><Icon n={x.icon} /><b>{x.name}</b></span></td>
+            <td><span className="inl ic"><Icon n={x.icon} /><b>{x.name}</b>{x.rule !== "never" && !s.zones.some((z) => z.kind === x.key) && <small>{t("noZone")}</small>}</span></td>
             <td data-l={t("goes")}><select aria-label={`${t("goes")}: ${x.name}`} value={x.whole ? "1" : ""} onChange={(e) => void act("stage.set", { id: x.id, whole: !!e.target.value })}><option value="">{t("goesOwn")}</option><option value="1">{t("goesWhole")}</option></select></td>
             <td data-l={t("needsFull")}><label className="chk"><input type="checkbox" aria-label={`${t("needsFull")}: ${x.name}`} checked={x.ready} onChange={(e) => void act("stage.set", { id: x.id, ready: e.target.checked })} />{t(x.ready ? "yes" : "no")}</label></td>
-            <td data-l={t("inRoute")}><label className="chk"><input type="checkbox" aria-label={`${t("inRoute")}: ${x.name}`} checked={x.usual} onChange={(e) => void act("stage.set", { id: x.id, usual: e.target.checked })} />{t(x.usual ? "yes" : "no")}</label></td>
-            <td><span className="inl"><button className="btn sm_" aria-label={t("editX", { n: x.name })} onClick={() => open(<StageDialog x={x} />)}>{t("edit")}</button>{!["nest", "cut", "post", "ship"].includes(x.key) && <button className="btn sm_ bad" aria-label={t("removeX", { n: x.name })} onClick={() => ask(t("removeStageQ", { n: x.name }), t("removeStageT"), [[t("remove"), () => void act("stage.delete", { id: x.id })], [t("cancel"), () => {}]])}>{t("remove")}</button>}</span></td>
+            <td data-l={t("inRoute")}><select aria-label={`${t("inRoute")}: ${x.name}`} value={x.rule} onChange={(e) => void act("stage.set", { id: x.id, rule: e.target.value })}>{RULES.map((k) => <option key={k} value={k}>{t(`ru.${k}`)}</option>)}</select></td>
+            <td><span className="inl"><button className="btn sm_" aria-label={t("editX", { n: x.name })} onClick={() => open(<StageDialog x={x} />)}>{t("edit")}</button>{!["nest", "cut", "saw", "post", "ship"].includes(x.key) && <button className="btn sm_ bad" aria-label={t("removeX", { n: x.name })} onClick={() => ask(t("removeStageQ", { n: x.name }), t("removeStageT"), [[t("remove"), () => void act("stage.delete", { id: x.id })], [t("cancel"), () => {}]])}>{t("remove")}</button>}</span></td>
           </tr>))}</tbody>
       </table></div>
       <div className="row"><button className="btn main" onClick={() => open(<StageDialog />)}>+ {t("addStage")}</button>
@@ -109,15 +109,15 @@ function Stages() {
 }
 
 function StageDialog({ x }: { x?: Stage }) {
-  const { t, act } = useSova(), [name, setName] = useState(x?.name ?? ""), [icon, setIcon] = useState(x?.icon ?? "blast"), [whole, setWhole] = useState(x?.whole ?? false), [ready, setReady] = useState(x?.ready ?? false), [usual, setUsual] = useState(x?.usual ?? false);
-  const v = { name, icon, whole, ready, usual };
+  const { t, act } = useSova(), [name, setName] = useState(x?.name ?? ""), [icon, setIcon] = useState(x?.icon ?? "blast"), [whole, setWhole] = useState(x?.whole ?? false), [ready, setReady] = useState(x?.ready ?? false), [rule, setRule] = useState<Rule>(x?.rule ?? "never");
+  const v = { name, icon, whole, ready, rule };
   return (
     <Form title={x ? x.name : t("addStage")} save={() => (x ? act("stage.set", { id: x.id, ...v }) : act("stage.add", v))}>
       <label>{t("name")}<input autoFocus required maxLength={40} value={name} placeholder={t("stagePh")} onChange={(e) => setName(e.target.value)} /></label>
       <div className="icons" role="group" aria-label={t("icon")}>{STAGE_ICONS.map((k) => <button key={k} type="button" aria-pressed={k === icon} aria-label={k} onClick={() => setIcon(k)}><Icon n={k} /></button>)}</div>
       <label>{t("goes")}<select value={whole ? "1" : ""} onChange={(e) => setWhole(!!e.target.value)}><option value="">{t("goesOwn")}</option><option value="1">{t("goesWhole")}</option></select></label>
       <label className="chk"><input type="checkbox" checked={ready} onChange={(e) => setReady(e.target.checked)} />{t("needsFull")}</label>
-      <label className="chk"><input type="checkbox" checked={usual} onChange={(e) => setUsual(e.target.checked)} />{t("inRoute")}</label>
+      <label>{t("inRoute")}<select value={rule} onChange={(e) => setRule(e.target.value as Rule)}>{RULES.map((k) => <option key={k} value={k}>{t(`ru.${k}`)}</option>)}</select></label>
     </Form>
   );
 }

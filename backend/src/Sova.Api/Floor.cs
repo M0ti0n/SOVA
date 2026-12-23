@@ -9,18 +9,27 @@ namespace Sova.Api;
 public sealed class Floor(NpgsqlDataSource ds, Live live)
 {
     /// <summary>A stage of work, set by the user. Whole: the sklop goes through it together. Ready: it needs complete drawings.
-    /// Usual: new drawings have it in their route.</summary>
-    public sealed record Stage(long Id, string Key, string Name, string Icon, bool Whole, bool Ready, bool Usual);
-    /// <summary>Stages the program itself knows: parts are confirmed in nesting and cutting, the order's choice adds or drops the
+    /// Rule: which new drawings have it in their route: all, sheet (metal), sawn (parts), never.</summary>
+    public sealed record Stage(long Id, string Key, string Name, string Icon, bool Whole, bool Ready, string Rule);
+    /// <summary>Stages the program itself knows: parts are confirmed in cutting and sawing, the order's choice adds or drops the
     /// assembly, and dispatch is the end. They cannot be deleted.</summary>
-    private static readonly string[] Fixed = ["nest", "cut", "post", "ship"];
-    public static Task<List<Stage>> StagesAsync(NpgsqlConnection c) => c.Rows("SELECT id, key, name, icon, whole, ready, usual FROM stage ORDER BY sort, id",
-        r => new Stage(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.GetBoolean(5), r.GetBoolean(6)));
+    private static readonly string[] Fixed = ["nest", "cut", "saw", "post", "ship"];
+    private static readonly string[] Rules = ["all", "sheet", "sawn", "never"];
+    public static Task<List<Stage>> StagesAsync(NpgsqlConnection c) => c.Rows("SELECT id, key, name, icon, whole, ready, rule FROM stage ORDER BY sort, id",
+        r => new Stage(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.GetBoolean(5), r.GetString(6)));
 
-    /// <summary>The usual route of a drawing, as far as its parts tell: without plates nothing is nested, and a single piece is
-    /// not put together with anything. The user changes it for each drawing.</summary>
-    public static string[] UsualRoute(List<Stage> stages, string delivery, int plates, int made, bool single) =>
-        [.. stages.Where(s => s.Usual && !(s.Key == "nest" && plates == 0 && made > 0) && !(s.Key is "pre" or "weld" && single) && !(s.Key == "post" && delivery == "weld")).Select(s => s.Key)];
+    /// <summary>What the bill of materials of a drawing says. Single: one made piece that belongs to no other drawing.</summary>
+    public readonly record struct Made(int Sheet, int Sawn, int Unknown, bool HasBom, bool Single)
+    {
+        /// <summary>A drawing nothing is known about is taken for sheet metal; one made only of other drawings has nothing to cut.</summary>
+        public bool IsSheet => Sheet > 0 || Sawn == 0 && (Unknown > 0 || !HasBom);
+    }
+
+    /// <summary>The usual route of a drawing, by the rules of the stages and what it is made of. A single piece is not put together
+    /// with anything. The user changes it where needed.</summary>
+    public static string[] UsualRoute(List<Stage> stages, string delivery, Made m) =>
+        [.. stages.Where(s => s.Rule switch { "all" => true, "sheet" => m.IsSheet, "sawn" => m.Sawn > 0, _ => false }
+            && !(s.Key is "pre" or "weld" && m.Single) && !(s.Key == "post" && delivery == "weld")).Select(s => s.Key)];
 
     /// <summary>Where a stage belongs in a route: before the first one that comes later.</summary>
     private static void Insert(List<string> route, string key, List<Stage> stages)
@@ -69,7 +78,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
             "hall.add" => HallAdd, "hall.set" => HallSet, "hall.delete" => HallDelete,
             "zone.add" => ZoneAdd, "zone.set" => ZoneSet, "zone.stop" => ZoneStop, "zone.delete" => ZoneDelete,
             "person.add" => PersonAdd, "person.rename" => PersonRename, "person.delete" => PersonDelete, "person.zone" => PersonZone, "person.absence" => PersonAbsence,
-            "item.move" => ItemMove, "item.start" => ItemStart, "item.confirm" => ItemConfirm, "item.place" => ItemPlace, "item.route" => ItemRoute,
+            "item.move" => ItemMove, "item.start" => ItemStart, "item.confirm" => ItemConfirm, "item.sawn" => ItemSawn, "item.place" => ItemPlace, "item.route" => ItemRoute,
             "stage.add" => StageAdd, "stage.set" => StageSet, "stage.move" => StageMove, "stage.delete" => StageDelete, "stage.apply" => StageApply,
             "order.set" => OrderSet, "order.archive" => OrderArchive,
             "parts.done" => PartsDone, "part.kind" => PartKind, "drawing.confirm" => DrawingConfirm,
@@ -261,7 +270,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         var name = StageName(a);
         var last = a.Stages.FindIndex(s => s.Whole);   // before the stages of the whole sklop, or at the end when it is one of them
         var id = await a.C.One<long>("SELECT nextval(pg_get_serial_sequence('stage', 'id'))");
-        await a.C.Exec("INSERT INTO stage (id, key, name, icon, sort, whole, ready, usual) VALUES ($1, 's' || $1, $2, $3, 0, $4, $5, $6)", id, name, Icon(a) ?? "mach", a.Flag("whole"), a.Flag("ready"), a.Flag("usual"));
+        await a.C.Exec("INSERT INTO stage (id, key, name, icon, sort, whole, ready, rule) VALUES ($1, 's' || $1, $2, $3, 0, $4, $5, $6)", id, name, Icon(a) ?? "mach", a.Flag("whole"), a.Flag("ready"), a.Has("rule") ? a.OneOf("rule", Rules) : "never");
         var ship = a.Stages.FindIndex(s => s.Key == "ship");
         var at = a.Flag("whole") || last < 0 ? (ship < 0 ? a.Stages.Count : ship) : last;
         await Sort(a, [.. a.Stages.Take(at).Select(s => s.Id), id, .. a.Stages.Skip(at).Select(s => s.Id)]);
@@ -276,8 +285,8 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
     private static async Task StageSet(Act a)
     {
         var s = GetStage(a);
-        await a.C.Exec("UPDATE stage SET name = $2, icon = $3, whole = $4, ready = $5, usual = $6 WHERE id = $1", s.Id, a.Has("name") ? StageName(a, s.Id) : s.Name, Icon(a) ?? s.Icon,
-            a.Has("whole") ? a.Flag("whole") : s.Whole, a.Has("ready") ? a.Flag("ready") : s.Ready, a.Has("usual") ? a.Flag("usual") : s.Usual);
+        await a.C.Exec("UPDATE stage SET name = $2, icon = $3, whole = $4, ready = $5, rule = $6 WHERE id = $1", s.Id, a.Has("name") ? StageName(a, s.Id) : s.Name, Icon(a) ?? s.Icon,
+            a.Has("whole") ? a.Flag("whole") : s.Whole, a.Has("ready") ? a.Flag("ready") : s.Ready, a.Has("rule") ? a.OneOf("rule", Rules) : s.Rule);
         a.Args["stage"] = a.Text("name", 40) ?? s.Name;
     }
 
@@ -308,11 +317,11 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
     private static async Task StageApply(Act a)
     {
         var all = await a.C.Rows("""
-            SELECT i.id, o.delivery, count(p.id) FILTER (WHERE p.kind = 'L'), count(p.id) FILTER (WHERE p.kind IN ('L', 'S', 'X')), d.single FROM item i
+            SELECT i.id, o.delivery, count(p.id) FILTER (WHERE p.kind = 'L'), count(p.id) FILTER (WHERE p.kind = 'S'), count(p.id) FILTER (WHERE p.kind = 'X'), d.has_bom, d.single FROM item i
             JOIN ord o ON o.id = i.ord_id AND NOT o.archived JOIN drawing d ON d.item_id = i.id LEFT JOIN part p ON p.drawing_id = d.id
             WHERE i.zone_id IS NULL AND i.done = '{}' GROUP BY i.id, o.delivery, d.id
-            """, r => (Id: r.GetInt64(0), Delivery: r.GetString(1), Plates: (int)r.GetInt64(2), Made: (int)r.GetInt64(3), Single: r.GetBoolean(4)));
-        foreach (var i in all) await a.C.Exec("UPDATE item SET route = $2 WHERE id = $1", i.Id, UsualRoute(a.Stages, i.Delivery, i.Plates, i.Made, i.Single));
+            """, r => (Id: r.GetInt64(0), Delivery: r.GetString(1), Made: new Made((int)r.GetInt64(2), (int)r.GetInt64(3), (int)r.GetInt64(4), r.GetBoolean(5), r.GetBoolean(6))));
+        foreach (var i in all) await a.C.Exec("UPDATE item SET route = $2 WHERE id = $1", i.Id, UsualRoute(a.Stages, i.Delivery, i.Made));
         a.Args["n"] = all.Count;
     }
 
@@ -366,6 +375,13 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         if (l.Count == 0) return;
         a.Args["from"] = Names(l.Select(i => i.ZoneName)); a.Args["to"] = z?.Name;
 
+        // not needed here at all: off the route, instead of skipped
+        if (a.Has("drop"))
+        {
+            var drop = a.List("drop", e => e.ValueKind == JsonValueKind.String ? e.GetString()! : "").Where(x => x != z?.Kind).ToList();
+            foreach (var i in l) { i.Route.RemoveAll(drop.Contains); foreach (var x in drop) i.Done.Remove(x); await Save(a, i); }
+            a.Args["dropped"] = Names(drop.Select(x => a.Stages.Find(y => y.Key == x)?.Name));
+        }
         if (a.Flag("confirm")) foreach (var i in l) if (i.Kind is { } k && i.Route.Contains(k) && i.Done.TryAdd(k, DateTime.UtcNow)) { a.Args["confirmed"] = k; await Save(a, i); }
         // assembled here or not: said now, or decided by taking it to the assembly
         var decide = a.Text("delivery") is not null ? a.OneOf("delivery", "asm", "weld") : z?.Kind == "post" && l[0].Delivery == "open" ? "asm" : null;
@@ -384,7 +400,8 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
                     var at = from is not null && i.Route.Contains(from) ? i.Route.IndexOf(from) : i.Route.FindLastIndex(s => i.Done.ContainsKey(s));
                     i.Route.Insert(at + 1, z.Kind);
                 }
-                foreach (var s in i.Route.Skip(i.Route.IndexOf(z.Kind))) i.Done.Remove(s);   // from here on it is done again
+                foreach (var s in i.Route.Skip(i.Route.IndexOf(z.Kind)))
+                    if (!(s == "saw" && z.Kind != "saw" && i.Route.Contains("cut"))) i.Done.Remove(s);   // from here on it is done again; sawing goes on beside the cutting
                 if (z.Kind == "cut" && i.Route.Contains("nest")) i.Done.TryAdd("nest", DateTime.UtcNow);   // nothing is cut before it is nested
                 if (Park(from) && i.Hold?.Step == z.Kind) i.State = i.Hold.State;             // back from storage: goes on where it stopped
             }
@@ -404,13 +421,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
     {
         var l = (await GetItems(a)).Where(i => i.Kind is { } k && i.Route.Contains(k)).ToList();
         if (l.Count == 0) throw new Refused("cannotConfirm");
-        var cut = l.Where(i => i.Kind == "cut").Select(i => i.Id).ToArray();
-        if (cut.Length > 0)
-        {
-            var open = await a.C.Rows("SELECT p.id FROM part p JOIN drawing d ON d.id = p.drawing_id WHERE d.item_id = ANY($1) AND p.kind IN ('L', 'S', 'X') AND NOT p.done", r => r.GetInt64(0), cut);
-            if (open.Count > 0 && !a.Flag("all")) throw new Refused("partsOpen", new { n = open.Count });
-            if (open.Count > 0) { await a.C.Exec("UPDATE part SET done = true, done_by = $2, done_at = now() WHERE id = ANY($1)", open.ToArray(), a.Who.Name); a.Args["parts"] = open.Count; }
-        }
+        await PartsOf(a, [.. l.Where(i => i.Kind is "cut" or "saw").Select(i => (i, i.Kind!))]);
         foreach (var i in l)
         {
             if (i.Kind == "cut" && i.Route.Contains("nest")) i.Done.TryAdd("nest", DateTime.UtcNow);
@@ -418,6 +429,31 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
             await Save(a, i);
         }
         a.Args["step"] = l[0].Kind; a.Args["stepName"] = Names(l.Select(i => a.Stages.Find(s => s.Key == i.Kind)?.Name));
+    }
+
+    /// <summary>The parts of these drawings that belong to cutting or sawing: refused while some are open, unless "all" confirms them.</summary>
+    private static async Task PartsOf(Act a, List<(Item I, string Stage)> l)
+    {
+        var open = new List<long>();
+        foreach (var (i, stage) in l)
+            open.AddRange(await a.C.Rows("""
+                SELECT p.id FROM part p JOIN drawing d ON d.id = p.drawing_id
+                WHERE d.item_id = $1 AND NOT p.done AND p.kind IN ('L', 'S', 'X') AND (NOT $2 @> ARRAY['cut', 'saw'] OR ($3 = 'saw') = (p.kind = 'S'))
+                """, r => r.GetInt64(0), i.Id, i.Route.ToArray(), stage));
+        if (open.Count == 0) return;
+        if (!a.Flag("all")) throw new Refused("partsOpen", new { n = open.Count });
+        await a.C.Exec("UPDATE part SET done = true, done_by = $2, done_at = now() WHERE id = ANY($1)", open.ToArray(), a.Who.Name);
+        a.Args["parts"] = open.Count;
+    }
+
+    /// <summary>The pipes and bars of these drawings are sawn, wherever the drawings are: the saw works beside the laser.</summary>
+    private static async Task ItemSawn(Act a)
+    {
+        var l = (await GetItems(a)).Where(i => i.Route.Contains("saw") && !i.Done.ContainsKey("saw")).ToList();
+        if (l.Count == 0) throw new Refused("cannotConfirm");
+        await PartsOf(a, [.. l.Select(i => (i, "saw"))]);
+        foreach (var i in l) { i.Done.TryAdd("saw", DateTime.UtcNow); await Save(a, i); }
+        a.Args["step"] = "saw"; a.Args["stepName"] = a.Stages.Find(s => s.Key == "saw")?.Name;
     }
 
     private static async Task ItemPlace(Act a)
@@ -475,7 +511,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
             }
             else
             {
-                if (i.Route.Contains("post") || v == "open" && !a.Stages[post].Usual) continue;
+                if (i.Route.Contains("post") || v == "open" && a.Stages[post].Rule != "all") continue;
                 Insert(i.Route, "post", a.Stages);
             }
             await Save(a, i);
@@ -520,6 +556,9 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         var i = await OfDrawing(a, p.D);
         await a.C.Exec("UPDATE part SET kind = $2 WHERE id = $1", id, kind);
         a.Args["pos"] = p.Pos; a.Args["kind"] = kind;
+        // sheet metal needs cutting, pipes and bars the saw
+        foreach (var s in a.Stages.Where(s => s.Key is "nest" or "cut" && kind == "L" || s.Key == "saw" && kind == "S"))
+            if (s.Rule is "sheet" or "sawn" && !i.Route.Contains(s.Key)) { Insert(i.Route, s.Key, a.Stages); await Save(a, i); }
         await AfterParts(a, i);
     }
 
@@ -532,14 +571,18 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         await AfterParts(a, i);
     }
 
-    /// <summary>Cutting is done when every part is; it opens again when a part is taken back before the card moved on.</summary>
+    /// <summary>Cutting and sawing are done when their parts are; they open again when a part is taken back, until the drawing is
+    /// somewhere that needs it complete.</summary>
     private static async Task AfterParts(Act a, Item i)
     {
-        if (!i.Route.Contains("cut")) return;
-        var ok = await a.C.One<bool>($"SELECT bool_and({State.Complete}) FROM drawing d WHERE d.item_id = $1", i.Id);
         var changed = false;
-        if (ok) { foreach (var s in new[] { "nest", "cut" }) if (i.Route.Contains(s)) changed |= i.Done.TryAdd(s, DateTime.UtcNow); }
-        else if (i.Kind is null or "nest" or "cut") changed = i.Done.Remove("cut");
+        foreach (var s in new[] { "cut", "saw" })
+        {
+            if (!i.Route.Contains(s)) continue;
+            var ok = await a.C.One<bool>("SELECT bool_and(d.confirmed OR (d.has_bom AND NOT parts_open(d.id, $2, $3))) FROM drawing d WHERE d.item_id = $1", i.Id, i.Route.ToArray(), s);
+            if (ok) { changed |= i.Done.TryAdd(s, DateTime.UtcNow); if (s == "cut" && i.Route.Contains("nest")) changed |= i.Done.TryAdd("nest", DateTime.UtcNow); }
+            else if (i.Kind is null || a.Stages.Find(x => x.Key == i.Kind) is { Ready: false }) changed |= i.Done.Remove(s);
+        }
         if (changed) await Save(a, i);
     }
 
@@ -552,7 +595,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         if (await c.Setting("floor.made") is not null) return;
         (string, string, double, double, double, double)[] zones =
         [
-            ("nest", "Gnezdenje", 1.5, 3, 16.5, 27), ("cut", "Laser", 19.5, 3, 25, 27), ("cut", "Plazma", 46, 3, 20.5, 27), ("mach", "Strojna obdelava", 68, 3, 30.5, 27),
+            ("nest", "Gnezdenje", 1.5, 3, 14, 27), ("cut", "Laser", 17, 3, 20, 27), ("cut", "Plazma", 38.5, 3, 16, 27), ("saw", "Žaga", 56, 3, 13, 27), ("bend", "Krivljenje", 70.5, 3, 13, 27), ("mach", "Strojna obdelava", 85, 3, 13.5, 27),
             ("pre", "Predmontaža", 1.5, 38, 24, 29), ("weld", "Varjenje 1", 27, 38, 25, 29), ("weld", "Varjenje 2", 53.5, 38, 21, 29), ("post", "Končna montaža", 76, 38, 22.5, 59),
             ("ship", "Odprema", 1.5, 71, 17, 26), ("store", "Skladišče", 19.5, 71, 18, 26), ("out", "Zunaj", 38.5, 71, 16.5, 26), ("exit", "Izhodna kontrola", 56, 71, 18.5, 26),
         ];

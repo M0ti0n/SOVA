@@ -1,13 +1,15 @@
-/** a stage of work, set by the user; whole: the sklop goes together; ready: needs complete drawings; usual: new drawings have it */
-export interface Stage { id: number; key: string; name: string; icon: string; whole: boolean; ready: boolean; usual: boolean }
+/** a stage of work, set by the user; whole: the sklop goes together; ready: needs complete drawings; rule: which new drawings have it in their route */
+export type Rule = "all" | "sheet" | "sawn" | "never";
+export const RULES: Rule[] = ["all", "sheet", "sawn", "never"];
+export interface Stage { id: number; key: string; name: string; icon: string; whole: boolean; ready: boolean; rule: Rule }
 /** a building; x, y, w, h in percent of the site */
 export interface Hall { id: number; name: string; x: number; y: number; w: number; h: number }
 export interface Zone { id: number; hallId: number; kind: string; name: string; x: number; y: number; w: number; h: number; stop: string | null; note: string; capacity: number | null }
 export interface Person { id: number; name: string; zoneId: number | null; absKind: string | null; absFrom: string | null; absTo: string | null }
 export type Delivery = "open" | "asm" | "weld";
 export interface Order { id: number; number: string; name: string; customer: string; color: string; priority: number; delivery: Delivery; hwReminder: boolean; due: string | null; url: string; syncedAt: string }
-/** n parts to cut or saw, d of them done; hw pieces of hardware, hwd of them here */
-export interface Drawing { id: number; no: string; name: string; qty: number; parent: string; bom: boolean; confirmed: boolean; n: number; d: number; l: number; hw: number; hwd: number; ok: boolean }
+/** n parts to cut or saw, d of them done; s of the n are sawn (pipes, bars), sd of them done; hw pieces of hardware, hwd of them here */
+export interface Drawing { id: number; no: string; name: string; qty: number; parent: string; bom: boolean; confirmed: boolean; n: number; d: number; l: number; s: number; sd: number; hw: number; hwd: number; ok: boolean }
 /** one drawing on its way: where it is, its route, what is done */
 export interface Item { id: number; ordId: number; sklop: string; route: string[]; done: Record<string, string>; zoneId: number | null; location: string; state: "wait" | "work"; since: string; drawings: Drawing[] }
 export interface Ev { id: number; at: string; by: string; act: string; args: Record<string, unknown>; undone: boolean }

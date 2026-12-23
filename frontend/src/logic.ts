@@ -44,19 +44,30 @@ export const cardsIn = (s: State, z: Zone) => groups(inZone(s, z)).sort(first(s)
 export const holds = (s: State, z: Zone, more: Item[] = []) => { const l = [...inZone(s, z), ...more.filter((i) => i.zoneId !== z.id)]; return stageOf(s, z.kind)?.whole ? new Set(l.map((i) => `${i.ordId}|${i.sklop}`)).size : l.length; };
 export const isOver = (s: State, z: Zone) => z.capacity !== null && holds(s, z) > z.capacity;
 
+/** Cutting and sawing: done when the parts are. */
+export const isParts = (k?: string) => k === "cut" || k === "saw";
+/** A drawing with sheet metal and with pipes or bars is at the laser and at the saw at once: its card goes the way of the sheet metal, the saw works beside it. */
+export const isBeside = (i: Item, k: string) => k === "saw" && i.route.includes("cut") && i.route.includes("saw");
+/** The parts of these drawings that belong to cutting or sawing: done, all. */
+export function stageParts(l: Item[], k: string): [number, number] {
+  let a = 0, b = 0;
+  for (const i of l) { const both = i.route.includes("cut") && i.route.includes("saw"); for (const d of i.drawings) { a += !both ? d.d : k === "saw" ? d.sd : d.d - d.sd; b += !both ? d.n : k === "saw" ? d.s : d.n - d.s; } }
+  return [a, b];
+}
+
 /** The next stage of a drawing: the one after where it is, or the first that is not done. */
 export function nextStep(s: State, i: Item): string | undefined {
   const k = zoneOf(s, i)?.kind, at = k && !isPark(k) ? i.route.indexOf(k) : -1;
-  return at >= 0 ? i.route[at + 1] : i.route.find((x) => !i.done[x]);
+  return at >= 0 ? i.route.slice(at + 1).find((x) => !isBeside(i, x)) : i.route.find((x) => !i.done[x] && !isBeside(i, x));
 }
 /** What has this stage still before it, but another one first. */
-export const laterOn = (s: State, z: Zone) => s.items.filter((i) => { const k = zoneOf(s, i)?.kind, n = i.route.indexOf(z.kind); return n >= 0 && !i.done[z.kind] && k !== z.kind && nextStep(s, i) !== z.kind && (!k || isPark(k) || i.route.indexOf(k) < n); }).length;
+export const laterOn = (s: State, z: Zone) => s.items.filter((i) => { if (isBeside(i, z.kind)) return false; const k = zoneOf(s, i)?.kind, n = i.route.indexOf(z.kind); return n >= 0 && !i.done[z.kind] && k !== z.kind && nextStep(s, i) !== z.kind && (!k || isPark(k) || i.route.indexOf(k) < n); }).length;
 /** What comes to a zone next, by priority; able: what could start there now. */
 export function upcoming(s: State, z: Zone): { g: Group; able: Set<number> }[] {
   const st = stageOf(s, z.kind);
   if (!st) return [];
-  const l = s.items.filter((i) => nextStep(s, i) === z.kind && !(i.zoneId === z.id));
-  const can = (i: Item) => { const k = zoneOf(s, i)?.kind; return (!k || isPark(k) || !!i.done[k]) && (!st.ready || isFull(i)); };
+  const l = s.items.filter((i) => i.zoneId !== z.id && (nextStep(s, i) === z.kind || (isBeside(i, z.kind) && !i.done[z.kind])));
+  const can = (i: Item) => { if (isBeside(i, z.kind)) return true; const k = zoneOf(s, i)?.kind; return (!k || isPark(k) || !!i.done[k]) && (!st.ready || isFull(i)); };
   const by = new Map<string, Item[]>();
   for (const i of l) { const k = `${i.ordId}|${i.sklop}`; by.set(k, [...(by.get(k) ?? []), i]); }
   return [...by.values()].map((x) => {
@@ -83,8 +94,8 @@ export const lastOwn = (s: State) => [...s.stages].reverse().find((x) => !x.whol
 
 /** Every step of the route counts the same; nesting and cutting grow with each finished part, a started step counts half. */
 export function progress(i: Item, kind?: string): number {
-  const cut = partsN(i) ? partsD(i) / partsN(i) : 0;
-  return i.route.reduce((n, s) => n + (i.done[s] ? 1 : s === "nest" || s === "cut" ? cut : s === kind && i.state === "work" ? 0.5 : 0), 0) / (i.route.length || 1);
+  const of = (k: string) => { const [a, b] = stageParts([i], k); return b ? a / b : 0; };
+  return i.route.reduce((n, s) => n + (i.done[s] ? 1 : s === "nest" ? of("cut") : isParts(s) ? of(s) : s === kind && i.state === "work" ? 0.5 : 0), 0) / (i.route.length || 1);
 }
 export const average = (s: State, l: Item[]) => (l.length ? l.reduce((a, i) => a + progress(i, zoneOf(s, i)?.kind), 0) / l.length : 0);
 export const orderProgress = (s: State, o: Order) => average(s, itemsOf(s, o));
@@ -97,7 +108,7 @@ export const pct = (x: number) => `${Math.floor(x * 100 + 0.001)} %`;
 /** Steps before the one it is in that nobody confirmed. */
 export function skipped(i: Item, kind?: string): string[] {
   const at = kind ? i.route.indexOf(kind) : -1;
-  return at < 0 ? [] : i.route.slice(0, at).filter((s) => !i.done[s]);
+  return at < 0 ? [] : i.route.slice(0, at).filter((s) => !i.done[s] && !isBeside(i, s));
 }
 
 export function facts(t: T, s: State, o: Order): string {
@@ -143,7 +154,7 @@ export function finds(t: T, s: State): Find[] {
     const sk = l.filter((i) => skipped(i, k).length);
     if (sk.length) F.push({ tone: "r", title: t("w.skip", { s: n }), text: t("w.skipT", { l: [...new Set(sk.flatMap((i) => skipped(i, k)))].map((x) => pName(t, s, x)).join(", "), d: nos(sk) }), item: sk[0].id });
     const ready = l.filter((i) => i.done[k]);
-    if (ready.length && k !== "ship") { const next = ready[0].route[ready[0].route.indexOf(k) + 1]; F.push({ tone: "g", title: t("w.ready", { s: n }), text: t("w.readyT", { a: st.name, b: next ? pName(t, s, next) : "–", d: nos(ready) }), item: ready[0].id }); }
+    if (ready.length && k !== "ship") { const next = nextStep(s, ready[0]); const alone = stageOf(s, next)?.whole && sklopOf(s, g).some((i) => !i.done[k] && i.route.includes(k)); F.push({ tone: "g", title: t("w.ready", { s: n }), text: t("w.readyT", { a: st.name, b: next ? pName(t, s, next) : "–", d: nos(ready) }) + (alone ? " " + t("w.store") : ""), item: ready[0].id }); }
     const days = (i: Item) => Math.floor((Date.now() - Date.parse(i.since)) / 864e5), still = l.filter((i) => !i.done[k] && i.state === "wait" && days(i) >= 4);
     if (still.length && !z.stop) F.push({ tone: "y", title: t("w.still", { s: n }), text: t("w.stillT", { z: z.name, n: Math.max(...still.map(days)), d: nos(still) }), item: still[0].id });
   }
@@ -157,7 +168,7 @@ export function eventText(t: T, act: string, a: Record<string, unknown>): string
   if ("sklop" in a) v.sklop = `${a.order ?? ""} ${a.sklop || t("noSklop")}`.trim() + (!act.startsWith("item.") ? "" : a.drawing ? `, ${String(a.drawing)}` : a.n ? `, ${t("nDrawings", { n: a.n })}` : "");
   let k = act;
   if (act === "undo") return t("ev.undo", { x: eventText(t, String(a.act), (a.args ?? {}) as Record<string, unknown>) });
-  if (act === "item.move") { v.from = a.from ?? t("list"); v.to = (a.to ?? t("list")) + (a.location ? `, ${String(a.location)}` : ""); }
+  if (act === "item.move") { v.from = a.from ?? t("list"); v.to = (a.to ?? t("list")) + (a.location ? `, ${String(a.location)}` : "") + (a.dropped ? ` (${t("notNeeded").toLowerCase()}: ${String(a.dropped)})` : ""); }
   if (act === "item.confirm") v.step = a.stepName ?? t(`p.${String(a.step)}` as "p.nest");
   if (act === "zone.stop") { if (a.stop) v.stop = t(`st.${String(a.stop)}` as "st.fault") + (a.note ? `, ${String(a.note)}` : ""); else k = "zone.run"; }
   if (act === "person.zone") v.zone = a.zone ?? t("free");

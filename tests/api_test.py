@@ -71,11 +71,18 @@ HOP = ("1606-10-01", "1606-10-02", "1606-10-03", "1606-10-04")
 def at(no): return next((n for n, x in z.items() if x == D(no)["zoneId"]), None)
 def move(to, *no, **k): return d.do("item.move", ids=ids(*no), zoneId=to and z[to], **k)
 ok(len(S["items"]) == 6 and all(len(i["drawings"]) == 1 for i in S["items"]) and [i["drawings"][0]["no"] for i in S["items"]][:4] == ["1606-10-01", "1606-10-02", "1606-10-03", "1606-10-04"], "every drawing is on its way by itself, in the order of KOS")
-ok(D("1606-10-01")["route"] == ["nest", "cut", "pre", "weld", "post", "exit", "ship"] and D("1606-20-01")["route"] == ["nest", "cut", "post", "exit", "ship"] and "weld" in D("1606-10-04")["route"] and D("1606-10-03")["route"][0] == "cut", "a single piece is not welded, one that belongs to another drawing is; without plates nothing is nested")
+END = ["post", "exit", "ship"]; BOTH = ["nest", "cut", "saw", "bend", "pre", "weld"] + END
+ok(D("1606-10-02")["route"] == ["nest", "cut", "bend", "pre", "weld"] + END, "sheet metal: nesting, cutting, bending, preassembly, welding")
+ok(D("1606-10-03")["route"] == ["saw", "pre", "weld"] + END, "pipes and bars: to the saw"); ok(D("1606-10-01")["route"] == BOTH, "both: to the laser and to the saw")
+ok(D("1606-20-01")["route"] == ["nest", "cut", "bend"] + END and "weld" in D("1606-10-04")["route"], "a single piece is not welded, one that belongs to another drawing is")
 ok(move("Laser", *HOP)[0] == 204 and [at(x) for x in HOP] == ["Laser"] * 4 and at("1606-20-01") is None, "a whole sklop to the laser")
 def parts(no, on=True, only=None):
     q = d("GET", f"/api/drawings/{dr[no]['id']}")[1]["parts"]
     return d.do("parts.done", ids=[y["id"] for y in q if y["kind"] in "LSX" and (only is None or y["pos"] in only)], done=on)
+parts("1606-10-01", only=("1", "2")); ok({"nest", "cut"} <= set(D("1606-10-01")["done"]) and "saw" not in D("1606-10-01")["done"], "its sheet metal is cut, its bars are not sawn yet")
+parts("1606-10-01", only=("1",), on=False); ok("cut" not in D("1606-10-01")["done"], "a plate taken back opens the cutting"); parts("1606-10-01", only=("1",))
+move("Krivljenje", "1606-10-01"); ok(code(d.do("item.sawn", ids=ids("1606-10-01")), 400, "partsOpen") and d.do("item.sawn", ids=ids("1606-10-01"), all=True)[0] == 204 and "saw" in D("1606-10-01")["done"] and D("1606-10-01")["drawings"][0]["ok"] and at("1606-10-01") == "Krivljenje", "sawn, while the drawing is already at the press brake")
+move("Laser", "1606-10-01"); ok({"nest", "saw"} == set(D("1606-10-01")["done"]), "back to the laser: it is cut again, the bars stay sawn")
 parts("1606-10-01"); ok({"nest", "cut"} <= set(D("1606-10-01")["done"]) and "cut" not in D("1606-10-02")["done"], "with its last part the cutting of that drawing is done, not of the others")
 ok(move("Varjenje 1", "1606-10-01")[0] == 204 and at("1606-10-01") == "Varjenje 1" and at("1606-10-02") == "Laser", "one drawing moves on, the others stay")
 ok(code(d.do("item.confirm", ids=ids("1606-10-02", "1606-10-03")), 400, "partsOpen"), "cutting cannot be confirmed with open parts by accident")
@@ -87,6 +94,7 @@ ok(D("1606-10-01")["state"] == "work" and D("1606-10-02")["state"] == "wait", "i
 move("Skladišče", "1606-10-01", location="Rack A3"); i = D("1606-10-01")
 ok(i["location"] == "Rack A3" and "store" not in i["route"] and "cut" in i["done"], "stored, with its place; the route stays")
 move("Varjenje 1", "1606-10-01"); ok(D("1606-10-01")["state"] == "work", "back from storage it goes on where it stopped")
+move("Varjenje 2", "1606-10-04", drop=["bend", "pre"]); i = D("1606-10-04"); ok("bend" not in i["route"] and "pre" not in i["route"] and "weld" in i["route"], "not needed: off the route instead of skipped")
 ok(d.do("item.confirm", ids=ids("1606-10-01"))[0] == 204 and "weld" in D("1606-10-01")["done"] and "weld" not in D("1606-10-02")["done"], "one drawing is welded")
 move("Strojna obdelava", "1606-10-02", confirm=True); i = D("1606-10-02")
 ok("weld" in i["done"] and i["route"].index("mach") == i["route"].index("weld") + 1, "confirmed and moved; a stage that was not planned is added to its route")
@@ -101,15 +109,15 @@ ok(code(d.do("item.route", ids=ids("1606-10-01"), route=["cut"]), 400, "routeNee
 # ---- the stages, set by the user
 sg = lambda: {x["name"]: x for x in d.st["stages"]}; names = lambda: [x["name"] for x in d.st["stages"]]
 ok(names().index("Barvanje") == names().index("Končna montaža") + 1 and sg()["Barvanje"]["whole"], "painting comes after the assembly, with the whole sklop")
-ok(d.do("stage.add", name="Peskanje", icon="blast", ready=True, usual=True)[0] == 204 and names()[6:8] == ["Peskanje", "Končna montaža"], "a new stage goes before the assembly")
+ok(d.do("stage.add", name="Peskanje", icon="blast", ready=True, rule="all")[0] == 204 and names()[7:9] == ["Peskanje", "Končna montaža"], "a new stage goes before the assembly")
 ok(code(d.do("stage.add", name="peskanje"), 400, "stageExists") and code(d.do("stage.add", name=" "), 400, "nameNeeded") and code(v.do("stage.add", name="X"), 403), "not twice, not without a name, not by a viewer")
-d.do("stage.move", id=sg()["Peskanje"]["id"], by=-1); ok(names()[5:7] == ["Peskanje", "Varjenje"], "moved up"); d.do("stage.move", id=sg()["Peskanje"]["id"], by=1)
+d.do("stage.move", id=sg()["Peskanje"]["id"], by=-1); ok(names()[6:8] == ["Peskanje", "Varjenje"], "moved up"); d.do("stage.move", id=sg()["Peskanje"]["id"], by=1)
 K = sg()["Peskanje"]["key"]; d.do("zone.add", hallId=S["halls"][0]["id"], kind=K, name="Peskarna"); pz = [y["id"] for y in d.st["zones"] if y["name"] == "Peskarna"][0]
 ok(code(d.do("stage.delete", id=sg()["Peskanje"]["id"]), 400, "stageInUse") and code(d.do("stage.delete", id=sg()["Razrez"]["id"]), 400, "stageFixed"), "a stage with a zone stays, and so do the ones SOVA counts with")
 d.do("stage.apply"); ok(K in D("1606-20-02")["route"] and K not in D("1606-10-01")["route"], "the usual route again, only for drawings nobody started")
-d.do("stage.set", id=sg()["Peskanje"]["id"], name="Peskanje in čiščenje", usual=False); ok(sg()["Peskanje in čiščenje"]["ready"] and not sg()["Peskanje in čiščenje"]["usual"], "renamed; the rest stays")
-d.do("zone.delete", id=pz); d.do("stage.delete", id=sg()["Peskanje in čiščenje"]["id"]); ok(all(K not in i["route"] for i in d.st["items"]) and len(names()) == 10, "deleted, also from the routes")
-d("POST", "/api/undo"); ok(K in D("1606-20-02")["route"] and len(names()) == 11, "undo brings it back everywhere"); d.do("stage.delete", id=sg()["Peskanje in čiščenje"]["id"])
+d.do("stage.set", id=sg()["Peskanje"]["id"], name="Peskanje in čiščenje", rule="sawn"); ok(sg()["Peskanje in čiščenje"]["ready"] and sg()["Peskanje in čiščenje"]["rule"] == "sawn" and code(d.do("stage.set", id=sg()["Peskanje in čiščenje"]["id"], rule="blue"), 400), "renamed; the rest stays")
+d.do("zone.delete", id=pz); d.do("stage.delete", id=sg()["Peskanje in čiščenje"]["id"]); ok(all(K not in i["route"] for i in d.st["items"]) and len(names()) == 11, "deleted, also from the routes")
+d("POST", "/api/undo"); ok(K in D("1606-20-02")["route"] and len(names()) == 12, "undo brings it back everywhere"); d.do("stage.delete", id=sg()["Peskanje in čiščenje"]["id"])
 
 # ---- how much fits
 d.do("zone.set", id=z["Varjenje 1"], capacity=3); q = lambda n: [y for y in d.st["zones"] if y["name"] == n][0]["capacity"]; ok(q("Varjenje 1") == 3 and q("Varjenje 2") is None, "a zone has room for so many"); d.do("zone.set", id=z["Varjenje 1"], capacity=None); ok(q("Varjenje 1") is None, "or no limit")
@@ -128,7 +136,7 @@ ok(core() == b, "undone one by one, everything as before")
 k = 0
 while d("POST", "/api/undo")[0] == 204: k += 1
 s = core()
-ok(k > 25 and all(i["zoneId"] is None and i["done"] == {} for i in s["items"]) and D("1606-10-01")["route"] == ["nest", "cut", "pre", "weld", "post", "exit", "ship"] and len(s["stages"]) == 10, f"and back to the start ({k} steps)")
+ok(k > 25 and all(i["zoneId"] is None and i["done"] == {} for i in s["items"]) and D("1606-10-01")["route"] == BOTH and len(s["stages"]) == 11, f"and back to the start ({k} steps)")
 ok(code(d("POST", "/api/undo"), 400, "nothingToUndo"), "then there is nothing left")
 d.do("person.add", name="Welder 1"); P = d.st["people"][0]["id"]; a.do("person.rename", id=P, name="Welder A")
 ok(code(d("POST", "/api/undo"), 400, "changedSince"), "somebody else's later change is not lost by an undo")

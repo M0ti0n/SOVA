@@ -1,7 +1,7 @@
 import type { Item, Order, Person, State } from "./api";
 import type { T } from "./i18n";
 import { useSova } from "./ctx";
-import { average, isAway, isFull, isPark, isSoon, itemName, orderOf, partsD, partsN, pct, pName, shortDay, sklopOf, skipped, zoneName, zoneOf, type Group } from "./logic";
+import { average, isAway, isFull, isPark, isParts, isSoon, itemName, nos, orderOf, partsD, partsN, pct, pName, shortDay, sklopOf, skipped, stageParts, zoneName, zoneOf, type Group } from "./logic";
 import { Icon } from "./icons";
 import { PersonDialog, PlaceDialog } from "./Dialogs";
 
@@ -16,18 +16,18 @@ export function Prio({ o }: { o: Order }) {
 export function Card({ g, list }: { g: Group; list?: boolean }) {
   const { t, s, sel, select } = useSova(), o = orderOf(s, g), z = zoneOf(s, g), k = z?.kind, park = isPark(k), n = g.items.length, all = sklopOf(s, g).length, on = sel !== null && g.ids.includes(sel);
   const done = k && !park ? g.items.filter((i) => i.done[k]).length : 0, work = g.items.filter((i) => i.state === "work" && !(k && i.done[k])).length;
-  const of = (x: number, w: string) => (n > 1 ? `${w} ${x}/${n}` : w);
+  const [pd, pn] = isParts(k) ? stageParts(g.items, k!) : [0, 0], of = (x: number, w: string) => (n > 1 ? `${w} ${x}/${n}` : w);
   let st: [string, string] = ["", t("waiting")], x = k ? (done + work / 2) / n : 0;
   if (!z) st = ["", t("nCut", { d: partsD(g), n: partsN(g) })];
   else if (list) st = ["", zoneName(s, z) + (park && g.location ? `, ${g.location}` : "")];
   else if (park) st = ["", g.location || t(k === "out" ? "outside" : "stored")];
   else if (g.items.some((i) => skipped(i, k).length)) st = ["bad", t("skipped")];
-  else if (k === "cut" && done === n && !isFull(g)) st = ["", t("needsParts")];
+  else if (isParts(k) && done === n && pn > pd) st = ["", t("needsParts")];
   else if (done === n) st = ["ok", t(k === "ship" ? "delivered" : "ready")];
-  else if (k === "cut") st = ["", t("nCut", { d: partsD(g), n: partsN(g) })];
+  else if (isParts(k)) st = ["", t("nCut", { d: pd, n: pn })];
   else if (done) st = ["", of(done, t("ready"))];
   else if (work) st = ["", of(work, t("working"))];
-  if (k === "cut" && done < n) x = partsN(g) ? partsD(g) / partsN(g) : 0;
+  if (isParts(k) && done < n) x = pn ? pd / pn : 0;
   if (list || park) x = average(s, g.items);
   return (
     <button className={`card${on ? " sel" : ""}`} data-c={g.ids.join()} style={{ "--c": o.color } as React.CSSProperties} onClick={() => select(on ? null : g.ids[0])}>
@@ -57,8 +57,8 @@ export function StepButtons({ items }: { items: Item[] }) {
   if (!left.length) return <button className="btn wide" disabled>{t("confirmed", { p })}</button>;
   if (!can) return null;
   const confirm = () => {
-    const n = left.reduce((a, i) => a + partsN(i) - partsD(i), 0), go = { ids: left.map((i) => i.id) };
-    if (k === "cut" && n > 0) ask(t("partsOpenT"), t("partsOpenQ", { n }), [[t("confirmAll"), () => void act("item.confirm", { ...go, all: true })], [t("cancel"), () => {}]]);
+    const [pd, pn] = isParts(k) ? stageParts(left, k) : [0, 0], n = pn - pd, go = { ids: left.map((i) => i.id) };
+    if (n > 0) ask(t("partsOpenT"), t("partsOpenQ", { n }), [[t("confirmAll"), () => void act("item.confirm", { ...go, all: true })], [t("cancel"), () => {}]]);
     else void act("item.confirm", go);
   };
   const ok = (k === "ship" ? t("confirmShip") : t("confirm", { p })) + of;
@@ -66,10 +66,18 @@ export function StepButtons({ items }: { items: Item[] }) {
   return <button className="btn main wide" onClick={confirm}>{ok}</button>;
 }
 
+/** Pipes and bars of these drawings: confirmed as sawn, also while the drawings are at the laser. Nothing when none are left. */
+export function SawnButton({ items }: { items: Item[] }) {
+  const { t, s, can, act, ask } = useSova(), l = items.filter((i) => i.route.includes("saw") && !i.done.saw && zoneOf(s, i)?.kind !== "saw"), [d, n] = stageParts(l, "saw");
+  if (!can || !l.length || n === d) return null;
+  return <button className="btn wide" onClick={() => ask(t("sawnT"), t("sawnQ", { n: n - d, l: nos(l) }), [[t("confirmAll"), () => void act("item.sawn", { ids: l.map((i) => i.id), all: true })], [t("cancel"), () => {}]])}>{t("sawn", { n: n - d })}</button>;
+}
+
 /** How one drawing stands in its zone. */
 export function itemState(t: T, s: State, i: Item): [cls: string, text: string] {
   const k = zoneOf(s, i)?.kind, d = i.drawings[0];
   if (k && !isPark(k) && i.done[k]) return ["ok", `✓ ${t(k === "ship" ? "delivered" : "ready")}`];
-  if (k && !isPark(k) && k !== "cut" && k !== "nest" && (isFull(i) || i.state === "work")) return ["", t(i.state === "work" ? "working" : "waiting")];
-  return isFull(i) ? ["ok", `✓ ${t("complete")}`] : ["bad", !d?.bom ? t("noBom") : t("nParts", { d: d.d, n: d.n })];
+  if (k && !isPark(k) && !isParts(k) && k !== "nest" && (isFull(i) || i.state === "work")) return ["", t(i.state === "work" ? "working" : "waiting")];
+  const [a, b] = isParts(k) ? stageParts([i], k!) : [d?.d ?? 0, d?.n ?? 0];
+  return isFull(i) ? ["ok", `✓ ${t("complete")}`] : ["bad", !d?.bom ? t("noBom") : t("nParts", { d: a, n: b })];
 }

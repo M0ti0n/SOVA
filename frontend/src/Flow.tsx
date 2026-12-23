@@ -2,7 +2,7 @@ import { Fragment, useState } from "react";
 import type { Item } from "./api";
 import { itemState, Prio, Progress } from "./Bits";
 import { useSova } from "./ctx";
-import { average, counts, groups, itemName, itemsOf, okN, orderProgress, partsD, partsN, pName, skipped, zoneName, zoneOf } from "./logic";
+import { average, counts, groups, isParts, itemName, itemsOf, okN, orderProgress, partsD, partsN, pName, skipped, stageParts, zoneName, zoneOf } from "./logic";
 
 /** The same picture as a table: each sklop, and opened, each of its drawings. */
 export function Flow() {
@@ -10,7 +10,7 @@ export function Flow() {
   if (!s.orders.length) return <p>{t("noOrders")}</p>;
   const pip = (i: Item, x: string) => {
     const k = zoneOf(s, i)?.kind;
-    return !i.route.includes(x) ? null : i.done[x] ? <span className="pip d">✓</span> : skipped(i, k).includes(x) ? <span className="pip s">{t("skipped")}</span> : x === k ? <span className="pip n">{x === "cut" ? `${partsD(i)}/${partsN(i)}` : t(i.state === "work" ? "working" : "waiting")}</span> : <span className="pip t">–</span>;
+    return !i.route.includes(x) ? null : i.done[x] ? <span className="pip d">✓</span> : skipped(i, k).includes(x) ? <span className="pip s">{t("skipped")}</span> : x === k ? <span className="pip n">{isParts(x) ? stageParts([i], x).join("/") : t(i.state === "work" ? "working" : "waiting")}</span> : <span className="pip t">{isParts(x) && stageParts([i], x)[0] ? stageParts([i], x).join("/") : "–"}</span>;
   };
   return (
     <table id="flow">

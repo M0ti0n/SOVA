@@ -1,11 +1,11 @@
 // The floor on three levels, like zooming a map: all buildings, the floor of one building, one work zone.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Hall, Item, Zone } from "./api";
-import { Card, itemState, Prio, Progress, StepButtons, Who } from "./Bits";
+import { Card, itemState, Prio, Progress, SawnButton, StepButtons, Who } from "./Bits";
 import { useSova } from "./ctx";
 import { DrawingDialog, ZoneDialog } from "./Dialogs";
 import { Icon, Plan } from "./icons";
-import { average, cardsIn, finds, hallOf, here, holds, iconOf, inZone, isFull, isOver, isPark, itemName, laterOn, okN, orderOf, partsD, partsN, pName, stageOf, upcoming, zoneOf, type Group, type Place } from "./logic";
+import { average, cardsIn, finds, hallOf, here, holds, iconOf, inZone, isBeside, isFull, isOver, isParts, isPark, itemName, laterOn, okN, orderOf, partsD, partsN, pName, stageOf, upcoming, zoneOf, type Group, type Place } from "./logic";
 
 type Box = Pick<Zone, "x" | "y" | "w" | "h">;
 const css = (b: Box) => ({ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%` });
@@ -235,7 +235,7 @@ function Big({ g, z }: { g: Group; z: Zone }) {
 function Row({ i, z }: { i: Item; z: Zone }) {
   const { s, t, can, act, open } = useSova(), d = i.drawings[0], st = stageOf(s, z.kind), [c, x] = itemState(t, s, i);
   if (!d) return null;
-  const own = can && st && !st.whole && z.kind !== "cut" && z.kind !== "nest" && !i.done[z.kind], go = i.state === "wait" ? "item.start" : "item.confirm", l = t(i.state === "wait" ? "startIt" : "confirmIt");
+  const own = can && st && !st.whole && !isParts(z.kind) && z.kind !== "nest" && !i.done[z.kind], go = i.state === "wait" ? "item.start" : "item.confirm", l = t(i.state === "wait" ? "startIt" : "confirmIt");
   return <div className="rw"><button data-c={i.id} aria-label={`${itemName(t, i)}: ${d.no}`} onClick={() => open(<DrawingDialog id={d.id} />, true)}><b>{d.no}</b> {d.name}</button><em className={c}>{x}</em>{own && <button className="btn sm_" aria-label={`${l}: ${d.no}`} onClick={() => void act(go, { ids: [i.id] })}>{l}</button>}</div>;
 }
 
@@ -251,6 +251,7 @@ function Upcoming({ z }: { z: Zone }) {
         <article key={g.ids[0]} className="big" style={{ "--c": o.color } as React.CSSProperties}>
           <div className="uh" data-c={g.ids.join()}><b><Prio o={o} />{itemName(t, g)}</b> <span>{o.number} {o.name}</span></div>
           <div className="rows">{g.items.map((i) => i.drawings.map((d) => <div key={d.id} className="rw"><button data-c={i.id} onClick={() => open(<DrawingDialog id={d.id} />, true)}><b>{d.no}</b> {d.name}</button><em className={able.has(i.id) ? "ok" : ""}>{able.has(i.id) ? `✓ ${t("canStart")}` : why(i)}</em></div>))}</div>
+          {z.kind === "saw" && <SawnButton items={g.items} />}
         </article>); })}</div>
     </section>
   );
@@ -264,7 +265,7 @@ function Way({ at: xy }: { at: (z: Zone) => [number, number] | null }) {
   const from = at && !park ? i.route.indexOf(at.kind) + 1 : next < 0 ? i.route.length : next;
   // the least busy zone of each step, in the same building when there is one
   const far = (z: Zone) => (at && z.hallId !== at.hallId ? 1 : 0);
-  const zs = [...(at ? [at] : []), ...i.route.slice(from).map((k) => s.zones.filter((z) => z.kind === k && !z.stop).sort((a, b) => far(a) - far(b) || inZone(s, a).length - inZone(s, b).length)[0]).filter(Boolean)];
+  const zs = [...(at ? [at] : []), ...i.route.slice(from).filter((k) => !isBeside(i, k)).map((k) => s.zones.filter((z) => z.kind === k && !z.stop).sort((a, b) => far(a) - far(b) || inZone(s, a).length - inZone(s, b).length)[0]).filter(Boolean)];
   const p = zs.map(xy).filter((q) => q !== null).map(([x, y]) => [x * 10, y * 10]), c = orderOf(s, i).color;
   return (
     <svg id="way" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">

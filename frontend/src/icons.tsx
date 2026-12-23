@@ -9,6 +9,7 @@ const D: Record<string, string> = {
   floor: "M3 4h18v16H3zM3 12h8M11 4v16M11 15h10", flow: "M3 5h5v14H3zM10 5h5v9h-5zM17 5h4v5h-4z", key: "M8 11a4 4 0 100 8 4 4 0 000-8zM11 12l8-8M16 7l3 3", leave: "M10 4H5v16h5M9 12h11M16 8l4 4-4 4", info: "M3 12a9 9 0 1018 0a9 9 0 10-18 0M12 11v5M12 8h.01",
   gear: "M9 12a3 3 0 106 0a3 3 0 10-6 0M10.3 5.2L10.6 2.8L13.4 2.8L13.7 5.2L15.6 6.0L17.5 4.5L19.5 6.5L18.0 8.4L18.8 10.3L21.2 10.6L21.2 13.4L18.8 13.7L18.0 15.6L19.5 17.5L17.5 19.5L15.6 18.0L13.7 18.8L13.4 21.2L10.6 21.2L10.3 18.8L8.4 18.0L6.5 19.5L4.5 17.5L6.0 15.6L5.2 13.7L2.8 13.4L2.8 10.6L5.2 10.3L6.0 8.4L4.5 6.5L6.5 4.5L8.4 6.0Z",
   site: "M2 20h20M4 20V9l5-4 5 4v11M14 20v-8h6v8M7.500 20v-5h3v5M17 15h.01", zoomout: "M4 10.500a6.500 6.500 0 1013 0a6.500 6.500 0 10-13 0M15.300 15.300L21 21M7.500 10.500h6",
+  saw: "M12 4l1.500 2 2.500-.6.300 2.500 2.500.400-.7 2.400 2 1.500-2 1.500.7 2.400-2.500.400M12 4l-1.500 2-2.500-.6-.300 2.500-2.500.400.7 2.400-2 1.500 2 1.500-.7 2.400 2.500.400M10.500 12.200a1.500 1.500 0 103 0a1.500 1.500 0 10-3 0M2 18h20M2 21h20",
   blast: "M3 9h8v6H3zM11 12h2M15 8l5-3M15 12h6M15 16l5 3", wash: "M12 3c4 5 6 8 6 11a6 6 0 01-12 0c0-3 2-6 6-11zM9 15a3 3 0 003 3", heat: "M7 4c-3 4 3 5 0 9M12 4c-3 4 3 5 0 9M17 4c-3 4 3 5 0 9M4 18h16M4 21h16", measure: "M3 15L15 3l6 6L9 21zM7 11l2 2M10 8l3 3M13 5l2 2", pack: "M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9", bolt: "M7 3h10l3 5-3 5H7L4 8zM9 13v8h6v-8M9 16l6-1.500M9 19l6-1.500", stages: "M3 6h4v4H3zM10 6h11M10 10h7M3 14h4v4H3zM10 14h11M10 18h7",
   person: "M8 8a4 4 0 108 0a4 4 0 10-8 0M4 21a8 8 0 0116 0",
 };
@@ -19,6 +20,7 @@ export const Icon = ({ n }: { n: string }) => (
 const PLAN: Record<string, ReactNode> = {
   nest: <><path d="M5 55h70v28H5zM25 60h30v8H25zM95 55h70v28H95z" /><circle cx="40" cy="42" r="9" /><circle cx="130" cy="42" r="9" /></>,
   cut: <><path d="M5 10h190v75H5zM20 10v75M35 10v75M50 10v75M65 10v75M80 10v75M95 10v75M110 10v75M125 10v75M140 10v75M155 10v75M170 10v75" /><path d="M100 3h16v88h-16z" fill="currentColor" /></>,
+  saw: <><path d="M5 60h190v12H5zM20 72v14M60 72v14M140 72v14M180 72v14M5 48h70v12H5z" /><circle cx="105" cy="42" r="26" /><circle cx="105" cy="42" r="5" /></>,
   mach: <><path d="M5 25h80v55H5zM110 40h85v26h-85zM110 32h24v42h-24z" /><circle cx="45" cy="52" r="14" /></>,
   bend: <path d="M5 30h190v26H5zM5 43h190M30 64h140v20H30z" />, pre: <path d="M5 20h85v60H5zM110 20h85v60h-85zM20 35h55M20 50h30M125 35h55M125 65h40" />,
   weld: <><path d="M5 25h95v55H5zM5 52h95M52 25v55M160 28h30v50h-30z" /><circle cx="135" cy="40" r="12" /></>, paint: <path d="M5 10h190v75H5zM5 10l20 15v45L5 85" />,
@@ -30,4 +32,4 @@ export const Plan = ({ n }: { n: string }) => <svg className="plan" viewBox="0 0
 export const Owl = ({ size = 32 }: { size?: number }) => <img src="/sova-icon.svg" width={size} height={size} alt="" />;
 
 /** the pictures a stage can have */
-export const STAGE_ICONS = ["nest", "cut", "mach", "bend", "pre", "weld", "post", "paint", "exit", "ship", "blast", "wash", "heat", "measure", "bolt", "pack"];
+export const STAGE_ICONS = ["nest", "cut", "saw", "mach", "bend", "pre", "weld", "post", "paint", "exit", "ship", "blast", "wash", "heat", "measure", "bolt", "pack"];

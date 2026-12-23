@@ -1,7 +1,7 @@
 // Dropping drawings on a zone: asks first when something is still open. Nothing is ever locked; every question has a way through.
 import type { Item, Zone } from "./api";
 import type { Ctx } from "./ctx";
-import { facts, groups, holds, isBuilt, isFull, isPark, itemName, nos, nr, orderOf, pName, sklopOf, stageOf, zoneName, zoneOf } from "./logic";
+import { facts, groups, holds, isBeside, isBuilt, isFull, isPark, isParts, itemName, nos, nr, orderOf, pName, sklopOf, stageOf, stageParts, zoneName, zoneOf } from "./logic";
 
 export async function moveItems(x: Omit<Ctx, "move" | "place" | "goTo">, ids: number[], z: Zone | null, place: (ids: number[], z: Zone) => void) {
   const { t, s, act } = x;
@@ -15,8 +15,12 @@ export async function moveItems(x: Omit<Ctx, "move" | "place" | "goTo">, ids: nu
   const to = stageOf(s, z.kind), at = (i: Item) => zoneOf(s, i)?.kind, what = () => (l.length === 1 ? l[0].drawings[0]?.no ?? itemName(t, l[0]) : [...new Set(l.map((i) => itemName(t, i)))].join(", ")), o = orderOf(s, l[0]);
   if (!to) return;
 
+  // of a whole card only those go that have this stage on their way: pipes do not go to the laser. When none has it, all go.
+  const on = l.filter((i) => i.route.includes(z.kind)), stay = on.length ? l.filter((i) => !on.includes(i)) : [];
+  if (stay.length) l = on;
+
   // complete drawings only
-  const part = to.ready ? l.filter((i) => !i.done.cut && !isFull(i) && !stageOf(s, at(i))?.ready) : [];
+  const part = to.ready ? l.filter((i) => ["cut", "saw"].some((k) => i.route.includes(k) && !i.done[k]) && !isFull(i) && !stageOf(s, at(i))?.ready) : [];
   if (part.length) {
     const ok = l.filter((i) => !part.includes(i));
     const n = await ask(t("notCompleteT"), t("notCompleteQ", { s: what(), a: ok.length, b: l.length, p: to.name, l: nos(part) }), [...(ok.length ? [t("moveComplete", { n: ok.length })] : []), t("moveAll")]);
@@ -24,7 +28,7 @@ export async function moveItems(x: Omit<Ctx, "move" | "place" | "goTo">, ids: nu
   }
   // the sklop goes together
   if (to.whole) {
-    const rest = groups(l).flatMap((g) => sklopOf(s, g)).filter((i, n, a) => a.indexOf(i) === n && !l.includes(i) && i.zoneId !== z.id && !i.done[z.kind]);
+    const rest = groups(l).flatMap((g) => sklopOf(s, g)).filter((i, n, a) => a.indexOf(i) === n && !l.includes(i) && !stay.includes(i) && i.zoneId !== z.id && !i.done[z.kind]);
     if (rest.length) {
       const where = groups(rest).map((g) => { const q = zoneOf(s, g); return `${nos(g.items, 4)} (${q ? zoneName(s, q) : t("notStarted")})`; }).join("; ");
       const n = await ask(t("apartT"), t("apartQ", { p: to.name, l: where }), [t("moveThese", { n: l.length }), t("moveWhole", { n: l.length + rest.length })]);
@@ -48,15 +52,17 @@ export async function moveItems(x: Omit<Ctx, "move" | "place" | "goTo">, ids: nu
       const k = at(i), route = p.delivery ? i.route.filter((v) => v !== "post") : i.route, f = k ? route.indexOf(k) : -1, b = route.indexOf(z.kind);
       if (!k || k === z.kind) continue;
       if (!isPark(k) && !i.done[k] && !(k === "nest" && z.kind === "cut")) mine.add(k);
-      if (b > f) route.slice(f + 1, b).filter((v) => !i.done[v]).forEach((v) => between.add(v));
+      if (b > f) route.slice(f + 1, b).filter((v) => !i.done[v] && !isBeside(i, v)).forEach((v) => between.add(v));
     }
     if (mine.size || between.size) {
-      const all = [...mine, ...between].filter((v, n, a) => a.indexOf(v) === n), can = mine.size > 0 && !between.size && l.every((i) => at(i) !== "cut" || isFull(i));
-      const n = await ask(t("openT"), t("openQ", { s: what(), l: all.map((v) => pName(t, s, v)).join(", ") }), [...(can ? [t("confirmMove")] : []), t("skipMove")]);
+      const all = [...mine, ...between].filter((v, n, a) => a.indexOf(v) === n), can = mine.size > 0 && !between.size && l.every((i) => { const k = at(i), [a, b] = isParts(k) ? stageParts([i], k!) : [0, 0]; return a === b; }), drop = all.every((v) => v !== "nest" && !isParts(v) && v !== "ship");
+      const n = await ask(t("openT"), t("openQ", { s: what(), l: all.map((v) => pName(t, s, v)).join(", ") }), [...(can ? [t("confirmMove")] : []), ...(drop ? [t("notNeeded")] : []), t("skipMove")]);
       if (can && n === 0) p.confirm = true;
+      else if (drop && n === (can ? 1 : 0)) p.drop = all;
     }
   }
   const n = holds(s, z, l);
   if (z.capacity !== null && n > z.capacity) await ask(t("fullT", { z: z.name }), t("fullQ", { u: t(to.whole ? "uSklop" : "uDrawing"), n, m: z.capacity }), [t("moveAnyway")]);
   go(p);
+  if (stay.length) x.say(t("stayed", { p: to.name, l: nos(stay), n: stay.length }));
 }

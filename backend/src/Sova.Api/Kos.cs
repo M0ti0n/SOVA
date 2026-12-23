@@ -128,7 +128,7 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
     /// <summary>One made piece that belongs to no other drawing: there is nothing to put together or weld. (A sub-assembly is welded into its drawing.)</summary>
     private static bool Single(Drawing d) => !d.HasSub && d.Parent.Length == 0 && d.Parts.Where(p => p.Kind is 'L' or 'S' or 'X').ToList() is [{ Qty: <= 1 }];
     private static string[] Route(List<Floor.Stage> stages, Drawing d, string delivery) =>
-        Floor.UsualRoute(stages, delivery, d.Parts.Count(p => p.Kind == 'L'), d.Parts.Count(p => p.Kind is 'L' or 'S' or 'X'), Single(d));
+        Floor.UsualRoute(stages, delivery, new(d.Parts.Count(p => p.Kind == 'L'), d.Parts.Count(p => p.Kind == 'S'), d.Parts.Count(p => p.Kind == 'X'), d.HasBom, Single(d)));
 
     // ---- adding and refreshing -----------------------------------------------------------------------------------
     public async Task<long> Import(Floor.Who who, long kosId, CancellationToken ct)
@@ -213,11 +213,12 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
             removed++;
         }
         await c.Exec("DELETE FROM item i WHERE ord_id = $1 AND NOT EXISTS (SELECT 1 FROM drawing d WHERE d.item_id = i.id)", ordId);
-        // cutting of a card that is still there or before it is open again when a part is
-        await c.Exec($"""
-            UPDATE item i SET done = i.done - 'cut' FROM item j LEFT JOIN zone z ON z.id = j.zone_id
-            WHERE j.id = i.id AND i.ord_id = $1 AND i.done ? 'cut' AND (z.kind IS NULL OR z.kind IN ('nest', 'cut')) AND EXISTS (SELECT 1 FROM drawing d WHERE d.item_id = i.id AND NOT {State.Complete})
-            """, ordId);
+        // cutting and sawing are open again when their parts are, until the drawing is somewhere that needs it complete
+        foreach (var stage in new[] { "cut", "saw" })
+            await c.Exec("""
+                UPDATE item i SET done = i.done - $2 FROM item j JOIN drawing d ON d.item_id = j.id LEFT JOIN zone z ON z.id = j.zone_id LEFT JOIN stage s ON s.key = z.kind
+                WHERE j.id = i.id AND i.ord_id = $1 AND i.done ? $2 AND (z.kind IS NULL OR NOT s.ready) AND NOT d.confirmed AND parts_open(d.id, i.route, $2)
+                """, ordId, stage);
         await Log(c, who, "order.refresh", ordId, new { order = o.Number, added, removed, changed });
         await tx.CommitAsync(ct);
         live.Bump();
