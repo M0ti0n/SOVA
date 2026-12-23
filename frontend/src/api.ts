@@ -1,4 +1,6 @@
-export interface Zone { id: number; kind: string; name: string; x: number; y: number; w: number; h: number; stop: string | null; note: string }
+/** a building; x, y, w, h in percent of the site */
+export interface Hall { id: number; name: string; x: number; y: number; w: number; h: number }
+export interface Zone { id: number; hallId: number; kind: string; name: string; x: number; y: number; w: number; h: number; stop: string | null; note: string }
 export interface Person { id: number; name: string; zoneId: number | null; absKind: string | null; absFrom: string | null; absTo: string | null }
 export type Delivery = "open" | "asm" | "weld";
 export interface Order { id: number; number: string; name: string; customer: string; color: string; priority: number; delivery: Delivery; hwReminder: boolean; due: string | null; url: string; syncedAt: string }
@@ -6,7 +8,7 @@ export interface Order { id: number; number: string; name: string; customer: str
 export interface Drawing { id: number; no: string; name: string; qty: number; parent: string; bom: boolean; confirmed: boolean; n: number; d: number; l: number; hw: number; hwd: number; ok: boolean }
 export interface Item { id: number; ordId: number; sklop: string; route: string[]; done: Record<string, string>; zoneId: number | null; location: string; state: "wait" | "work"; since: string; drawings: Drawing[] }
 export interface Ev { id: number; at: string; by: string; act: string; args: Record<string, unknown>; undone: boolean }
-export interface State { zones: Zone[]; people: Person[]; orders: Order[]; items: Item[]; undo: { act: string; args: Record<string, unknown> } | null; kos: boolean; today: string }
+export interface State { halls: Hall[]; zones: Zone[]; people: Person[]; orders: Order[]; items: Item[]; undo: { act: string; args: Record<string, unknown> } | null; kos: boolean; today: string }
 export interface Part { id: number; pos: string; kind: string; name: string; size: string; qty: number; done: boolean; by: string | null; at: string | null }
 export interface DrawingFull { id: number; itemId: number; no: string; name: string; qty: number; parent: string; bom: boolean; confirmed: boolean; url: string; parts: Part[] }
 export type Role = "admin" | "sova" | "viewer";

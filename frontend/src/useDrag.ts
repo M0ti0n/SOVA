@@ -6,21 +6,25 @@ interface Drag { el: HTMLElement; item?: number; person?: number; id: number; x:
 const HOLD = 220;
 /** So near the edge of the floor [px] a drag scrolls it, to reach zones that are off the screen. */
 const EDGE = 44;
+/** How long a held card waits over a building or a level to open it [ms]. */
+const SPRING = 700;
 /** How fast it scrolls there [px/s]. */
 const SPEED = 600;
 
 /**
  * Dragging cards and people. A mouse drags at once; a finger or a pen holds for a moment first, so that a swipe still scrolls.
  * With "pen" chosen in the settings of the device, the pen drags at once too.
+ * Resting over a building, or over a level above the floor (data-go), opens it, so a card can go to another building in one drag.
  * A second finger drops the drag and nothing moves. Elements carry data-c (card), data-w (person), data-z (zone), data-list (the panel).
  */
-export function useDrag(on: boolean, drop: (d: { item?: number; person?: number }, target: { zone?: number; list: boolean }) => void) {
-  const cb = useRef(drop);
-  cb.current = drop;
+export function useDrag(on: boolean, drop: (d: { item?: number; person?: number }, target: { zone?: number; list: boolean }) => void, go: (key: string) => void) {
+  const cb = useRef({ drop, go });
+  cb.current = { drop, go };
   useEffect(() => {
     if (!on) return;
-    let d: Drag | null = null, dragged = false, at = { x: 0, y: 0 }, frame = 0, last = 0;
+    let d: Drag | null = null, dragged = false, at = { x: 0, y: 0 }, frame = 0, last = 0, spring = 0, over = "", fresh = false;
     const under = () => {
+      if (fresh) return { list: false };   // the level has just changed under the card: only after the next move does a zone count
       const t = document.elementFromPoint(at.x, at.y), z = t?.closest<HTMLElement>("[data-z]")?.dataset.z;
       return { zone: z ? +z : undefined, list: !!t?.closest("[data-list]") };
     };
@@ -30,12 +34,14 @@ export function useDrag(on: boolean, drop: (d: { item?: number; person?: number 
       d.ghost.style.left = `${at.x - 30}px`;
       d.ghost.style.top = `${at.y - 16}px`;
       mark(under().zone);
+      const key = document.elementFromPoint(at.x, at.y)?.closest<HTMLElement>("[data-go]")?.dataset.go ?? "";
+      if (key !== over) { clearTimeout(spring); over = key; if (key) spring = window.setTimeout(() => { if (!d?.ghost) return; fresh = true; mark(); cb.current.go(key); }, SPRING); }
     };
     const edges = (now: number) => {
       if (!d?.ghost) return;
       const far = (Math.min(now - last, 120) * SPEED) / 1000;   // by time, so a slow tablet scrolls as fast
       last = now;
-      const main = document.getElementById("main");
+      const main = document.getElementById("scroll");
       if (main) {
         const r = main.getBoundingClientRect(), page = document.scrollingElement!;
         const push = (p: number, a: number, b: number) => (p > b - EDGE ? far : p < a + EDGE ? -far : 0);
@@ -52,6 +58,7 @@ export function useDrag(on: boolean, drop: (d: { item?: number; person?: number 
       if (!d || d.ghost) return;
       d.ghost = d.el.cloneNode(true) as HTMLElement;
       d.ghost.classList.add("ghost");
+      d.el.addEventListener("touchmove", still, { passive: false });   // also when the level changes and the card is no longer on the page
       if (d.person) d.ghost.style.width = "auto";
       document.body.append(d.ghost);
       d.el.style.opacity = "0.35";
@@ -63,9 +70,9 @@ export function useDrag(on: boolean, drop: (d: { item?: number; person?: number 
     const stop = () => {
       const x = d;
       d = null;
-      cancelAnimationFrame(frame);
+      cancelAnimationFrame(frame); clearTimeout(spring); over = "";
       if (!x) return null;
-      clearTimeout(x.hold);
+      clearTimeout(x.hold); x.el.removeEventListener("touchmove", still);
       x.el.style.opacity = "";
       if (!x.ghost) return null;
       x.ghost.remove();
@@ -74,7 +81,7 @@ export function useDrag(on: boolean, drop: (d: { item?: number; person?: number 
     };
     const down = (e: PointerEvent) => {
       if (d) { stop(); return; }
-      dragged = false;
+      dragged = false; fresh = false;
       const el = (e.target as Element).closest<HTMLElement>("[data-c],[data-w]");
       if (e.button || !e.isPrimary || !el || el.closest("dialog,.editing")) return;
       at = { x: e.clientX, y: e.clientY };
@@ -83,7 +90,7 @@ export function useDrag(on: boolean, drop: (d: { item?: number; person?: number 
     };
     const move = (e: PointerEvent) => {
       if (!d || e.pointerId !== d.id) return;
-      at = { x: e.clientX, y: e.clientY };
+      at = { x: e.clientX, y: e.clientY }; fresh = false;
       if (!d.ghost) {
         const far = Math.hypot(at.x - d.x, at.y - d.y);
         if (d.now) { if (far >= 6) lift(); }
@@ -94,8 +101,8 @@ export function useDrag(on: boolean, drop: (d: { item?: number; person?: number 
     };
     const end = (e: PointerEvent) => {
       if (!d || e.pointerId !== d.id) return;
-      const x = stop();
-      if (x && e.type === "pointerup") cb.current(x, under());
+      const to = under(), x = stop();
+      if (x && e.type === "pointerup") cb.current.drop(x, to);
     };
     const click = (e: MouseEvent) => { if (dragged) { e.stopPropagation(); e.preventDefault(); dragged = false; } };   // the end of a drag is not a click
     const still = (e: TouchEvent) => { if ((d?.ghost || d?.now) && e.cancelable) e.preventDefault(); };   // a picked up card moves, the page does not

@@ -6,6 +6,19 @@ export const STEPS = ["nest", "cut", "mach", "bend", "pre", "weld", "paint", "po
 export const isPark = (k?: string) => k === "store" || k === "out";
 export const pName = (t: T, k: string) => t(`p.${k}` as "p.nest");
 
+/** the three levels of the floor: all buildings (nothing set), a building, a zone in it */
+export interface Place { hall?: number; zone?: number }
+/** The place as it is now: a zone that moved or is gone, a building that is gone. */
+export function placeIn(s: State, p: Place | null): Place {
+  const z = p?.zone ? s.zones.find((x) => x.id === p.zone) : undefined;
+  if (z) return { hall: z.hallId, zone: z.id };
+  if (p?.hall && s.halls.some((h) => h.id === p.hall)) return { hall: p.hall };
+  return p && !p.hall ? {} : s.halls.length === 1 ? { hall: s.halls[0].id } : {};
+}
+export const hallOf = (s: State, z: Zone) => s.halls.find((h) => h.id === z.hallId)!;
+/** the zone's name, with its building when there are several */
+export const zoneName = (s: State, z: Zone) => (s.halls.length > 1 ? `${z.name} (${hallOf(s, z).name})` : z.name);
+
 export const zoneOf = (s: State, i: Item) => s.zones.find((z) => z.id === i.zoneId);
 export const orderOf = (s: State, i: Item) => s.orders.find((o) => o.id === i.ordId)!;
 export const itemsOf = (s: State, o: Order) => s.items.filter((i) => i.ordId === o.id);

@@ -36,16 +36,29 @@ with sync_playwright() as p:
     touch("touchStart", a); g.wait_for_timeout(350); touch("touchMove", (a[0] + 40, a[1] + 20)); touch("touchStart", (a[0] + 40, a[1] + 20), z); g.wait_for_timeout(100); touch("touchEnd"); g.wait_for_timeout(300)
     expect(g.locator(".ghost")).to_have_count(0); expect(dlg).to_be_hidden(); expect(zone("Laser").locator(".card")).to_have_count(1); ok("a second finger drops the drag; nothing moves")
     touch("touchStart", mid(zone("Laser").locator(".card"))); touch("touchEnd"); expect(g.locator("#det")).to_be_visible(); ok("a tap opens the sklop")
-    g.locator("#det").get_by_role("button", name="Zapri").first.tap(); expect(g.locator("#det")).to_have_count(0); main = lambda: g.evaluate("document.getElementById('main').scrollLeft"); assert main() == 0
+    g.locator("#det").get_by_role("button", name="Zapri").first.tap(); expect(g.locator("#det")).to_have_count(0); main = lambda: g.evaluate("document.getElementById('scroll').scrollLeft"); assert main() == 0
     a = mid(zone("Laser").locator(".card")); touch("touchStart", a); g.wait_for_timeout(350)
     for x in range(int(a[0]), 1165, 40): touch("touchMove", (x, a[1])); g.wait_for_timeout(16)
-    touch("touchMove", (1165, a[1])); g.wait_for_timeout(1500); assert main() > 100 and g.evaluate("(m => m.scrollLeft + m.clientWidth >= m.scrollWidth - 2)(document.getElementById('main'))"), main(); touch("touchCancel"); g.wait_for_timeout(200)
+    touch("touchMove", (1165, a[1])); g.wait_for_timeout(1500); assert main() > 100 and g.evaluate("(m => m.scrollLeft + m.clientWidth >= m.scrollWidth - 2)(document.getElementById('scroll'))"), main(); touch("touchCancel"); g.wait_for_timeout(200)
     expect(g.locator(".ghost")).to_have_count(0); expect(zone("Laser").locator(".card")).to_have_count(1); ok("holding a card at the edge scrolls the floor to the zones off the screen")
-    g.evaluate("document.getElementById('main').scrollLeft = 0")
+    g.evaluate("document.getElementById('scroll').scrollLeft = 0")
     pen = lambda kind, q, n=1: cdp.send("Input.dispatchMouseEvent", {"type": kind, "x": q[0], "y": q[1], "button": "left", "buttons": n, "clickCount": 1, "pointerType": "pen"})
     a, z = mid(zone("Laser").locator(".card")), mid(zone("Plazma")); pen("mousePressed", a); g.wait_for_timeout(350)
     for i in range(1, 9): pen("mouseMoved", (a[0] + (z[0] - a[0]) * i / 8, a[1] + (z[1] - a[1]) * i / 8)); g.wait_for_timeout(16)
     pen("mouseReleased", z, 0); expect(zone("Plazma").locator(".card")).to_have_count(1); ok("a sklop, held and dragged with a pen")
+    # two fingers on the floor: out to all buildings and back in; one held card from level to level
+    def pinch(q, a, z):
+        touch("touchStart", (q[0] - a, q[1]), (q[0] + a, q[1]))
+        for i in range(1, 9): r = a + (z - a) * i / 8; touch("touchMove", (q[0] - r, q[1]), (q[0] + r, q[1])); g.wait_for_timeout(16)
+        touch("touchEnd"); g.wait_for_timeout(500)
+    g.locator("#det").get_by_role("button", name="Zapri").first.tap() if g.locator("#det").count() else None
+    q = mid(zone("Strojna obdelava")); q = (min(q[0], 1000), q[1]); pinch(q, 150, 60); expect(g.locator("#site")).to_be_visible(); assert g.evaluate("visualViewport.scale") == 1
+    pinch(mid(zone("Hala 1")), 50, 160); expect(g.locator("#hall")).to_be_visible(); pinch(mid(zone("Laser")), 40, 120); expect(g.locator("#zone")).to_have_attribute("aria-label", "Laser"); btn("Oddalji").tap(); expect(g.locator("#hall")).to_be_visible(); ok("two fingers go from the zone to all buildings and back")
+    g.wait_for_timeout(400); a = mid(zone("Plazma").locator(".card")); z = mid(btn("Vse stavbe")); touch("touchStart", a); g.wait_for_timeout(350)
+    def go(a, z):
+        for i in range(1, 11): touch("touchMove", (a[0] + (z[0] - a[0]) * i / 10, a[1] + (z[1] - a[1]) * i / 10)); g.wait_for_timeout(16)
+    go(a, z); expect(g.locator("#site")).to_be_visible(); g.wait_for_timeout(300); a, z = z, mid(zone("Hala 1").locator("header")); go(a, z); expect(g.locator("#hall")).to_be_visible(); g.wait_for_timeout(300); a, z = z, mid(zone("Laser")); go(a, z); expect(g.locator(".ghost")).to_have_count(1); touch("touchEnd")
+    expect(zone("Laser").locator(".card")).to_have_count(1); expect(zone("Plazma").locator(".card")).to_have_count(0); ok("one held card opens the levels it rests on, and drops where it is let go")
     b.close()
 assert not errors, errors
 print("\nfingers work")

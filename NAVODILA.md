@@ -50,6 +50,22 @@ Vidijo jo samo skrbniki.
 
 ## Hala
 
+### Trije pogledi
+
+1. **Vse stavbe:** vsaka stavba s conami v malem. Vidiš, kje je delo, koliko sklopov in ljudi je v stavbi in kje je težava
+   (rdeč rob in številka).
+2. **Stavba:** tloris s conami in karticami. Tu običajno delaš.
+3. **Cona:** vsi sklopi v njej na velikih karticah, z risbami in gumbi, ter ljudje. Puščici **‹ ›** odpreta sosednjo cono.
+
+* **Noter:** klikni stavbo ali cono. **Ven:** gumb **Oddalji** ali ime v vrstici nad halo.
+* Enako dela kolešček miške ali dva prsta, kot na zemljevidu. Kjer se seznam pod miško pomika, drži še Ctrl.
+* **V drugo stavbo z enim potegom:** kartico drži nad **Vse stavbe**, nato nad stavbo; ko se odpre, jo spusti v cono. Na
+  pogledu vseh stavb jo lahko spustiš tudi kar na malo cono.
+* **Uredi stavbe** (na pogledu vseh stavb): dodaj, premakni, povečaj, preimenuj ali izbriši stavbo. Izbrišeš lahko samo
+  stavbo brez con. Cono preseliš v drugo stavbo z **Uredi halo** in izbiro stavbe na coni.
+
+### Delo v hali
+
 * **Sklop povleci v cono.** S prstom ali pisalom kartico najprej na kratko **pridrži**, da se dvigne, nato jo povleci; hiter
   poteg pomika seznam. Pri robu zaslona se hala pomika sama. Drugi prst vlečenje prekliče.
 * **Brez vlečenja:** klikni kartico in izberi **Pošlji v**.
@@ -57,7 +73,7 @@ Vidijo jo samo skrbniki.
   njimi in se v isti coni spet združijo. Nič ni nikoli zaklenjeno, vedno lahko premakneš vse.
 * **Skladišče** in **Zunaj** nista korak poti. SOVA vpraša za lokacijo (regal, dvorišče) ali podjetje (cinkanje). Ko se
   sklop vrne, nadaljuje, kjer je ostal.
-* **Klik na ime cone** jo ustavi z razlogom: okvara, ni materiala, ni ljudi, vzdrževanje.
+* **Stanje cone:** v pogledu cone klikni **Stanje** in jo ustavi z razlogom: okvara, ni materiala, ni ljudi, vzdrževanje.
 * **Uredi halo:** dodaj, premakni, povečaj, preimenuj ali izbriši cone.
 * **Razveljavi** (ali Ctrl+Z) vrne tvoje zadnje dejanje, tudi več korakov nazaj. Če je isto stvar medtem spremenil nekdo
   drug, SOVA to pove in ne spremeni ničesar.

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Card, Prio, Progress, Who } from "./Bits";
 import { useSova } from "./ctx";
 import { AddOrderDialog, DrawingDialog, OrderDialog } from "./Dialogs";
-import { counts, itemName, itemsOf, orderProgress, zoneOf, type Find } from "./logic";
+import { counts, itemName, itemsOf, orderProgress, zoneName, zoneOf, type Find } from "./logic";
 
 export function OrdersPanel() {
   const { t, s, can, open, me } = useSova(), [q0, setQ] = useState(""), [shown, setShown] = useState<number[]>([]);
@@ -20,7 +20,7 @@ export function OrdersPanel() {
       <input type="search" value={q0} placeholder={t("searchOrders")} aria-label={t("searchOrders")} onChange={(e) => setQ(e.target.value)} />
       {drawings.length > 0 && <><div className="grp">{t("drawings")}<small>{drawings.length}</small></div><div className="list">{drawings.slice(0, 12).map(({ i, d }) => {
         const z = zoneOf(s, i);
-        return <button key={d.id} className={`dwg${d.ok ? " ok" : ""}`} onClick={() => open(<DrawingDialog id={d.id} />, true)}><b>{d.no}</b><span>{d.name}, {s.orders.find((o) => o.id === i.ordId)?.number}</span><em>{z ? z.name + (i.location ? `, ${i.location}` : "") : t("notStarted")}</em></button>;
+        return <button key={d.id} className={`dwg${d.ok ? " ok" : ""}`} onClick={() => open(<DrawingDialog id={d.id} />, true)}><b>{d.no}</b><span>{d.name}, {s.orders.find((o) => o.id === i.ordId)?.number}</span><em>{z ? zoneName(s, z) + (i.location ? `, ${i.location}` : "") : t("notStarted")}</em></button>;
       })}</div></>}
       {list.map(({ o, all, hit }) => {
         const c = counts(s, o), is = !!q || shown.includes(o.id);
@@ -46,7 +46,7 @@ export function PeoplePanel() {
       {can && <><p>{t("peopleHint")}</p>
         <form className="row tight" onSubmit={(e) => { e.preventDefault(); void act("person.add", { name }).then((ok) => { if (ok) setName(""); }); }}><input value={name} maxLength={60} required placeholder={t("newPerson")} aria-label={t("newPerson")} onChange={(e) => setName(e.target.value)} /><button className="btn">{t("add")}</button></form></>}
       <div className="grp">{t("free")}</div><div className="row ppl0">{s.people.filter((p) => !p.zoneId).map((p) => <Who key={p.id} p={p} />)}</div>
-      {s.zones.map((z) => { const ps = s.people.filter((p) => p.zoneId === z.id); return <div key={z.id}><div className="grp">{z.name}<small>{ps.length || t("nobody")}</small></div><div className="row">{ps.map((p) => <Who key={p.id} p={p} />)}</div></div>; })}
+      {s.zones.map((z) => { const ps = s.people.filter((p) => p.zoneId === z.id); return <div key={z.id}><div className="grp">{zoneName(s, z)}<small>{ps.length || t("nobody")}</small></div><div className="row">{ps.map((p) => <Who key={p.id} p={p} />)}</div></div>; })}
     </>
   );
 }

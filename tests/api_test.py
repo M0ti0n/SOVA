@@ -148,6 +148,14 @@ ts = [threading.Thread(target=lambda j=j: d.do("person.add", name=f"P{j}")) for 
 ok(len(d.st["people"]) == 21, "20 changes at once: none lost")
 ok(d.do("order.archive", id=O)[0] == 204 and not d.st["orders"], "an order leaves the floor"); d("POST", "/api/undo"); ok(len(d.st["orders"]) == 1, "and comes back")
 
+# ---- buildings
+H = d.st["halls"][0]["id"]; ok(len(d.st["halls"]) == 1 and all(y["hallId"] == H for y in d.st["zones"]), "one building at the start, with all zones")
+d.do("hall.add", name="Hall 2"); d.do("hall.add", name="Hall 3"); hs = d.st["halls"]
+ok(all(p["x"] + p["w"] <= q["x"] or q["x"] + q["w"] <= p["x"] or p["y"] + p["h"] <= q["y"] or q["y"] + q["h"] <= p["y"] for p in hs for q in hs if p is not q), "new buildings do not stand on another one")
+d.do("zone.set", id=z["Plazma"], hallId=hs[1]["id"]); d.do("zone.add", kind="weld", name="Welding there", hallId=hs[1]["id"]); ok(sum(y["hallId"] == hs[1]["id"] for y in d.st["zones"]) == 2, "zones in another building")
+ok(code(d.do("hall.delete", id=hs[1]["id"]), 400, "hallNotEmpty") and code(d.do("zone.add", kind="weld", name="x"), 400) and code(d.do("zone.set", id=z["Plazma"], hallId=999), 404), "a building with zones stays; a zone needs a building")
+d.do("hall.delete", id=hs[2]["id"]); [d("POST", "/api/undo") for _ in range(5)]; ok(len(d.st["halls"]) == 1 and all(y["hallId"] == H for y in d.st["zones"]) and code(d.do("hall.delete", id=H), 400), "undo takes it all back; the last building stays")
+
 # ---- a copy of the database
 b = a("POST", "/api/admin/backups")[1]; l = a("GET", "/api/admin/backups")[1]
 ok(b["size"] > 5000 and l["files"][0]["name"] == b["name"], "a copy of the database is made and listed")

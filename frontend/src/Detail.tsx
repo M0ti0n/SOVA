@@ -1,29 +1,21 @@
 import { useEffect, useState } from "react";
 import { api, type Ev, type Item } from "./api";
-import { Bar, Prio, Progress } from "./Bits";
+import { Bar, Prio, Progress, StepButtons } from "./Bits";
 import { useSova } from "./ctx";
-import { DrawingDialog, OrderDialog, PlaceDialog, RouteDialog } from "./Dialogs";
-import { eventText, isFull, isPark, itemName, okN, orderOf, partsD, partsN, pName, progress, skipped, when, zoneOf } from "./logic";
+import { DrawingDialog, OrderDialog, RouteDialog } from "./Dialogs";
+import { eventText, isFull, itemName, okN, orderOf, partsD, partsN, pName, progress, skipped, when, zoneName, zoneOf } from "./logic";
 
 export function Detail({ i }: { i: Item }) {
-  const { t, s, can, act, ask, open, select, move } = useSova(), o = orderOf(s, i), z = zoneOf(s, i), k = z?.kind, park = isPark(k), sk = skipped(i, k);
-  const confirm = () => {
-    const n = partsN(i) - partsD(i);
-    if (k === "cut" && n > 0) ask(t("partsOpenT"), t("partsOpenQ", { n }), [[t("confirmAll"), () => void act("item.confirm", { id: i.id, all: true })], [t("cancel"), () => {}]]);
-    else void act("item.confirm", { id: i.id });
-  };
+  const { t, s, can, open, select, move } = useSova(), o = orderOf(s, i), z = zoneOf(s, i), k = z?.kind, sk = skipped(i, k);
   return (
     <>
       <div className="dh"><h2>{itemName(t, i)}</h2><button className="btn" aria-label={t("orderSettings", { o: o.number })} onClick={() => open(<OrderDialog o={o} />)}>…</button><button className="btn" aria-label={t("close")} onClick={() => select(null)}>✕</button></div>
       <p><Prio o={o} />{o.number} {o.name}</p>
       <Progress x={progress(i, k)} color={o.color} />
       <div className="cn"><span>{t("parts")} <b>{partsD(i)}/{partsN(i)}</b></span><span>{t("drawings")} <b>{okN(i)}/{i.drawings.length}</b></span></div>
-      {park && z ? <button className="btn main wide" disabled={!can} onClick={() => open(<PlaceDialog i={i} z={z} />)}>{i.location ? t("placeIs", { l: i.location }) : t("setPlace")}</button>
-        : z && k && (i.done[k] ? <button className="btn wide" disabled>{t("confirmed", { p: pName(t, k) })}</button>
-          : can && (i.state === "wait" && k !== "ship" ? <div className="cols"><button className="btn main" onClick={() => void act("item.start", { id: i.id })}>{t("start", { p: pName(t, k) })}</button><button className="btn" onClick={confirm}>{t("confirm", { p: pName(t, k) })}</button></div>
-            : <button className="btn main wide" onClick={confirm}>{k === "ship" ? t("confirmShip") : t("confirm", { p: pName(t, k) })}</button>))}
+      <StepButtons i={i} />
       {can && <label className="send">{t("sendTo")}<select value="" onChange={(e) => { const v = e.target.value; if (v) move(i, v === "-" ? null : s.zones.find((x) => x.id === +v)!); }}>
-        <option value="">{z ? t("nowIn", { z: z.name }) : t("chooseZone")}</option>{s.zones.filter((x) => x.id !== i.zoneId).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}{z && <option value="-">{t("backToList")}</option>}</select></label>}
+        <option value="">{z ? t("nowIn", { z: zoneName(s, z) }) : t("chooseZone")}</option>{s.zones.filter((x) => x.id !== i.zoneId).map((x) => <option key={x.id} value={x.id}>{zoneName(s, x)}</option>)}{z && <option value="-">{t("backToList")}</option>}</select></label>}
       <div className="grp">{t("drawings")}<small>{t("completeOf", { a: okN(i), b: i.drawings.length })}</small></div>
       <div className="list">{i.drawings.map((d) => <button key={d.id} className={`dwg${d.ok ? " ok" : ""}`} onClick={() => open(<DrawingDialog id={d.id} />, true)}><b>{d.no}</b><span>{d.name}</span><em>{d.ok ? `✓ ${t("complete")}` : !d.bom ? t("noBom") : t("nParts", { d: d.d, n: d.n })}</em><Bar x={d.ok ? 1 : d.n ? d.d / d.n : 0} color={o.color} /></button>)}</div>
       <div className="grp">{t("route")}{can && <button className="lnk" onClick={() => open(<RouteDialog i={i} now={k} />)}>{t("editRoute")}</button>}</div>

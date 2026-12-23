@@ -17,6 +17,12 @@
   database can be made and downloaded
 - **Tabs** as in GNEZDO and KOS: the floor, the flow and every open drawing. Several drawings can be open; a dot shows marks that
   are not saved. The menus are under the name of the app and under the user's name
+- **Three levels, like zooming a map:** all buildings with their zones in small, the floor of one building, and one work zone with
+  big cards, drawings, people and buttons. A click, the wheel or two fingers go in and out. Several buildings, each with its own
+  zones; a held card opens the building it rests on, so one drag goes from building to building. The zones there are now are put
+  in "Hala 1"
+- A zone's state (stopped, and why) is set in the zone's own view
+- Fixed: the zone under a dragged card flickered, and a drop could miss it
 - Settings say for each section whom it is for, and choices of a few are buttons instead of lists
 - Links into KOS open on the address KOS has in the settings, also after it changes
 

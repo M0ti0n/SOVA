@@ -16,6 +16,16 @@
   same facts to explain them and suggest a fix.
 - **It follows orders, not people.** Zones show who is assigned, but there are no performance figures per person.
 
+## Three levels (decided)
+
+The floor works like a map: **all buildings → the floor of a building → one work zone**. Every zone stands in one building
+(table `hall`; x, y, w, h in percent of the site). The first level shows each building with its zones in small, so work, people
+and trouble are seen at a glance, and cards can be dropped there too. The last level shows the zone's sklopi large, with the
+buttons for its step. Everything on a level can be reached by a click; the wheel and two fingers are a shortcut.
+
+- The way of a sklop prefers a zone in the building it is in.
+- Not yet: several floors in one building, work places inside a zone, a drawn plan of the site as a background.
+
 ## What is tracked (decided)
 
 | Level | Example | Done when |

@@ -15,7 +15,8 @@ public static class State
 
     private static readonly string Sql = $$"""
         SELECT jsonb_build_object(
-          'zones', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'kind', kind, 'name', name, 'x', x, 'y', y, 'w', w, 'h', h, 'stop', stop, 'note', note) ORDER BY id), '[]') FROM zone),
+          'halls', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'x', x, 'y', y, 'w', w, 'h', h) ORDER BY id), '[]') FROM hall),
+          'zones', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'hallId', hall_id, 'kind', kind, 'name', name, 'x', x, 'y', y, 'w', w, 'h', h, 'stop', stop, 'note', note) ORDER BY id), '[]') FROM zone),
           'people', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'zoneId', zone_id, 'absKind', abs_kind, 'absFrom', abs_from, 'absTo', abs_to) ORDER BY name, id), '[]') FROM person),
           'orders', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'number', number, 'name', name, 'customer', customer, 'color', color, 'priority', priority,
                        'delivery', delivery, 'hwReminder', hw_reminder, 'due', due, 'url', {{Link("url")}}, 'syncedAt', synced_at) ORDER BY priority DESC, id), '[]') FROM ord WHERE NOT archived),

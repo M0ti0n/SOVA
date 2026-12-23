@@ -46,6 +46,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         var act = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("act", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString()! : "";
         Func<Act, Task> f = act switch
         {
+            "hall.add" => HallAdd, "hall.set" => HallSet, "hall.delete" => HallDelete,
             "zone.add" => ZoneAdd, "zone.set" => ZoneSet, "zone.stop" => ZoneStop, "zone.delete" => ZoneDelete,
             "person.add" => PersonAdd, "person.rename" => PersonRename, "person.delete" => PersonDelete, "person.zone" => PersonZone, "person.absence" => PersonAbsence,
             "item.move" => ItemMove, "item.start" => ItemStart, "item.confirm" => ItemConfirm, "item.place" => ItemPlace, "item.route" => ItemRoute,
@@ -91,6 +92,44 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         live.Bump();
     }
 
+    // ---- buildings -----------------------------------------------------------------------------------------------
+    private static async Task<string> GetHall(Act a, long id) => await a.C.One<string>("SELECT name FROM hall WHERE id = $1", id) ?? throw new Refused("notFound", null, 404);
+
+    private static async Task HallAdd(Act a)
+    {
+        var name = a.Text("name", 60) ?? throw new Refused("nameNeeded");
+        // the first free place on the site; when there is none, in the middle
+        await a.C.Exec("""
+            INSERT INTO hall (name, x, y, w, h)
+            SELECT $1, coalesce(f.x, 34), coalesce(f.y, 34), 32, 32 FROM (SELECT 1) one LEFT JOIN
+              (SELECT gx AS x, gy AS y FROM generate_series(4, 64, 3) gx, generate_series(6, 64, 2) gy
+               WHERE NOT EXISTS (SELECT 1 FROM hall b WHERE gx < b.x + b.w + 2 AND b.x < gx + 34 AND gy < b.y + b.h + 2 AND b.y < gy + 34) ORDER BY gy, gx LIMIT 1) f ON true
+            """, name);
+        a.Args["hall"] = name;
+    }
+
+    private static async Task HallSet(Act a)
+    {
+        var id = a.Long("id"); var name = await GetHall(a, id);
+        if (a.Has("x"))
+        {
+            double w = a.Num("w", 14, 100), h = a.Num("h", 14, 100);
+            await a.C.Exec("UPDATE hall SET x = $2, y = $3, w = $4, h = $5 WHERE id = $1", id, a.Num("x", 0, 100 - w), a.Num("y", 0, 100 - h), w, h);
+        }
+        if (a.Has("name")) { name = a.Text("name", 60) ?? throw new Refused("nameNeeded"); await a.C.Exec("UPDATE hall SET name = $2 WHERE id = $1", id, name); }
+        a.Args["hall"] = name;
+    }
+
+    private static async Task HallDelete(Act a)
+    {
+        var id = a.Long("id"); var name = await GetHall(a, id);
+        var n = await a.C.One<long>("SELECT count(*) FROM zone WHERE hall_id = $1", id);
+        if (n > 0) throw new Refused("hallNotEmpty", new { hall = name, n });
+        if (await a.C.One<long>("SELECT count(*) FROM hall") < 2) throw new Refused("lastHall");
+        await a.C.Exec("DELETE FROM hall WHERE id = $1", id);
+        a.Args["hall"] = name;
+    }
+
     // ---- zones ---------------------------------------------------------------------------------------------------
     private sealed record Zone(long Id, string Kind, string Name);
     private static async Task<Zone> GetZone(Act a, long id) =>
@@ -100,7 +139,9 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
     {
         var kind = a.OneOf("kind", [.. Steps, "store", "out"]);
         var name = a.Text("name", 60) ?? throw new Refused("nameNeeded");
-        await a.C.Exec("INSERT INTO zone (kind, name, x, y, w, h) VALUES ($1, $2, 38, 36, 24, 28)", kind, name);
+        var hall = a.Long("hallId");
+        await GetHall(a, hall);
+        await a.C.Exec("INSERT INTO zone (hall_id, kind, name, x, y, w, h) VALUES ($1, $2, $3, 38, 36, 24, 28)", hall, kind, name);
         a.Args["zone"] = name;
     }
 
@@ -112,6 +153,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
             double w = a.Num("w", 8, 100), h = a.Num("h", 10, 100);
             await a.C.Exec("UPDATE zone SET x = $2, y = $3, w = $4, h = $5 WHERE id = $1", z.Id, a.Num("x", 0, 100 - w), a.Num("y", 0, 100 - h), w, h);
         }
+        if (a.LongOr("hallId") is { } hall) { await GetHall(a, hall); await a.C.Exec("UPDATE zone SET hall_id = $2 WHERE id = $1", z.Id, hall); }
         if (a.Has("name")) await a.C.Exec("UPDATE zone SET name = $2 WHERE id = $1", z.Id, a.Text("name", 60) ?? throw new Refused("nameNeeded"));
         a.Args["zone"] = a.Text("name", 60) ?? z.Name;
     }
@@ -435,7 +477,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
             ("pre", "Predmontaža", 1.5, 38, 24, 29), ("weld", "Varjenje 1", 27, 38, 25, 29), ("weld", "Varjenje 2", 53.5, 38, 21, 29), ("post", "Končna montaža", 76, 38, 22.5, 59),
             ("ship", "Odprema", 1.5, 71, 17, 26), ("store", "Skladišče", 19.5, 71, 18, 26), ("out", "Zunaj", 38.5, 71, 16.5, 26), ("exit", "Izhodna kontrola", 56, 71, 18.5, 26),
         ];
-        foreach (var (kind, name, x, y, w, h) in zones) await c.Exec("INSERT INTO zone (kind, name, x, y, w, h) VALUES ($1, $2, $3, $4, $5, $6)", kind, name, x, y, w, h);
+        foreach (var (kind, name, x, y, w, h) in zones) await c.Exec("INSERT INTO zone (hall_id, kind, name, x, y, w, h) SELECT min(id), $1, $2, $3, $4, $5, $6 FROM hall", kind, name, x, y, w, h);
         await c.SetSetting("floor.made", "1");
         await tx.CommitAsync();
     }

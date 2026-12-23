@@ -1,4 +1,4 @@
-import { StrictMode, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { api, ApiError, type State, type User } from "./api";
 import { C, errorText, type Choice, type Ctx } from "./ctx";
@@ -10,7 +10,7 @@ import { Floor } from "./Floor";
 import { Flow } from "./Flow";
 import { t } from "./i18n";
 import { Icon, Owl } from "./icons";
-import { eventText, finds } from "./logic";
+import { eventText, finds, placeIn, type Place } from "./logic";
 import { moveItem } from "./move";
 import { OrdersPanel, PeoplePanel, WatchPanel } from "./Panels";
 import { Settings, type SetTab } from "./Settings";
@@ -63,6 +63,9 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
   const [s, setS] = useState<State | null>(null), [lost, setLost] = useState(false), [view, setView] = useState<View>("floor"), [panel, setPanel] = useState<Panel>("orders"), [edit, setEdit] = useState(false);
   const [sel, select] = useState<number | null>(null), [hot, setHot] = useState<number | null>(null), [toast, setToast] = useState("");
   const [setTab, setSetTab] = useState<SetTab>("personal"), [tabs, setTabs] = useState<FileTab[]>(() => savedTabs(me)), [home, setHome] = useState<"floor" | "flow">("floor");
+  const [want, setWant] = useState<Place | null>(() => { try { return JSON.parse(read("sova.place", "null")) as Place | null; } catch { return null; } });
+  const goTo = useCallback((x: Place) => { setWant(x); keep("sova.place", JSON.stringify(x)); }, []);
+  const place = useMemo(() => (s ? placeIn(s, want) : {}), [s, want]);
   const file = typeof view === "number";
   const [dlg, setDlg] = useState<{ n: ReactNode; wide?: boolean } | null>(null), dref = useRef<HTMLDialogElement>(null), th = useRef(0), seq = useRef(0);
 
@@ -145,23 +148,28 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
     if (!s) return;
     if (d.person) { const w = s.people.find((x) => x.id === d.person); if (w && (to.zone ?? null) !== w.zoneId && (to.zone || to.list)) void act("person.zone", { id: d.person, zoneId: to.zone ?? null }); }
     else { const i = s.items.find((x) => x.id === d.item); if (i && (to.zone || to.list)) move(i, s.zones.find((z) => z.id === to.zone) ?? null); }
-  });
+  }, (key) => goTo(key === "site" ? {} : { hall: +key.slice(1) }));
+  // a card chosen in a list: its building is shown, unless all of them are
+  useEffect(() => {
+    const z = s?.zones.find((x) => x.id === s.items.find((i) => i.id === sel)?.zoneId);
+    if (z && place.hall && (place.zone ? z.id !== place.zone : z.hallId !== place.hall)) goTo({ hall: z.hallId });
+  }, [sel]);
   if (!base || !s) return lost ? <p className="band">{t("offline")}</p> : null;
 
   const F = finds(t, s), reds = F.filter((f) => f.tone === "r").length, item = s.items.find((i) => i.id === sel);
   return (
-    <C.Provider value={{ ...base, move }}>
+    <C.Provider value={{ ...base, move, place, goTo }}>
       <div id="app" className={file ? "fix" : undefined}>
         <Bar view={view} go={go} tabs={tabs} closeTab={(id) => { const x = tabs.find((y) => y.id === id); if (x?.dirty && can) { go(id); tab(id, { closing: x.closing + 1 }); } else closeTab(id); }} settings={(k) => { setSetTab(k); go("settings"); }} setTab={view === "settings" ? setTab : null} version={p.version}
           signOut={() => { api("POST", "/auth/signout").then(reloadUser).catch(fail); }}>
-          {can ? !file && <><button disabled={!s.undo} title={s.undo ? eventText(t, s.undo.act, s.undo.args) : undefined} onClick={() => void undo()}>{t("undo")}</button>{view === "floor" && <button aria-pressed={edit} onClick={() => setEdit(!edit)}>{t(edit ? "doneEditing" : "editHall")}</button>}</> : <span className="note">{t("viewOnlyNote")}</span>}
+          {can ? !file && <><button disabled={!s.undo} title={s.undo ? eventText(t, s.undo.act, s.undo.args) : undefined} onClick={() => void undo()}>{t("undo")}</button>{view === "floor" && (edit || !place.zone) && <button aria-pressed={edit} onClick={() => setEdit(!edit)}>{t(edit ? "doneEditing" : place.hall ? "editHall" : "editSite")}</button>}</> : <span className="note">{t("viewOnlyNote")}</span>}
         </Bar>
         {lost && <p className="band">{t("offline")}</p>}
         {view === "settings" ? <Settings version={p.version} reload={reloadUser} tab={setTab} setTab={setSetTab} /> : !file && (
           <div id="body">
             <nav id="rail" aria-label={t("orders")}>{(["orders", "people", "watch"] as const).map((k) => <button key={k} aria-pressed={panel === k} onClick={() => setPanel(k)}><Icon n={k} />{t(k)}{k === "watch" && reds > 0 && <b>{reds}</b>}</button>)}</nav>
-            <aside id="left" className="side" data-list="">{panel === "orders" ? <OrdersPanel /> : panel === "people" ? <PeoplePanel /> : <WatchPanel list={F} show={(f) => { go("floor"); select(f.item ?? null); setHot(f.zone ?? null); setTimeout(() => setHot(null), 2500); }} />}</aside>
-            <main id="main">{view === "floor" ? <Floor edit={edit && can} hot={hot} /> : <Flow />}</main>
+            <aside id="left" className="side" data-list="">{panel === "orders" ? <OrdersPanel /> : panel === "people" ? <PeoplePanel /> : <WatchPanel list={F} show={(f) => { go("floor"); select(f.item ?? null); const z = s.zones.find((x) => x.id === f.zone); if (z && place.hall) goTo({ hall: z.hallId }); setHot(f.zone ?? null); setTimeout(() => setHot(null), 2500); }} />}</aside>
+            <main id="main" className={view === "floor" ? "fl" : undefined}>{view === "floor" ? <Floor edit={edit && can} hot={hot} /> : <Flow />}</main>
             {item && <aside id="det" className="side"><Detail key={item.id} i={item} /></aside>}
           </div>)}
         {tabs.filter((x) => x.seen).map((x) => <Viewer key={x.id} ord={x.ord} first={x.name} on={view === x.id} busy={!!dlg} closing={x.closing} close={() => closeTab(x.id)} named={(n) => tab(x.id, { name: n })} dirty={(n) => tab(x.id, { dirty: n })} />)}

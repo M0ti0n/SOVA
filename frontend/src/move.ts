@@ -3,7 +3,7 @@ import type { Item, Zone } from "./api";
 import type { Ctx } from "./ctx";
 import { facts, isBuilt, isFull, isPark, itemName, okN, orderOf, pName, STEPS, zoneOf } from "./logic";
 
-export function moveItem(x: Omit<Ctx, "move">, i: Item, z: Zone | null, place: (z: Zone) => void) {
+export function moveItem(x: Omit<Ctx, "move" | "place" | "goTo">, i: Item, z: Zone | null, place: (z: Zone) => void) {
   const { t, s, act, ask } = x, from = zoneOf(s, i), k = from?.kind, name = itemName(t, i), o = orderOf(s, i);
   if ((z?.id ?? null) === i.zoneId) return;
   const go = (p: Record<string, unknown> = {}) => void act("item.move", { id: i.id, zoneId: z?.id ?? null, ...p });
