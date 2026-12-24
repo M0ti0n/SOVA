@@ -99,6 +99,7 @@ export const lastOwn = (s: State) => [...s.stages].reverse().find((x) => !x.whol
 
 /** Every step of the route counts the same; nesting and cutting grow with each finished part, a started step counts half. */
 export function progress(i: Item, kind?: string): number {
+  if (i.done.ship) return 1;   // gone is finished, also when a step before it was never confirmed
   const of = (k: string) => { const [a, b] = stageParts([i], k); return b ? a / b : 0; };
   return i.route.reduce((n, s) => n + (i.done[s] ? 1 : s === "nest" ? of("cut") : isParts(s) ? of(s) : s === kind && i.state === "work" ? 0.5 : 0), 0) / (i.route.length || 1);
 }
@@ -115,6 +116,28 @@ export function skipped(s: State, i: Item, kind?: string): string[] {
   const at = kind ? i.route.indexOf(kind) : -1;
   return at < 0 ? [] : i.route.slice(0, at).filter((x) => stageOf(s, x)?.must && !i.done[x] && !isBeside(i, x));
 }
+
+/** Waits in its zone and nobody has started: for how many days, when that is long. */
+const stands = (s: State, i: Item): number => { const n = Math.floor((Date.now() - Date.parse(i.since)) / 864e5); return i.state === "wait" && n >= 4 && !zoneOf(s, i)?.stop ? n : 0; };
+/** Why a drawing does not go on, or null. */
+export function held(t: T, s: State, i: Item): string | null {
+  const z = zoneOf(s, i), st = stageOf(s, z?.kind);
+  if (!z || !st || i.done.ship) return null;
+  if (skipped(s, i, z.kind).length) return t("skipped");
+  if (i.done[z.kind]) return null;
+  if (z.stop) return t(`st.${z.stop}` as "st.fault").toLowerCase();
+  if (st.ready && i.drawings.some((d) => !d.ok && d.bom)) return t("needsParts");
+  const n = stands(s, i);
+  return n ? t("standsN", { n }) : null;
+}
+/** Where a drawing is on its way: the stage it is in, or the last one done when it is in storage or on the list. "": not started, "end": everything done. */
+export function stageNow(s: State, i: Item): string {
+  if (i.done.ship || (i.route.length && i.route.every((k) => i.done[k]))) return "end";
+  const k = zoneOf(s, i)?.kind;
+  return k && !isPark(k) ? k : ([...i.route].reverse().find((x) => i.done[x]) ?? "");
+}
+/** Made: every stage it goes through on its own is done; from there on the sklop goes together. */
+export const isMade = (s: State, i: Item) => { if (i.done.ship) return true; const own = i.route.filter((k) => !stageOf(s, k)?.whole); return own.length ? own.every((k) => i.done[k]) : !!i.zoneId; };
 
 export function facts(t: T, s: State, o: Order): string {
   const k = counts(s, o), post = s.zones.filter((z) => z.kind === "post"), waiting = post.reduce((n, z) => n + groups(inZone(s, z).filter((i) => !i.done.post)).length, 0);
@@ -160,8 +183,8 @@ export function finds(t: T, s: State): Find[] {
     if (sk.length) F.push({ tone: "r", title: t("w.skip", { s: n }), text: t("w.skipT", { l: [...new Set(sk.flatMap((i) => skipped(s, i, k)))].map((x) => pName(t, s, x)).join(", "), d: nos(sk) }), item: sk[0].id });
     const ready = l.filter((i) => i.done[k]);
     if (ready.length && k !== "ship") { const next = nextStep(s, ready[0]); const alone = stageOf(s, next)?.whole && sklopOf(s, g).some((i) => !i.done[k] && i.route.includes(k)); F.push({ tone: "g", title: t("w.ready", { s: n }), text: t("w.readyT", { a: st.name, b: next ? pName(t, s, next) : "–", d: nos(ready) }) + (alone ? " " + t("w.store") : ""), item: ready[0].id }); }
-    const days = (i: Item) => Math.floor((Date.now() - Date.parse(i.since)) / 864e5), still = l.filter((i) => !i.done[k] && i.state === "wait" && days(i) >= 4);
-    if (still.length && !z.stop) F.push({ tone: "y", title: t("w.still", { s: n }), text: t("w.stillT", { z: z.name, n: Math.max(...still.map(days)), d: nos(still) }), item: still[0].id });
+    const still = l.filter((i) => !i.done[k] && stands(s, i));
+    if (still.length) F.push({ tone: "y", title: t("w.still", { s: n }), text: t("w.stillT", { z: z.name, n: Math.max(...still.map((i) => stands(s, i))), d: nos(still) }), item: still[0].id });
   }
   return F.sort((a, b) => "ryg".indexOf(a.tone) - "ryg".indexOf(b.tone));
 }

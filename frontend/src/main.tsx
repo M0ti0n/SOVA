@@ -15,6 +15,7 @@ import { moveItems } from "./move";
 import { OrdersPanel, PeoplePanel, WatchPanel } from "./Panels";
 import { Settings, type SetTab } from "./Settings";
 import { useDrag } from "./useDrag";
+import { Tree } from "./Tree";
 import { Viewer } from "./Viewer";
 import "./styles.css";
 
@@ -52,7 +53,7 @@ function SignIn({ fresh, done }: { fresh: boolean; done: () => Promise<void> }) 
 }
 
 /** what is on the screen; a number: that open drawing */
-export type View = "floor" | "flow" | "settings" | number;
+export type View = "floor" | "flow" | "tree" | "settings" | number;
 const tabsKey = (u: User) => `sova.tabs.${u.id}`;
 function savedTabs(u: User): FileTab[] {
   try { return (JSON.parse(read(tabsKey(u), "[]")) as { ord: number; name: string }[]).map((x, i) => ({ id: i + 1, ord: x.ord, name: x.name, seen: false, dirty: 0, closing: 0 })); } catch { return []; }
@@ -62,10 +63,11 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
   const { me } = p, can = me.role !== "viewer";
   const [s, setS] = useState<State | null>(null), [lost, setLost] = useState(false), [view, setView] = useState<View>("floor"), [panel, setPanel] = useState<Panel>("orders"), [edit, setEdit] = useState(false);
   const [sel, select] = useState<number | null>(null), [hot, setHot] = useState<number | null>(null), [toast, setToast] = useState("");
-  const [setTab, setSetTab] = useState<SetTab>("personal"), [tabs, setTabs] = useState<FileTab[]>(() => savedTabs(me)), [home, setHome] = useState<"floor" | "flow">("floor");
+  const [setTab, setSetTab] = useState<SetTab>("personal"), [tabs, setTabs] = useState<FileTab[]>(() => savedTabs(me)), [home, setHome] = useState<"floor" | "flow" | "tree">("floor");
   const [want, setWant] = useState<Place | null>(() => { try { return JSON.parse(read("sova.place", "null")) as Place | null; } catch { return null; } });
   const goTo = useCallback((x: Place) => { setWant(x); keep("sova.place", JSON.stringify(x)); }, []);
   const place = useMemo(() => (s ? placeIn(s, want) : {}), [s, want]);
+  const [ord, setOrd0] = useState(() => +read("sova.order", "0")), setOrd = useCallback((id: number) => { setOrd0(id); keep("sova.order", String(id)); }, []);
   const file = typeof view === "number";
   const [dlg, setDlg] = useState<{ n: ReactNode; wide?: boolean } | null>(null), dref = useRef<HTMLDialogElement>(null), th = useRef(0), seq = useRef(0);
 
@@ -96,7 +98,7 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
   useEffect(() => keep(tabsKey(me), JSON.stringify(tabs.map(({ ord, name }) => ({ ord, name })))), [tabs, me]);
   const go = useCallback((v: View) => {
     setView(v);
-    if (v === "floor" || v === "flow") setHome(v);
+    if (v === "floor" || v === "flow" || v === "tree") setHome(v);
     if (v !== "floor") setEdit(false);
     if (typeof v === "number") setTabs((x) => x.map((y) => (y.id === v && !y.seen ? { ...y, seen: true } : y)));
   }, []);
@@ -142,7 +144,7 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
     return () => document.removeEventListener("keydown", k);
   }, [undo, can, dlg, file]);
 
-  const base = s && { t, theme: p.theme, setTheme: p.setTheme, s, me, can, sel, select, act, reload, open, close, ask, say, fail, view: show };
+  const base = s && { t, theme: p.theme, setTheme: p.setTheme, s, me, can, sel, select, act, reload, open, close, ask, say, fail, view: show, tree: (id: number) => { setOrd(id); go("tree"); } };
   const move: Ctx["move"] = (ids, z) => { if (base) void moveItems(base, ids, z, (l, to) => open(<PlaceDialog ids={l} z={to} to />)); };
   useDrag(can && view === "floor" && !edit && !dlg && !file, (d, to) => {
     if (!s) return;
@@ -169,7 +171,7 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
           <div id="body">
             <nav id="rail" aria-label={t("orders")}>{(["orders", "people", "watch"] as const).map((k) => <button key={k} aria-pressed={panel === k} onClick={() => setPanel(k)}><Icon n={k} />{t(k)}{k === "watch" && reds > 0 && <b>{reds}</b>}</button>)}</nav>
             <aside id="left" className="side" data-list="">{panel === "orders" ? <OrdersPanel /> : panel === "people" ? <PeoplePanel /> : <WatchPanel list={F} show={(f) => { go("floor"); select(f.item ?? null); const z = s.zones.find((x) => x.id === f.zone); if (z && place.hall) goTo({ hall: z.hallId }); setHot(f.zone ?? null); setTimeout(() => setHot(null), 2500); }} />}</aside>
-            <main id="main" className={view === "floor" ? "fl" : undefined}>{view === "floor" ? <Floor edit={edit && can} hot={hot} /> : <Flow />}</main>
+            <main id="main" className={view === "floor" ? "fl" : undefined}>{view === "floor" ? <Floor edit={edit && can} hot={hot} /> : view === "tree" ? <Tree ord={ord} setOrd={setOrd} /> : <Flow />}</main>
             {card && <aside id="det" className="side"><Detail key={`${card.ordId}|${card.sklop}|${card.zoneId}`} g={card} /></aside>}
           </div>)}
         {tabs.filter((x) => x.seen).map((x) => <Viewer key={x.id} ord={x.ord} first={x.name} on={view === x.id} busy={!!dlg} closing={x.closing} close={() => closeTab(x.id)} named={(n) => tab(x.id, { name: n })} dirty={(n) => tab(x.id, { dirty: n })} />)}

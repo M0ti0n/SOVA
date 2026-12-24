@@ -32,7 +32,7 @@ Vidijo jo samo skrbniki.
 
 ## Zavihki
 
-* **Hala** in **Potek** sta vedno odprta. Vsaka risba se odpre v svojem zavihku, zato jih je lahko odprtih več hkrati.
+* **Hala**, **Potek** in **Stroj** so vedno odprti. Vsaka risba se odpre v svojem zavihku, zato jih je lahko odprtih več hkrati.
 * Risbo zapreš z **×** na zavihku. Pika na zavihku pomeni, da oznake na risbi še niso shranjene; pred zapiranjem SOVA
   vpraša, ali jih shrani.
 * Odprti zavihki ostanejo tudi po osvežitvi strani. Neshranjene oznake ne.
@@ -98,6 +98,23 @@ Vidijo jo samo skrbniki.
 * **Risba je kompletna:** za risbe, ki v KOS nimajo kosovnice.
 * **Uredi pot:** kateri koraki veljajo za risbo ali za vse označene. Če jo povlečeš v cono, ki je ni v poti, se korak doda
   sam.
+
+## Stroj: naročilo kot drevo
+
+Zavihek **Stroj** pokaže eno naročilo tako, kot je v kosovnici: **stroj → sklop → risba**. Namenjen je velikim naročilom, na
+primer celim strojem. Odpreš ga na zavihku ali z ikono drevesa ob naročilu.
+
+* **Kvadratek je ena risba.** Barva pove, v katerem koraku je: siva še ni začeta, močnejša kot je barva, dlje je risba, zelena je
+  končana. Legenda zgoraj pokaže tudi, koliko risb je v katerem koraku.
+* **Klik na sklop** pokaže njegove risbe z imeni in s tem, kje so. **Klik na risbo** odpre njene dele.
+* **Rdeča črta** vodi od stroja do sklopov, kjer nekaj stoji: v coni že 4 dni nihče ni začel, cona je ustavljena, manjkajo deli
+  ali je preskočen obvezen korak. Povzetek je v okvirju **Kaj zadržuje**.
+* **Izdelana** je risba, ko so končani vsi koraki, ki jih gre skozi sama (običajno do varjenja). Odstotek šteje vse risbe enako;
+  odpremljena risba je 100 %.
+* **Cel zaslon:** za televizor ali sestanek. Slika se sama prilagodi zaslonu in sproti spreminja. **Menjaj naročila** vsakih 20
+  sekund pokaže naslednje. Nazaj z **Zapri** ali Esc.
+* **Natisni:** običajno en list A4, sklopi so odprti ali zaprti, kot so na zaslonu. Če je odprtih zelo veliko, gre na več listov.
+  **Za kupca** je brez prioritete in brez zastojev.
 
 ## Koraki dela
 

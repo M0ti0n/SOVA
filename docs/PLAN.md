@@ -72,6 +72,13 @@ only the complete drawings. Moving everything is still possible, but it stays ma
 - A drawing's progress counts every stage of its route the same. Nesting and cutting grow with each finished part.
 - The progress of a sklop and of an order is the average of their drawings.
 
+### An order as a tree (built)
+
+The tab "Stroj" shows one order the way the BOM goes: full assembly -> sklop -> part. A part is one drawing; the positions on it
+show only when it is opened. A drawing under another drawing stays in the same sklop, with a note, not as a fourth level. Every
+drawing counts the same (weight was considered; counting is easier to check by eye). The same page is the screen for a TV and the
+sheet for a meeting or a customer. Not built: where the work of an order is now, as sklopi x stages with circles.
+
 ## Order settings (decided)
 
 Settings that are rarely touched stay out of the way: the **…** button on an order opens a small window with them. Now
@@ -160,7 +167,7 @@ Only people an admin added can sign in. Three rights: **admin** (users, connecti
 the floor) and **view only**. The interface is in Slovenian, as in KOSOVNICE.
 
 Administration (users in a table, copies of the database) and the tabs work as in GNEZDO and KOSOVNICE, so whoever knows one
-program knows all three. The floor and the flow are fixed tabs; each open drawing is a tab that can be closed. No reminder
+program knows all three. The floor, the flow and the tree are fixed tabs; each open drawing is a tab that can be closed. No reminder
 about an admin without a password (the owner's decision).
 
 ## Build order

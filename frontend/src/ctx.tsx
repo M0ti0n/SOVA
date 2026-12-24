@@ -16,6 +16,8 @@ export interface Ctx {
   say: (text: string) => void; fail: (e: unknown) => void;
   /** opens a drawing file of an order in a tab of its own */
   view: (ord: number, file: string) => void;
+  /** shows an order as a tree */
+  tree: (ord: number) => void;
   move: (ids: number[], z: Zone | null) => void;
   /** what the floor shows: all buildings, one building, or one zone */
   place: Place; goTo: (p: Place) => void;

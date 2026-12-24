@@ -13,7 +13,7 @@ SOVA (*owl*) is the third app of a family:
 | [GNEZDO](https://github.com/M0ti0n/GNEZDO) | nesting and cutting |
 | **SOVA** | where every order is, and what is stuck |
 
-**Newest build: 0.1.2.** Every change is in [CHANGES.md](CHANGES.md).
+**Newest build: 0.1.3.** Every change is in [CHANGES.md](CHANGES.md).
 
 The user interface is in **Slovenian**. The user manual (Slovenian) is in [NAVODILA.md](NAVODILA.md).
 

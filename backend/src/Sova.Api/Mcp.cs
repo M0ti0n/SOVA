@@ -106,6 +106,7 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, ILogger<Mcp> log)
         }
         public double Progress(Item_ i)
         {
+            if (i.Done.ContainsKey("ship")) return 1;   // as in logic.ts
             if (i.Route.Count == 0) return 0;
             var both = i.Route.Contains("cut") && i.Route.Contains("saw");
             double Of(int a, int b) => b > 0 ? (double)a / b : 0;

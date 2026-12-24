@@ -2,6 +2,15 @@
 
 ## Next build
 
+## SOVA 0.1.3 · 2026-12-24
+
+- **An order as a tree (new tab "Stroj"):** the machine, its sklopi, and in each a square for every drawing, in the color of the stage
+  it is in. A sklop opens into its drawings, a drawing into its parts. A red line leads to what holds the order up. Also from the
+  tree icon next to an order
+- The tree on the **full screen**, for a TV or a meeting: it fits itself to the screen, follows the shop live, and can change orders by
+  itself. It **prints**, usually on one A4 page, for us or for the customer (without priority and without what holds it up)
+- A shipped drawing counts as 100 %, also when a step before it was never confirmed
+
 ## SOVA 0.1.2 · 2026-12-24
 
 - **AI access (MCP), as in KOS:** an AI program connects to `http://<server>:8095/mcp` with a key and answers questions about the

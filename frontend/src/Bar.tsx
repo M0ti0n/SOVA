@@ -30,6 +30,7 @@ export function Bar({ view, go, tabs, closeTab, settings, setTab, version, signO
       <nav className="tabs" ref={strip} aria-label={t("openTabs")}>
         <span className={`tab${view === "floor" ? " on" : ""}`}><button aria-pressed={view === "floor"} onClick={() => go("floor")}><i><Icon n="floor" /></i>{t("floor")}</button></span>
         <span className={`tab${view === "flow" ? " on" : ""}`}><button aria-pressed={view === "flow"} onClick={() => go("flow")}><i><Icon n="flow" /></i>{t("flow")}</button></span>
+        <span className={`tab${view === "tree" ? " on" : ""}`}><button aria-pressed={view === "tree"} onClick={() => go("tree")}><i><Icon n="tree" /></i>{t("tree")}</button></span>
         {tabs.map((x) => { const short = x.name.split("/").at(-1)!, name = short.replace(/\.[^.]+$/, ""); return (
           <span key={x.id} className={`tab file${view === x.id ? " on" : ""}`} title={`${s.orders.find((o) => o.id === x.ord)?.number ?? ""} · ${x.name}`}>
             <button aria-pressed={view === x.id} onClick={() => go(x.id)} onAuxClick={(e) => { if (e.button === 1) closeTab(x.id); }}><i>R</i><span>{name}</span>{x.dirty > 0 && <em title={t("notSaved")}>●</em>}</button>
