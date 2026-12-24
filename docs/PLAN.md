@@ -220,6 +220,13 @@ blueprints. Most are only printed here, not made here. So nothing may depend on 
 - Measured on made-up pictures (digits written by many people, white on steel, 520 pictures, 400 numbers known around each): print, plots
   and traced steel 120 of 120; handwriting opened by itself 220 of 360, asked with the right one offered 135, asked without it 5,
   wrong 1 of 400. No real part was tried yet.
+- Built: a part without a readable number (`Find.cs`, `/api/find`, the MCP tool `find_part`). No AI is needed for it: the BOM has the shape,
+  thickness, material and size of every part, and each answer comes with the question that would narrow it down the most. On a made-up floor with
+  1,150 parts, two sizes 4 % off and one or two answers leave one part (median); the right one was in the first five in 150 of 150.
+- Idea, not built: **by its outline from a photo.** GNEZDO has the exact outline and holes of every laser part. A photo of the flat part with an A4 sheet
+  next to it gives the scale and takes out the slant; the outline, its size and the holes are then compared with GNEZDO's. This is measuring, so it
+  can be exact where a language model only guesses. It needs a read-only outline in GNEZDO's status API.
+- Idea, not built: the AI helper looks at the photo and fills in the first answers (shape, bent or not, readable characters). Needs a model that can see.
 - The camera works only over HTTPS: `INSTALLATION GUIDE/https.sh` (same Caddy and certificate as GNEZDO and KOS, port 8444).
 
 ## Ideas, not decided

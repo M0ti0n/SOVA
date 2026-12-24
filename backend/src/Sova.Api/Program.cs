@@ -99,6 +99,7 @@ public static class Program
             return Results.NoContent();
         });
         Kos.MapKos(app);
+        Find.MapFind(app);
         Drawings.MapDrawings(app);
         Admin.MapAdmin(app);
         Advice.MapAdvice(app);

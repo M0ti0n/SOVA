@@ -4,11 +4,12 @@ import { itemState, NextButtons, Prio, SawnButton, SendTo, StepButtons } from ".
 import { useSova } from "../ctx";
 import { DrawingDialog, Files } from "../Dialogs";
 import { itemName, orderOf, stageNow, pName, zoneName, zoneOf } from "../logic";
+import { Find } from "./Find";
 import { match, textOf, Votes } from "./match";
 import { FAR, look, reader, rest, WAYS, type Box, type Probs } from "./ocr";
 
 type Src = HTMLVideoElement | HTMLCanvasElement;
-interface Found { no: string; pos?: string; order?: string; seen: string }
+interface Found { no: string; /** the drawing itself, when it is known which one */ id?: number; pos?: string; order?: string; seen: string }
 const inDialog = () => !!document.querySelector("dialog[open]");
 
 /** The camera as a lens: it reads the drawing number from a drawing or from a part, and offers what can be done with that drawing. */
@@ -16,7 +17,7 @@ export function Scan({ close, undo }: { close: () => void; undo: (() => void) | 
   const { t, s } = useSova(), state = useRef(s);
   state.current = s;
   const [live, setLive] = useState<"wait" | "on" | "off">("wait"), [why, setWhy] = useState(""), [photo, setPhoto] = useState<HTMLCanvasElement | null>(null), [found, setFound] = useState<Found | null>(null);
-  const [text, setText] = useState(""), [maybe, setMaybe] = useState<string[]>([]), [orders, setOrders] = useState<string[]>([]), [torch, setTorch] = useState<boolean | null>(null), [loaded, setLoaded] = useState(false), [typed, setTyped] = useState("");
+  const [text, setText] = useState(""), [maybe, setMaybe] = useState<string[]>([]), [orders, setOrders] = useState<string[]>([]), [torch, setTorch] = useState<boolean | null>(null), [loaded, setLoaded] = useState(false), [typed, setTyped] = useState(""), [help, setHelp] = useState<string | null>(null);
   const video = useRef<HTMLVideoElement>(null), stage = useRef<HTMLDivElement>(null), frame = useRef<HTMLDivElement>(null), track = useRef<MediaStreamTrack | null>(null), hold = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ k: 1, x: 0, y: 0 }), at = useRef(view), size = useRef({ w: 1, h: 1 }), pts = useRef(new Map<number, { x: number; y: number }>());
   at.current = view;
@@ -69,7 +70,7 @@ export function Scan({ close, undo }: { close: () => void; undo: (() => void) | 
   // ---- reading, again and again, until the number is sure ----
   const names = useCallback(() => { const st = state.current; return { d: [...new Set(st.items.flatMap((i) => i.drawings.map((d) => d.no)))], o: st.orders.map((o) => o.number) }; }, []);
   useEffect(() => {
-    if (found || (!photo && live !== "on")) return;
+    if (found || help !== null || (!photo && live !== "on")) return;
     let off = false; const votes = new Votes(), seenOrders = new Map<string, number>();
     setText(""); setMaybe([]); setOrders([]);
     const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -108,7 +109,7 @@ export function Scan({ close, undo }: { close: () => void; undo: (() => void) | 
     };
     void run().catch((e: unknown) => { console.error(e); if (!off) setWhy(t("camReader")); });
     return () => { off = true; };
-  }, [found, live, photo, names, t]);
+  }, [found, help, live, photo, names, t]);
   useEffect(() => rest, []);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !inDialog()) close(); };
@@ -132,13 +133,14 @@ export function Scan({ close, undo }: { close: () => void; undo: (() => void) | 
       <header><h2>{t("scan")}</h2><span className="sp" />{undo && found && <button className="btn" onClick={undo}>{t("undo")}</button>}<button className="btn" autoFocus onClick={close}>{t("close")}</button></header>
       <div className="lens2" ref={stage} onPointerDown={(e) => { if ((e.target as Element).closest("button,input,label")) return; e.currentTarget.setPointerCapture(e.pointerId); pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); }} onPointerMove={move} onPointerUp={(e) => pts.current.delete(e.pointerId)} onPointerCancel={(e) => pts.current.delete(e.pointerId)} onWheel={(e) => zoom(at.current.k * (e.deltaY < 0 ? 1.15 : 1 / 1.15))}>
         <video ref={video} playsInline muted hidden={!!photo || live === "off"} onLoadedMetadata={place} onResize={place} /><div ref={hold} />
-        {looking && !found && <><div className="aim" ref={frame} /><p className="tip">{!loaded ? t("camLoading") : photo ? t("camPhotoHint") : t("camHint")}</p></>}
+        {looking && !found && help === null && <><div className="aim" ref={frame} /><p className="tip">{!loaded ? t("camLoading") : photo ? t("camPhotoHint") : t("camHint")}</p></>}
         {!looking && live === "wait" && <p className="tip">{t("camWait")}</p>}
         {!looking && live === "off" && <div className="noc"><p>{why}</p><p>{t("camPhotoToo")}</p></div>}
         {looking && why && <div className="noc"><p>{why}</p></div>}
       </div>
-      {!found && <div className="scb">
-        {(maybe.length > 0 || orders.length > 0) && <div className="row"><b>{t("maybe")}</b>{maybe.map((n) => <button key={n} className="btn" onClick={() => pick(n)}>{n}</button>)}{orders.map((n) => <button key={n} className="btn" onClick={() => { const o = s.orders.find((x) => x.number === n); if (o) { tree(o.id); close(); } }}>{t("order")} {n}</button>)}</div>}
+      {help !== null && <Find read={help} away={!!found} back={() => setHelp(null)} pick={(h) => setFound({ no: h.no, id: h.drawingId, pos: h.pos, order: h.order, seen: "" })} />}
+      {!found && help === null && <div className="scb">
+        {(maybe.length > 0 || orders.length > 0) && <div className="row"><b>{t("maybe")}</b>{maybe.map((n) => <button key={n} className="btn two-l" onClick={() => pick(n)}>{n}<small>{s.items.flatMap((i) => i.drawings).find((d) => d.no === n)?.name}</small></button>)}{orders.map((n) => <button key={n} className="btn" onClick={() => { const o = s.orders.find((x) => x.number === n); if (o) { tree(o.id); close(); } }}>{t("order")} {n}</button>)}</div>}
         {looking && loaded && <p className="sm" aria-live="off">{text ? t("reads", { x: text }) : t("readsNone")}</p>}
         <div className="row tight">
           <label className={`btn${looking ? "" : " main"}`}>{t(photo ? "otherPhoto" : "takePhoto")}<input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ""; }} /></label>
@@ -146,11 +148,12 @@ export function Scan({ close, undo }: { close: () => void; undo: (() => void) | 
           {torch !== null && !photo && <button className="btn" aria-pressed={torch} onClick={light}>{t("torch")}</button>}
           {looking && <input type="range" aria-label={t("zoomIn")} min={1} max={6} step={0.1} value={view.k} onChange={(e) => zoom(+e.target.value)} />}
         </div>
+        <button className="btn wide" onClick={() => setHelp(maybe.length ? (match(text, names().d)[0] ? text.replace(/[^0-9A-Za-z?\-_./ ]/g, "").trim() : "") : "")}>{t("noNumber")}</button>
         <input type="search" value={typed} placeholder={t("typeNo")} aria-label={t("typeNo")} onChange={(e) => setTyped(e.target.value)} />
         {hits.length > 0 && <div className="row">{hits.map((n) => <button key={n} className="btn" onClick={() => pick(n)}>{n}</button>)}</div>}
         {digits.length >= 3 && !hits.length && <p className="sm">{t("noMatch")}</p>}
       </div>}
-      {found && <Actions f={found} close={close} again={() => { if (photo) { setPhoto(null); setLive("wait"); } setFound(null); }} />}
+      {found && <Actions key={`${found.no}/${found.id}`} f={found} close={close} list={help !== null ? () => setFound(null) : undefined} again={() => { if (photo) { setPhoto(null); setLive("wait"); } setHelp(null); setFound(null); }} />}
     </section>
   );
 }
@@ -162,8 +165,8 @@ function picture(el: Src, b: Box): string {
   return c.toDataURL("image/jpeg", 0.8);
 }
 
-function Actions({ f, close, again }: { f: Found; close: () => void; again: () => void }) {
-  const { t, s } = useSova(), [one, setOne] = useState<number | null>(null);
+function Actions({ f, close, again, list }: { f: Found; close: () => void; again: () => void; list?: () => void }) {
+  const { t, s } = useSova(), [one, setOne] = useState<number | null>(f.id ?? null);
   const l = s.items.flatMap((i) => i.drawings.filter((d) => d.no === f.no).map((d) => ({ i, d }))).sort((a, b) => +(orderOf(s, b.i).number === f.order) - +(orderOf(s, a.i).number === f.order));
   const x = l.length === 1 ? l[0] : l.find((y) => y.d.id === one);
   return (
@@ -172,7 +175,7 @@ function Actions({ f, close, again }: { f: Found; close: () => void; again: () =
       {!l.length && <p>{t("goneDrawing")}</p>}
       {!x && l.length > 0 && <><p>{t("inOrders", { n: l.length })}</p><div className="list">{l.map(({ i, d }) => <button key={d.id} className="dwg" onClick={() => setOne(d.id)}><b>{orderOf(s, i).number} {orderOf(s, i).name}</b><span>{itemName(t, i)}</span><em>{place(t, s, i)}</em></button>)}</div></>}
       {x && <One i={x.i} d={x.d} pos={f.pos} close={close} />}
-      <div className="row"><button className="btn main" onClick={again}>{t("scanNext")}</button>{x && l.length > 1 && <button className="btn" onClick={() => setOne(null)}>{t("otherOrder")}</button>}</div>
+      <div className="row">{list && <button className="btn" onClick={list}>{t("backToFound")}</button>}<button className="btn main" onClick={again}>{t("scanNext")}</button>{x && l.length > 1 && <button className="btn" onClick={() => setOne(null)}>{t("otherOrder")}</button>}</div>
     </div>
   );
 }

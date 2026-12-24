@@ -241,7 +241,7 @@ ok(rpc(None, "ping")[0] == 401 and rpc(K[:-1] + "x", "ping")[0] == 401 and rpc(K
 i0 = rpc(K, "initialize", protocolVersion="2025-06-18", capabilities={}, clientInfo={"name": "t", "version": "1"})[1]["result"]
 ok(i0["protocolVersion"] == "2025-06-18" and i0["serverInfo"]["name"] == "sova" and "sklop" in i0["instructions"] and rpc(K, "", _raw=b'{"jsonrpc":"2.0","method":"notifications/initialized"}')[0] == 202, "says hello")
 ok(rpc(K, "", _raw=b"{")[0] == 400 and rpc(K, "", _raw=b"[]")[0] == 400 and rpc(K, "resources/list")[1]["error"]["code"] == -32601, "nonsense is refused")
-T = lambda k: [q["name"] for q in rpc(k, "tools/list")[1]["result"]["tools"]]; ok(len(T(K)) == 8 and "propose_stages" not in T(K), "eight tools, all of them only read")
+T = lambda k: [q["name"] for q in rpc(k, "tools/list")[1]["result"]["tools"]]; ok(len(T(K)) == 9 and "propose_stages" not in T(K), "nine tools, all of them only read")
 l0 = tool(K, "list_orders")["orders"]; ok(len(l0) == 1 and l0[0]["drawings"] == 6 and l0[0]["delivery"], "orders")
 number = l0[0]["number"]; g1 = tool(K, "get_order", number=number.lower().replace("-", " ")); dl = {q["drawing_no"]: q for z1 in g1["sklopi"] for q in z1["drawings"]}
 ok(len(dl) == 6 and dl[N]["state"] == "not started" and dl[N]["next_stage"] == "Gnezdenje", "an order, also when its number is written differently")
@@ -253,13 +253,20 @@ z2 = {q["item"]["drawing"]["drawing_no"] for q in tool(K, "get_zone", zone="Žag
 f0 = {q["zone"]: q for h in tool(K, "get_floor")["buildings"] for q in h["zones"]}; ok(f0["Laser"]["drawings"] == 2 and f0["Laser"]["in_work"] == 1 and f0["Laser"]["ready_to_move_on"] == 1 and f0["Krivljenje"]["could_start_now"] == 1, "the floor")
 w1 = tool(K, "list_warnings")["warnings"]; ok(any(q["what"] == "ready to move on" and N in q["drawings"] for q in w1) and any(q["what"] == "drawings without a BOM" for q in w1) == any(not i["drawings"][0]["bom"] and not i["drawings"][0]["confirmed"] for i in d.st["items"]), "warnings")
 ok(any(q["what"] == "item.start" for q in tool(K, "get_history", hours=1)["events"]) and tool(K, "search", query="hopper 10-02")["drawings_found"] == 1, "history and search")
+# which part is this?
+F = lambda **k: v("POST", "/api/find", **k)[1]; who = lambda r: [(q["no"], q["pos"]) for q in r["parts"]]
+r = F(number="16?6-1O-02"); ok({q["no"] for q in r["parts"]} == {N} and r["drawings"] == 1, "a part by what can be read of its number"); r = F(number="1606-10-07"); ok({"1606-10-01", N} <= {q["no"] for q in r["parts"] if q["off"] == 1} and [q["off"] for q in r["parts"]] == sorted(q["off"] for q in r["parts"]), "a badly read number finds the near ones")
+r = F(); ok(r["total"] >= 7 and r["next"]["key"] == "shape" and {"plate", "channel", "angle"} <= {q["value"] for q in r["next"]["options"]} and sum(q["n"] for q in r["next"]["options"]) == r["total"], "the first question is what it is, with how many there are of each")
+r = F(shape="plate"); ok(r["next"]["key"] == "thickness" and [q["value"] for q in r["next"]["options"]] == sorted((q["value"] for q in r["next"]["options"]), key=float), "then how thick"); ok((F(shape="plate", skip=["thickness"])["next"] or {}).get("key") != "thickness", "what nobody knows is not asked again")
+r = F(shape="plate", thickness=5.1, sizes=[412, 893]); ok(who(r)[0] == (N, "1") and all(q["name"].startswith("PL 5") for q in r["parts"]), "by thickness and rough sizes, in any order"); ok(F(thickness=5, sizes=[2000])["total"] == 0 and F(shape="channel", sizes=[1195, 100])["parts"][0]["no"] == "1606-10-03", "nothing when nothing fits; a profile by its length and height")
+r = tool(K, "find_part", shape="plate", thickness_mm=15, sizes_mm=[92, 149]); ok(r["parts"][0]["drawing_no"] == "1606-10-04" and tool(K, "find_part")[0] == "error" and tool(K, "find_part", shape="plate")["best_next_question"]["about"] == "thickness", "the same for a connected AI")
 ok(tool(K, "propose_stages", order=number, drawing_no="1606-20-01", add=["Strojna obdelava"], reason="x")[0] == "error", "proposing is off until an admin allows it")
 a("PUT", "/api/settings/mcp", propose=True); ok("propose_stages" in T(K) and "propose_stages" not in T(KV), "then the dispatcher's key can, the viewer's cannot")
 R0 = R("1606-20-01"); q = tool(K, "propose_stages", order=number, drawing_no="1606-20-01", add=["Strojna obdelava"], remove=["bend"], reason="Vrata imajo navoje.")
 ok(q["proposed"] and R("1606-20-01") == R0 and P("1606-20-01")["reason"] == "Vrata imajo navoje.", "a proposal; the route stays"); ok(tool(K, "propose_stages", order=number, drawing_no="1606-20-01", add=["Razrez"], reason="x")[0] == "error" and tool(K, "propose_stages", order=number, drawing_no="1606-20-01", add=["Krivljenje"], reason="x")[0] == "error", "not for cutting, not for what is there already")
 d.do("advice.no", ids=[pid("1606-20-01")]); ok("refused" in tool(K, "propose_stages", order=number, drawing_no="1606-20-01", add=["mach"], remove=["bend"], reason="Vseeno.")[1], "what a person refused is not proposed again")
 br = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "public", "sova_mcp_bridge.py"), B + "/mcp"], input='{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n{"jsonrpc":"2.0","method":"notifications/initialized"}\n', text=True, capture_output=True, env={**os.environ, "SOVA_KEY": K}, timeout=60)
-ok(len(br.stdout.splitlines()) == 1 and len(json.loads(br.stdout)["result"]["tools"]) == 9, "the bridge for programs that start a command")
+ok(len(br.stdout.splitlines()) == 1 and len(json.loads(br.stdout)["result"]["tools"]) == 10, "the bridge for programs that start a command")
 a("DELETE", f"/api/settings/mcp/keys/{g0['keys'][1]['id']}"); ok(rpc(KV, "ping")[0] == 401 and rpc(K, "ping")[0] == 200, "a revoked key stops at once"); a("PUT", "/api/settings/mcp", on=False); ok(rpc(K, "ping")[0] == 404, "switched off: nobody connects")
 
 

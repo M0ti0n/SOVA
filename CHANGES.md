@@ -2,6 +2,10 @@
 
 ## Next build
 
+- **Which part is this?** For a part without a readable number SOVA asks what narrows it down the most (what it is, how thick, of what, where it
+  was found), takes rough sizes and a partly readable number (`16?6-20`), and lists the parts on the floor that fit, the best first. A connected
+  AI has the same search as the tool `find_part`, for a photo or a description of a part
+
 - **Skeniraj: the camera reads the drawing number,** printed, traced by the laser or **written by hand with a marker**, and offers what can be
   done with that drawing: open it, start or confirm its stage, move it on, confirm its parts, show it on the floor. With the position
   after the number (`…_P3`) also that part. When it is not sure it never picks by itself, it asks which of the nearest numbers it is.

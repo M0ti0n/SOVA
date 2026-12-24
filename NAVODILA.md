@@ -138,6 +138,20 @@ na delu, natisnjeno, gravirano ali **napisano z markerjem**. SOVA jo primerja s 
   fotografiji; če je ne najde, jo premakni v okvir in povečaj.
 * Slike ostanejo na napravi. SOVA jih ne shrani in ne pošlje nikamor.
 
+### Del brez številke
+
+Če številke ni ali je ne preberete ne kamera ne ti, izberi **Številke ni ali je ne preberem**. SOVA vpraša, kar najbolj zoži izbor: kaj je to
+(pločevina, kotnik, cev …), kako debel je, iz česa je, kje je bil. Odgovoriš z dotikom, ali izbereš **Ne vem**.
+
+* **Največ pomagata dve približni meri** v mm. Meter zadošča, mera je lahko nekaj odstotkov napačna in vrstni red ni pomemben.
+* Če se da prebrati del številke, ga vpiši. Za neberljiv znak napiši `?`, na primer `16?6-20`.
+* Seznam pokaže možne dele, najboljši je prvi. Dotakni se ga, odpri risbo in **primerjaj**. **Nazaj na seznam** te vrne k ostalim.
+* Mere so iz kosovnice v KOS. Upognjen del ima tam ravno (razvito) mero, zato pri njem vpiši samo dolžino pregiba.
+* Išče med deli, ki so v hali. Odpremljenih in vijakov ne kaže.
+
+Isto iskanje ima tudi **umetna inteligenca, povezana prek MCP** (orodje `find_part`): pokažeš ji sliko dela, ona vpraša za debelino in mere
+ter predlaga možne risbe.
+
 ## Koraki dela
 
 **Nastavitve → Koraki dela** (skrbnik ali SOVA): koraki so vaši. Dodaš jih, preimenuješ, prestaviš s puščicama ali odstraniš
