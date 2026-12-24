@@ -30,7 +30,7 @@ SOVA runs on a Linux server with PostgreSQL, for example the one GNEZDO is on. P
 | `backend/src/Sova.Api/Data` | the database, as numbered SQL files; each runs once, by itself, when SOVA starts |
 | `frontend` | the web app: React and TypeScript. `npm run build` puts it into the server's `wwwroot` |
 | `risbe` | prepares DXF and DWG drawings for the browser: Python with ezdxf; DWG through the free ODA File Converter |
-| `tests` | `api_test.py`, `ui_test.py`, `touch_test.py` (fingers and a pen) and `drawing_test.py` need a SOVA with an empty database, and `fake_kos.py` |
+| `tests` | `api_test.py`, `ui_test.py`, `touch_test.py` (fingers and a pen), `scan_test.py` (the camera) and `drawing_test.py` need a SOVA with an empty database, and `fake_kos.py` |
 
 ## The first prototype
 

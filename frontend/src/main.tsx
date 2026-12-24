@@ -1,4 +1,4 @@
-import { StrictMode, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, StrictMode, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { api, ApiError, type State, type User } from "./api";
 import { C, errorText, type Choice, type Ctx } from "./ctx";
@@ -20,6 +20,7 @@ import { Viewer } from "./Viewer";
 import "./styles.css";
 
 setDevice({});
+const Scan = lazy(() => import("./scan/Scan").then((m) => ({ default: m.Scan })));
 interface AuthState { user: User | null; fresh: boolean; version: string }
 
 function Root() {
@@ -68,6 +69,7 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
   const goTo = useCallback((x: Place) => { setWant(x); keep("sova.place", JSON.stringify(x)); }, []);
   const place = useMemo(() => (s ? placeIn(s, want) : {}), [s, want]);
   const [ord, setOrd0] = useState(() => +read("sova.order", "0")), setOrd = useCallback((id: number) => { setOrd0(id); keep("sova.order", String(id)); }, []);
+  const [scan, setScan] = useState(false), endScan = useCallback(() => setScan(false), []);
   const file = typeof view === "number";
   const [dlg, setDlg] = useState<{ n: ReactNode; wide?: boolean } | null>(null), dref = useRef<HTMLDialogElement>(null), th = useRef(0), seq = useRef(0);
 
@@ -144,9 +146,9 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
     return () => document.removeEventListener("keydown", k);
   }, [undo, can, dlg, file]);
 
-  const base = s && { t, theme: p.theme, setTheme: p.setTheme, s, me, can, sel, select, act, reload, open, close, ask, say, fail, view: show, tree: (id: number) => { setOrd(id); go("tree"); } };
+  const base = s && { t, theme: p.theme, setTheme: p.setTheme, s, me, can, sel, select, act, reload, open, close, ask, say, fail, view: (o: number, f: string) => { setScan(false); show(o, f); }, floor: () => go("floor"), tree: (id: number) => { setOrd(id); go("tree"); } };
   const move: Ctx["move"] = (ids, z) => { if (base) void moveItems(base, ids, z, (l, to) => open(<PlaceDialog ids={l} z={to} to />)); };
-  useDrag(can && view === "floor" && !edit && !dlg && !file, (d, to) => {
+  useDrag(can && view === "floor" && !edit && !dlg && !file && !scan, (d, to) => {
     if (!s) return;
     if (d.person) { const w = s.people.find((x) => x.id === d.person); if (w && (to.zone ?? null) !== w.zoneId && (to.zone || to.list)) void act("person.zone", { id: d.person, zoneId: to.zone ?? null }); }
     else if (d.items && (to.zone || to.list)) { move(d.items, s.zones.find((z) => z.id === to.zone) ?? null); }
@@ -164,6 +166,7 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
       <div id="app" className={file ? "fix" : undefined}>
         <Bar view={view} go={go} tabs={tabs} closeTab={(id) => { const x = tabs.find((y) => y.id === id); if (x?.dirty && can) { go(id); tab(id, { closing: x.closing + 1 }); } else closeTab(id); }} settings={(k) => { setSetTab(k); go("settings"); }} setTab={view === "settings" ? setTab : null} version={p.version}
           signOut={() => { api("POST", "/auth/signout").then(reloadUser).catch(fail); }}>
+          <button className="scn" aria-label={t("scan")} title={t("scan")} onClick={() => { setDlg(null); setScan(true); }}><Icon n="camera" /><span>{t("scan")}</span></button>
           {can ? !file && <><button disabled={!s.undo} title={s.undo ? eventText(t, s.undo.act, s.undo.args) : undefined} onClick={() => void undo()}>{t("undo")}</button>{view === "floor" && (edit || !place.zone) && <button aria-pressed={edit} onClick={() => setEdit(!edit)}>{t(edit ? "doneEditing" : place.hall ? "editHall" : "editSite")}</button>}</> : <span className="note">{t("viewOnlyNote")}</span>}
         </Bar>
         {lost && <p className="band">{t("offline")}</p>}
@@ -176,6 +179,7 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
           </div>)}
         {tabs.filter((x) => x.seen).map((x) => <Viewer key={x.id} ord={x.ord} first={x.name} on={view === x.id} busy={!!dlg} closing={x.closing} close={() => closeTab(x.id)} named={(n) => tab(x.id, { name: n })} dirty={(n) => tab(x.id, { dirty: n })} />)}
       </div>
+      {scan && <Suspense fallback={null}><Scan close={endScan} undo={can && s.undo ? () => void undo() : null} /></Suspense>}
       <dialog ref={dref} className={dlg?.wide ? "wide" : ""} onClose={() => { if (!dref.current?.open) close(); /* else the next question is already in it */ }} onClick={(e) => { if (e.target === dref.current) close(); }}>{dlg && <><button className="x" aria-label={t("close")} onClick={close}>✕</button>{dlg.n}<div className="toast" role="status">{toast}</div></>}</dialog>
       {!dlg && <div className="toast" role="status">{toast}</div>}
     </C.Provider>

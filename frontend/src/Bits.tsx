@@ -92,6 +92,14 @@ export function NextButtons({ items }: { items: Item[] }) {
   return <div className="next"><small>{t("suggested")}</small>{l.map(([k, x]) => { const z = zoneFor(s, k, zoneOf(s, x[0])), n = by.size > 1 || items.length > 1 ? ` (${x.length})` : ""; return z ? <button key={k} className="btn" onClick={() => move(x.map((i) => i.id), z)}>→ {zoneName(s, z)}{n}</button> : <span key={k} className="sm">{t("noZoneFor", { p: pName(t, s, k) })}</span>; })}</div>;
 }
 
+/** These drawings (all in one place) to any zone, or back to the list. many: only the ticked ones. */
+export function SendTo({ items: l, many }: { items: Item[]; many?: boolean }) {
+  const { t, s, can, move } = useSova(), z = zoneOf(s, l[0]);
+  if (!can) return null;
+  return <label className="send">{many ? t("sendSome", { n: l.length }) : t("sendTo")}<select value="" onChange={(e) => { const v = e.target.value; if (v) move(l.map((i) => i.id), v === "-" ? null : s.zones.find((x) => x.id === +v)!); }}>
+    <option value="">{z ? t("nowIn", { z: zoneName(s, z) }) : t("chooseZone")}</option>{s.zones.filter((x) => x.id !== z?.id).map((x) => <option key={x.id} value={x.id}>{zoneName(s, x)}</option>)}{z && <option value="-">{t("backToList")}</option>}</select></label>;
+}
+
 /** What the AI helper proposes for these drawings. Nothing changes until somebody takes it. */
 export function Proposals({ items }: { items: Item[] }) {
   const { t, s, can, act } = useSova(), l = items.flatMap((i) => i.drawings.filter((d) => d.ai));

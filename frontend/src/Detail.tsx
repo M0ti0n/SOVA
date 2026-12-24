@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { api, type Ev, type Item } from "./api";
-import { Bar, Card, itemState, NextButtons, Prio, Progress, Proposals, SawnButton, StepButtons } from "./Bits";
+import { Bar, Card, itemState, NextButtons, Prio, Progress, Proposals, SawnButton, SendTo, StepButtons } from "./Bits";
 import { useSova } from "./ctx";
 import { DrawingDialog, OrderDialog, RouteDialog } from "./Dialogs";
-import { average, eventText, groups, isParts, itemName, okN, orderOf, partsD, partsN, pName, sklopOf, skipped, stageParts, when, zoneName, zoneOf, type Group } from "./logic";
+import { average, eventText, groups, isParts, itemName, okN, orderOf, partsD, partsN, pName, sklopOf, skipped, stageParts, when, zoneOf, type Group } from "./logic";
 
 /** The drawings of a sklop in one place. With some of them ticked, everything below is about those; otherwise about all. */
 export function Detail({ g }: { g: Group }) {
-  const { t, s, can, open, select, move } = useSova(), o = orderOf(s, g), z = zoneOf(s, g), [ticked, setTicked] = useState<number[]>([]);
-  const some = g.items.filter((i) => ticked.includes(i.id)), l = some.length ? some : g.items, ids = l.map((i) => i.id), many = g.items.length > 1;
+  const { t, s, can, open, select } = useSova(), o = orderOf(s, g), z = zoneOf(s, g), [ticked, setTicked] = useState<number[]>([]);
+  const some = g.items.filter((i) => ticked.includes(i.id)), l = some.length ? some : g.items, many = g.items.length > 1;
   const rest = groups(sklopOf(s, g).filter((i) => !g.ids.includes(i.id)));
   return (
     <>
@@ -26,8 +26,7 @@ export function Detail({ g }: { g: Group }) {
         <StepButtons items={l} />
         <SawnButton items={l} />
         <NextButtons items={l} />
-        {can && <label className="send">{some.length ? t("sendSome", { n: some.length }) : t("sendTo")}<select value="" onChange={(e) => { const v = e.target.value; if (v) move(ids, v === "-" ? null : s.zones.find((x) => x.id === +v)!); }}>
-          <option value="">{z ? t("nowIn", { z: zoneName(s, z) }) : t("chooseZone")}</option>{s.zones.filter((x) => x.id !== g.zoneId).map((x) => <option key={x.id} value={x.id}>{zoneName(s, x)}</option>)}{z && <option value="-">{t("backToList")}</option>}</select></label>}
+        <SendTo items={l} many={some.length > 0} />
       </div>
       {rest.length > 0 && <><div className="grp">{t("elsewhere")}<small>{t("nDrawings", { n: rest.reduce((a, x) => a + x.items.length, 0) })}</small></div><div className="list">{rest.map((x) => <Card key={x.ids[0]} g={x} list />)}</div></>}
       <div className="grp">{t("route")}{can && <button className="lnk" onClick={() => open(<RouteDialog items={l} now={z?.kind} />)}>{t("editRoute")}</button>}</div>

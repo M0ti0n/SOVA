@@ -64,6 +64,11 @@ jobs:
           sudo systemctl stop sova && sudo -u postgres dropdb sova && sudo -u postgres createdb -O sova -E UTF8 -T template0 sova && sudo systemctl start sova
           for i in $(seq 30); do curl -fs localhost:8095/api/health && break; sleep 1; done
           CHROME=$(which google-chrome) python3 tests/touch_test.py
+      - name: The camera
+        run: |
+          sudo systemctl stop sova && sudo -u postgres dropdb sova && sudo -u postgres createdb -O sova -E UTF8 -T template0 sova && sudo systemctl start sova
+          for i in $(seq 30); do curl -fs localhost:8095/api/health && break; sleep 1; done
+          CHROME=$(which google-chrome) python3 tests/scan_test.py
       - name: Drawings
         run: |
           sudo systemctl stop sova && sudo -u postgres dropdb sova && sudo -u postgres createdb -O sova -E UTF8 -T template0 sova && sudo systemctl start sova

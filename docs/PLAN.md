@@ -210,6 +210,11 @@ blueprints. Most are only printed here, not made here. So nothing may depend on 
 - **Scanning with a phone** reads only the drawing number, not the whole drawing. SOVA compares what it read with the
   numbers it knows from KOS and shows the closest ones to pick from, so a badly read digit does no harm. When a number
   cannot be read, it is typed.
+- Built ("Skeniraj"): the text reader (tesseract.js, Apache-2.0, served by SOVA itself) runs in the browser. Before it, the background is
+  taken away, so that only what is darker or lighter than its surroundings stays, and rows of digit-sized shapes are searched for, so
+  that frames and scratches do not matter. A number counts after two equal readings; otherwise the nearest ones are offered.
+  Measured on made-up pictures only (print, plots, traced bright and dark steel nearly always; rusty steel about 4 in 10 per round); no
+  real part was tried yet. Handwriting is not read. An idea for hard ones: ask the AI helper's model, if it can see pictures.
 - The camera works only over HTTPS: `INSTALLATION GUIDE/https.sh` (same Caddy and certificate as GNEZDO and KOS, port 8444).
 
 ## Ideas, not decided

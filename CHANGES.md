@@ -2,6 +2,11 @@
 
 ## Next build
 
+- **Skeniraj: the camera reads the drawing number,** from paper or from a cut part, and offers what can be done with that drawing: open it,
+  start or confirm its stage, move it on, confirm its parts, show it on the floor. With the position after the number (`…_P3`) also that
+  part. Reads numbers traced by the laser on bright and on dark steel. When it is not sure it never picks by itself, it offers the nearest
+  numbers. Live camera over HTTPS; without it from a photo. Everything is read on the device; no picture leaves it
+
 ## SOVA 0.1.3 · 2026-12-24
 
 - **An order as a tree (new tab "Stroj"):** the machine, its sklopi, and in each a square for every drawing, in the color of the stage

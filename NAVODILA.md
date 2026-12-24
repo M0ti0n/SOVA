@@ -116,6 +116,27 @@ primer celim strojem. Odpreš ga na zavihku ali z ikono drevesa ob naročilu.
 * **Natisni:** običajno en list A4, sklopi so odprti ali zaprti, kot so na zaslonu. Če je odprtih zelo veliko, gre na več listov.
   **Za kupca** je brez prioritete in brez zastojev.
 
+## Skeniraj: kamera prebere številko risbe
+
+Gumb **Skeniraj** (ikona kamere zgoraj) odpre kamero telefona, tablice ali računalnika. Številko risbe daj v okvir: na papirju, na
+plošči ali na izrezanem delu. SOVA jo primerja s številkami risb, ki so v hali, in ko je gotova, pokaže risbo in kaj lahko z njo narediš:
+
+* **Odpri risbo** ali **Vsi deli**,
+* **Začni** in **Potrdi** korak, v katerem je,
+* premik v predlagani naslednji korak ali v katerokoli cono (**Pošlji v**),
+* **Potrdi vse dele** ali **Risba je kompletna**,
+* **Pokaži v hali**. **Razveljavi** je zgoraj, **Skeniraj naslednjo** pa vrne kamero.
+
+Če je za številko risbe še pozicija, na primer `1606-10-02_P3`, se pokaže tudi **ta del** in ga lahko potrdiš posebej.
+
+* **Preden potrdiš, poglej sličico:** pokaže, kar je kamera videla, zraven najdene številke.
+* Če SOVA ni prepričana, ne izbere sama. Pod **Morda** ponudi najbližje številke, lahko pa jo tudi **vpišeš**.
+* Najbolje bere tisk in čiste gravirane številke. Rja, barva, bleščanje in ročno pisanje so težji: približaj, uporabi **Luč** (če
+  jo naprava ima) ali poglej malo postrani.
+* **Kamera v živo dela samo prek https** (naslov SOVE, ki se začne s `https://`). Brez https uporabi **Slikaj**: SOVA poišče številko na
+  fotografiji; če je ne najde, jo premakni v okvir in povečaj.
+* Slike ostanejo na napravi. SOVA jih ne shrani in ne pošlje nikamor.
+
 ## Koraki dela
 
 **Nastavitve → Koraki dela** (skrbnik ali SOVA): koraki so vaši. Dodaš jih, preimenuješ, prestaviš s puščicama ali odstraniš

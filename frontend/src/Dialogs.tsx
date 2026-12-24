@@ -68,7 +68,7 @@ export function RouteDialog({ items: l, now }: { items: Item[]; now?: string }) 
 
 interface OrderFiles { folder: boolean; files: { name: string; kind: string; marks: number }[]; of: Record<string, string[]>; missing: string[]; other: string[] }
 /** The drawing files of an order; of one drawing when its number is given. */
-function Files({ ord, no }: { ord: number; no?: string }) {
+export function Files({ ord, no }: { ord: number; no?: string }) {
   const { t, me, view } = useSova(), [r, setR] = useState<OrderFiles | string | null>(null);
   useEffect(() => { let on = true; api<OrderFiles>("GET", `/orders/${ord}/files`).then((x) => { if (on) setR(x); }).catch((e: unknown) => { if (on) setR(e instanceof ApiError && e.code === "drawingsNotSet" ? (me.role === "admin" ? t("drawingsNotSetAdmin") : "") : errorText(e)); }); return () => { on = false; }; }, [ord, t, me.role]);
   if (r === null) return <p className="sm">{t("readingFiles")}</p>;
