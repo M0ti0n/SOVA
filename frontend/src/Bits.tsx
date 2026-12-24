@@ -1,7 +1,7 @@
 import type { Item, Order, Person, State } from "./api";
 import type { T } from "./i18n";
 import { useSova } from "./ctx";
-import { average, isAway, isFull, isPark, isParts, isSoon, itemName, nos, orderOf, partsD, partsN, pct, pName, shortDay, sklopOf, skipped, stageParts, zoneName, zoneOf, type Group } from "./logic";
+import { average, isAway, isFull, isPark, isParts, isSoon, itemName, nextStep, nos, nr, orderOf, partsD, partsN, pct, pName, shortDay, sklopOf, skipped, stageParts, zoneFor, zoneName, zoneOf, type Group } from "./logic";
 import { Icon } from "./icons";
 import { PersonDialog, PlaceDialog } from "./Dialogs";
 
@@ -21,7 +21,7 @@ export function Card({ g, list }: { g: Group; list?: boolean }) {
   if (!z) st = ["", t("nCut", { d: partsD(g), n: partsN(g) })];
   else if (list) st = ["", zoneName(s, z) + (park && g.location ? `, ${g.location}` : "")];
   else if (park) st = ["", g.location || t(k === "out" ? "outside" : "stored")];
-  else if (g.items.some((i) => skipped(i, k).length)) st = ["bad", t("skipped")];
+  else if (g.items.some((i) => skipped(s, i, k).length)) st = ["bad", t("skipped")];
   else if (isParts(k) && done === n && pn > pd) st = ["", t("needsParts")];
   else if (done === n) st = ["ok", t(k === "ship" ? "delivered" : "ready")];
   else if (isParts(k)) st = ["", t("nCut", { d: pd, n: pn })];
@@ -80,4 +80,27 @@ export function itemState(t: T, s: State, i: Item): [cls: string, text: string] 
   if (k && !isPark(k) && !isParts(k) && k !== "nest" && (isFull(i) || i.state === "work")) return ["", t(i.state === "work" ? "working" : "waiting")];
   const [a, b] = isParts(k) ? stageParts([i], k!) : [d?.d ?? 0, d?.n ?? 0];
   return isFull(i) ? ["ok", `✓ ${t("complete")}`] : ["bad", !d?.bom ? t("noBom") : t("nParts", { d: a, n: b })];
+}
+
+/** Where SOVA would take these drawings next: one button for each stage they are waiting for. */
+export function NextButtons({ items }: { items: Item[] }) {
+  const { t, s, can, move } = useSova(), by = new Map<string, Item[]>();
+  if (!can || !items.length) return null;
+  for (const i of items) { const k = nextStep(s, i); if (k) by.set(k, [...(by.get(k) ?? []), i]); }
+  const l = [...by].sort((a, b) => nr(s, a[0]) - nr(s, b[0]));
+  if (!l.length) return null;
+  return <div className="next"><small>{t("suggested")}</small>{l.map(([k, x]) => { const z = zoneFor(s, k, zoneOf(s, x[0])), n = by.size > 1 || items.length > 1 ? ` (${x.length})` : ""; return z ? <button key={k} className="btn" onClick={() => move(x.map((i) => i.id), z)}>→ {zoneName(s, z)}{n}</button> : <span key={k} className="sm">{t("noZoneFor", { p: pName(t, s, k) })}</span>; })}</div>;
+}
+
+/** What the AI helper proposes for these drawings. Nothing changes until somebody takes it. */
+export function Proposals({ items }: { items: Item[] }) {
+  const { t, s, can, act } = useSova(), l = items.flatMap((i) => i.drawings.filter((d) => d.ai));
+  if (!l.length) return null;
+  const say = (d: (typeof l)[number]) => [...d.ai!.add.map((k) => `+ ${pName(t, s, k)}`), ...d.ai!.remove.map((k) => `− ${pName(t, s, k)}`)].join(", ");
+  return (
+    <section className="ai" aria-label={t("aiProposals")}>
+      <h4>{t("aiProposals")}{can && l.length > 1 && <button className="lnk" onClick={() => void act("advice.take", { ids: l.map((d) => d.id) })}>{t("aiTakeAll", { n: l.length })}</button>}</h4>
+      {l.map((d) => <div key={d.id}><p><b>{d.no}</b> {d.name}<br /><b className="ch">{say(d)}</b><br />{d.ai!.reason}</p>{can && <span><button className="btn sm_" aria-label={`${t("aiTake")}: ${d.no}`} onClick={() => void act("advice.take", { ids: [d.id] })}>{t("aiTake")}</button><button className="btn sm_" aria-label={`${t("aiNo")}: ${d.no}`} onClick={() => void act("advice.no", { ids: [d.id] })}>{t("aiNo")}</button></span>}</div>)}
+    </section>
+  );
 }

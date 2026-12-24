@@ -453,10 +453,41 @@ def main(src, dst):
     os.replace(part, dst)
 
 
+BENDS = re.compile(r"bend|upog|kriv|kant|biege", re.I)
+
+
+def facts(src):
+    """What the drawing says about itself, as a few lines of text: layers, bend lines, texts."""
+    import ezdxf.recover
+    with tempfile.TemporaryDirectory() as tmp:
+        doc, _ = ezdxf.recover.readfile(to_dxf(Path(src), tmp))
+    layers, texts = {}, []
+    for lay in doc.layouts:
+        for e in lay:
+            for x in [e, *(e.virtual_entities() if e.dxftype() == "INSERT" else [])]:
+                kind = x.dxftype()
+                layers.setdefault(x.dxf.get("layer", "0"), set()).add(kind)
+                if kind in ("TEXT", "ATTRIB", "MTEXT"):
+                    t = " ".join((x.plain_text() if kind != "MTEXT" else x.plain_text(split=False)).split())
+                    if len(t) > 1 and t not in texts:
+                        texts.append(t[:120])
+    bends = [n for n, k in layers.items() if BENDS.search(n) and k & {"LINE", "LWPOLYLINE", "POLYLINE"}]
+    # long texts say more than single dimensions
+    texts.sort(key=lambda t: -sum(c.isalpha() for c in t))
+    print("Bend lines in the file: " + ("yes, on layer " + ", ".join(bends[:4]) if bends else "no layer named so"))
+    print("Layers: " + "; ".join(sorted(layers)[:30]))
+    print("Texts on the drawing: " + "; ".join(texts[:50])[:2500])
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "--check":
         import ezdxf
         import ezdxf.addons.drawing.svg   # the part that draws has needs of its own: say 'works' only when it does
         print(json.dumps({"ezdxf": ezdxf.__version__, "oda": bool(converter())}))
+    elif sys.argv[1] == "--facts":
+        try:
+            facts(sys.argv[2])
+        except (Problem, subprocess.TimeoutExpired) as e:
+            sys.exit(str(e) or "timeout")
     else:
         main(sys.argv[1], sys.argv[2])

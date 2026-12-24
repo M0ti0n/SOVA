@@ -2,6 +2,11 @@
 
 ## Next build
 
+## SOVA 0.1.1 · 2026-12-24
+
+After the update of a server that has 0.1.0: add the zones Žaga and Krivljenje with *Uredi halo*, and for orders that are already
+in SOVA use *Uporabi za risbe, ki še niso začete* in Koraki dela once.
+
 - **Drawings move by themselves.** Each drawing has its own place, route and state; a sklop is only their group. Drag the whole
   card, one drawing, or tick a few. From the final assembly on the sklop goes together, and SOVA says which drawings are missing
 - **Your own stages:** Settings → Koraki dela. Add, rename, reorder and remove them, choose a picture, and say whether drawings
@@ -9,7 +14,12 @@
 - **The route comes from the bill of materials:** sheet metal goes to nesting, cutting, bending, preassembly and welding; pipes and
   bars go to the new stage Žaga (saw); a drawing with both is at the laser and at the saw at once. The rules are in Koraki dela.
   Drag a whole sklop, and only the drawings that go there move
-- A stage a drawing does not need is taken off its route with one click ("Ni potrebno") while it is moved
+- **The route is a suggestion** and follows where a drawing really goes. SOVA asks only about stages marked "Obvezen" (required);
+  at the start these are welding, final assembly and the exit check. A button takes drawings to the suggested next zone
+- **SOVA learns from your orders:** a drawing with the same or a very similar bill of materials as an earlier one gets the route
+  that one really took, and says which one it was
+- **AI helper (optional):** a model on your own server looks at each new drawing and proposes stages with a reason; somebody
+  accepts or refuses. Settings → Pomočnik AI. Off until an address is set
 - **What comes next:** a zone lists the drawings on their way to it, by priority, and which could start now
 - **How much fits:** a zone can have room for so many drawings (or sklopi); SOVA asks before it gets too full, and warns after
 - The table (Potek) opens each sklop into its drawings

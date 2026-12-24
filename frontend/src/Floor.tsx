@@ -1,7 +1,7 @@
 // The floor on three levels, like zooming a map: all buildings, the floor of one building, one work zone.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Hall, Item, Zone } from "./api";
-import { Card, itemState, Prio, Progress, SawnButton, StepButtons, Who } from "./Bits";
+import { Card, itemState, NextButtons, Prio, Progress, SawnButton, StepButtons, Who } from "./Bits";
 import { useSova } from "./ctx";
 import { DrawingDialog, ZoneDialog } from "./Dialogs";
 import { Icon, Plan } from "./icons";
@@ -227,6 +227,7 @@ function Big({ g, z }: { g: Group; z: Zone }) {
       <div className="cn"><span>{t("parts")} <b>{partsD(g)}/{partsN(g)}</b></span><span>{t("complete2")} <b>{okN(g)}/{g.drawings.length}</b></span></div>
       <div className="rows">{g.items.map((i) => <Row key={i.id} i={i} z={z} />)}</div>
       <StepButtons items={g.items} />
+      <NextButtons items={g.items} />
     </article>
   );
 }

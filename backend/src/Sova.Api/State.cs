@@ -15,7 +15,7 @@ public static class State
 
     private static readonly string Sql = $$"""
         SELECT jsonb_build_object(
-          'stages', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'key', key, 'name', name, 'icon', icon, 'whole', whole, 'ready', ready, 'rule', rule) ORDER BY sort, id), '[]') FROM stage),
+          'stages', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'key', key, 'name', name, 'icon', icon, 'whole', whole, 'ready', ready, 'must', must, 'rule', rule) ORDER BY sort, id), '[]') FROM stage),
           'halls', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'x', x, 'y', y, 'w', w, 'h', h) ORDER BY id), '[]') FROM hall),
           'zones', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'hallId', hall_id, 'kind', kind, 'name', name, 'x', x, 'y', y, 'w', w, 'h', h, 'stop', stop, 'note', note, 'capacity', capacity) ORDER BY id), '[]') FROM zone),
           'people', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'zoneId', zone_id, 'absKind', abs_kind, 'absFrom', abs_from, 'absTo', abs_to) ORDER BY name, id), '[]') FROM person),
@@ -25,7 +25,9 @@ public static class State
                        'location', i.location, 'state', i.state, 'since', i.since, 'drawings', coalesce(x.list, '[]')) ORDER BY i.sort, i.id), '[]')
                      FROM item i JOIN ord o ON o.id = i.ord_id AND NOT o.archived
                      LEFT JOIN (SELECT d.item_id, jsonb_agg(jsonb_build_object('id', d.id, 'no', d.no, 'name', d.name, 'qty', d.qty, 'parent', d.parent, 'bom', d.has_bom, 'confirmed', d.confirmed,
-                                    'n', coalesce(q.n, 0), 'd', coalesce(q.d, 0), 'l', coalesce(q.l, 0), 's', coalesce(q.s, 0), 'sd', coalesce(q.sd, 0), 'hw', coalesce(q.hw, 0), 'hwd', coalesce(q.hwd, 0), 'ok', {{Complete}}) ORDER BY d.sort, d.id) AS list
+                                    'n', coalesce(q.n, 0), 'd', coalesce(q.d, 0), 'l', coalesce(q.l, 0), 's', coalesce(q.s, 0), 'sd', coalesce(q.sd, 0), 'hw', coalesce(q.hw, 0), 'hwd', coalesce(q.hwd, 0), 'ok', {{Complete}},
+                                    'past', (SELECT jsonb_build_object('no', a.no, 'order', a.number, 'alike', a.alike) FROM advice a WHERE a.drawing_id = d.id AND a.source = 'past'),
+                                    'ai', (SELECT jsonb_build_object('add', a.add_, 'remove', a.remove_, 'reason', a.reason) FROM advice a WHERE a.drawing_id = d.id AND a.source = 'ai' AND a.state = 'new')) ORDER BY d.sort, d.id) AS list
                                 FROM drawing d
                                 LEFT JOIN (SELECT drawing_id, count(*) FILTER (WHERE kind IN ('L', 'S', 'X')) n, count(*) FILTER (WHERE kind IN ('L', 'S', 'X') AND done) d,
                                              count(*) FILTER (WHERE kind = 'L') l, count(*) FILTER (WHERE kind = 'S') s, count(*) FILTER (WHERE kind = 'S' AND done) sd, count(*) FILTER (WHERE kind = 'H') hw, count(*) FILTER (WHERE kind = 'H' AND done) hwd

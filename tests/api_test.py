@@ -186,6 +186,43 @@ d.do("zone.set", id=z["Plazma"], hallId=hs[1]["id"]); d.do("zone.add", kind="wel
 ok(code(d.do("hall.delete", id=hs[1]["id"]), 400, "hallNotEmpty") and code(d.do("zone.add", kind="weld", name="x"), 400) and code(d.do("zone.set", id=z["Plazma"], hallId=999), 404), "a building with zones stays; a zone needs a building")
 d.do("hall.delete", id=hs[2]["id"]); [d("POST", "/api/undo") for _ in range(5)]; ok(len(d.st["halls"]) == 1 and all(y["hallId"] == H for y in d.st["zones"]) and code(d.do("hall.delete", id=H), 400), "undo takes it all back; the last building stays")
 
+# ---- the route is a suggestion: it follows the drawing
+stg = {x["key"]: x for x in d.st["stages"]}; ok([k for k, x in stg.items() if x["must"]] == ["weld", "post", "exit"], "three stages are never left out silently")
+R = lambda no: D(no)["route"]; N = "1606-10-02"; U = R(N)
+if at(N): move(None, N)
+parts(N); move("Krivljenje", N); move("Varjenje 1", N); ok("bend" in D(N)["done"] and "pre" not in R(N), "taken on from bending, it is bent; preassembly was not needed")
+move("Izhodna kontrola", N); ok("weld" in R(N) and "weld" not in D(N)["done"], "but welding stays in the route when it was left out")
+move("Varjenje 1", N); d.do("item.confirm", ids=ids(N)); move("Strojna obdelava", N); ok(R(N)[R(N).index("weld") + 1] == "mach", "after welding it is machined: one more stage"); d.do("item.confirm", ids=ids(N))
+move("Skladišče", N, location="A1"); move("Krivljenje", N); ok(R(N).index("bend") < R(N).index("weld") and "weld" not in D(N)["done"], "back to bending: what comes after is done again")
+move("Varjenje 1", N); d.do("item.confirm", ids=ids(N)); move("Strojna obdelava", N); move("Končna montaža", N); T = R(N)
+
+# ---- what an earlier drawing took is suggested for the next one like it
+ko = d.st["orders"][0]["id"]; kid = [q for q in d("GET", "/api/kos/orders")[1]["orders"] if q["number"] == d.st["orders"][0]["number"]][0]["kosId"]
+d.do("order.archive", id=ko)
+n0 = d("POST", "/api/orders", kosId=kid); ok(n0[0] in (200, 201), "the same machine once more"); q = D(N)
+ok([k for k in q["route"] if k in ("nest", "cut", "bend", "weld", "mach")] == ["nest", "cut", "bend", "weld", "mach"] and "pre" not in q["route"] and q["drawings"][0]["past"]["no"] == N and q["drawings"][0]["past"]["alike"] == 1, "a drawing like an earlier one gets the route that one took")
+ok(D("1606-10-04")["drawings"][0]["past"] is None and q["done"] == {} and q["zoneId"] is None, "others keep the usual one; nothing counts as done")
+
+# ---- the AI helper: only proposes
+import time
+from fake_ai import fake_ai
+AI, asked = fake_ai({"1606-10-03": '```json\n{"add":["mach","cut","fly"],"remove":["bend"],"reason":"Okvir ima navoje."}\n```', "1606-10-04": '{"add":["mach"],"remove":["bend"],"reason":"Uho ima izvrtino H7."}', "1606-20-01": "I do not know."})
+ok(code(d("PUT", "/api/settings/ai", url=AI, model="big"), 403, "adminOnly") and code(a("PUT", "/api/settings/ai", url="127.0.0.1:1", model="x"), 400, "aiSilent"), "only an admin sets it; an address without an answer is refused")
+ok(a("PUT", "/api/settings/ai", url=AI)[1] == {"models": ["small", "big"], "saved": False} and code(a("PUT", "/api/settings/ai", url=AI, model="huge"), 400, "aiModel"), "shows the models that are there")
+ok(a("PUT", "/api/settings/ai", url=AI, model="big", key="secret")[1]["saved"], "connected"); g0 = a("GET", "/api/settings/ai")[1]; ok(g0["url"].endswith("/v1") and g0["hasKey"] and "secret" not in json.dumps(g0), "the key does not leave the server")
+for _ in range(80):
+    if a("GET", "/api/settings/ai")[1]["waiting"] == 0: break
+    time.sleep(.5)
+P = lambda no: D(no)["drawings"][0]["ai"]
+ok(N not in json.dumps([r["messages"][1]["content"].split("Bill")[0] for r in asked]) and len(asked) == 5, f"asked about each drawing once, not about the one it knows ({len(asked)})")
+ok(P("1606-10-03") == {"add": ["mach"], "remove": [], "reason": "Okvir ima navoje."} and P("1606-10-04")["remove"] == ["bend"] and P("1606-20-01") is None, "of the answer only what makes sense")
+ok("mach" not in R("1606-10-03") and "sheet metal" in asked[0]["messages"][1]["content"] + asked[1]["messages"][1]["content"] and asked[0]["response_format"]["json_schema"]["schema"]["properties"]["add"]["items"]["enum"] == ["mach", "bend", "pre", "weld"], "nothing changes by itself")
+pid = lambda no: D(no)["drawings"][0]["id"]
+ok(code(v.do("advice.take", ids=[pid("1606-10-04")]), 403) and d.do("advice.take", ids=[pid("1606-10-04")])[0] == 204 and "mach" in R("1606-10-04") and "bend" not in R("1606-10-04") and P("1606-10-04") is None, "accepted: the route changes")
+d("POST", "/api/undo"); ok("bend" in R("1606-10-04") and P("1606-10-04") is not None, "undo brings the proposal back")
+d.do("advice.no", ids=[pid("1606-10-03")]); ok(P("1606-10-03") is None and "mach" not in R("1606-10-03"), "refused: gone, nothing changed")
+a("PUT", "/api/settings/ai", url=""); ok(a("GET", "/api/settings/ai")[1]["url"] == "", "switched off")
+
 # ---- a copy of the database
 b = a("POST", "/api/admin/backups")[1]; l = a("GET", "/api/admin/backups")[1]
 ok(b["size"] > 5000 and l["files"][0]["name"] == b["name"], "a copy of the database is made and listed")

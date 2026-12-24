@@ -153,3 +153,20 @@ sudo cat /var/backups/sova/sova-2026-12-31.dump | sudo -u postgres pg_restore -d
 ```
 sudo systemctl start sova
 ```
+
+## Pomočnik AI (neobvezno)
+
+SOVA se poveže z vsakim modelom, ki ima naslov v obliki OpenAI (`…/v1`). Na strežniku z grafično kartico ga da na primer
+Ollama:
+
+```
+curl -fsSL https://ollama.com/install.sh | sh
+```
+
+```
+ollama pull qwen3:14b
+```
+
+Ta model potrebuje približno 10 GB pomnilnika na grafični kartici. Nato v SOVI **Nastavitve → Pomočnik AI**, naslov
+`http://localhost:11434`, **Poveži in pokaži modele**, izberi model in **Shrani in začni**. SOVA ne potrebuje nobene druge
+nastavitve; brez tega dela vse ostalo enako.

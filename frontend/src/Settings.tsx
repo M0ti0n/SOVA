@@ -8,16 +8,16 @@ import { Icon, Owl, STAGE_ICONS } from "./icons";
 import { when } from "./logic";
 import type { Key } from "./i18n";
 
-export type SetTab = "personal" | "thisDevice" | "stages" | "administration" | "kosConnection" | "drawingsFolder" | "history" | "about";
+export type SetTab = "personal" | "thisDevice" | "stages" | "administration" | "kosConnection" | "drawingsFolder" | "aiHelper" | "history" | "about";
 /** Settings as in KOSOVNICE: sections on the left, each saying whom it is for; what everybody shares only admins see. */
 export function Settings({ version, tab: want, setTab, reload }: { version: string; tab: SetTab; setTab: (k: SetTab) => void; reload: () => Promise<void> }) {
   const { t, me, can } = useSova(), admin = me.role === "admin";
-  const tabs: [SetTab, Key][] = [["personal", "s.you"], ["thisDevice", "s.device"], ...(can ? [["stages", "s.shared"]] as [SetTab, Key][] : []), ...(admin ? [["kosConnection", "s.shared"], ["drawingsFolder", "s.shared"], ["administration", "s.admins"]] as [SetTab, Key][] : []), ["history", "s.floor"], ["about", "s.version"]];
+  const tabs: [SetTab, Key][] = [["personal", "s.you"], ["thisDevice", "s.device"], ...(can ? [["stages", "s.shared"]] as [SetTab, Key][] : []), ...(admin ? [["kosConnection", "s.shared"], ["drawingsFolder", "s.shared"], ["aiHelper", "s.shared"], ["administration", "s.admins"]] as [SetTab, Key][] : []), ["history", "s.floor"], ["about", "s.version"]];
   const tab = tabs.some(([k]) => k === want) ? want : "personal";
   return (
     <div className="set">
       <nav aria-label={t("settings")}>{tabs.map(([k, sub]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(k)}<small>{t(sub, { v: version })}</small></button>)}</nav>
-      <main>{tab === "administration" ? <Administration reload={reload} /> : <section className="cardx">{tab === "personal" ? <Personal reload={reload} /> : tab === "thisDevice" ? <Device /> : tab === "drawingsFolder" ? <DrawingsSet /> : tab === "kosConnection" ? <KosSet /> : tab === "stages" ? <Stages /> : tab === "history" ? <><h2>{t("history")}</h2><History path="" /></>
+      <main>{tab === "administration" ? <Administration reload={reload} /> : <section className="cardx">{tab === "personal" ? <Personal reload={reload} /> : tab === "thisDevice" ? <Device /> : tab === "drawingsFolder" ? <DrawingsSet /> : tab === "kosConnection" ? <KosSet /> : tab === "stages" ? <Stages /> : tab === "aiHelper" ? <AiSet /> : tab === "history" ? <><h2>{t("history")}</h2><History path="" /></>
         : <><Owl size={72} /><h2>SOVA</h2><p>{t("version", { v: version })}</p><p>{t("aboutT")}</p></>}</section>}</main>
     </div>
   );
@@ -90,13 +90,14 @@ function Stages() {
     <>
       <h2>{t("stages")}</h2><p>{t("stagesIntro")}</p>
       <div className="tbl stg"><table>
-        <thead><tr><th>{t("order2")}</th><th>{t("name")}</th><th>{t("goes")}</th><th>{t("needsFull")}</th><th>{t("inRoute")}</th><th /></tr></thead>
+        <thead><tr><th>{t("order2")}</th><th>{t("name")}</th><th>{t("goes")}</th><th>{t("needsFull")}</th><th>{t("must")}</th><th>{t("inRoute")}</th><th /></tr></thead>
         <tbody>{s.stages.map((x, n) => (
           <tr key={x.id}>
             <td><span className="inl"><button className="btn sm_" disabled={!n} aria-label={t("earlier", { n: x.name })} onClick={() => void act("stage.move", { id: x.id, by: -1 })}>▲</button><button className="btn sm_" disabled={n === last} aria-label={t("later", { n: x.name })} onClick={() => void act("stage.move", { id: x.id, by: 1 })}>▼</button></span></td>
             <td><span className="inl ic"><Icon n={x.icon} /><b>{x.name}</b>{x.rule !== "never" && !s.zones.some((z) => z.kind === x.key) && <small>{t("noZone")}</small>}</span></td>
             <td data-l={t("goes")}><select aria-label={`${t("goes")}: ${x.name}`} value={x.whole ? "1" : ""} onChange={(e) => void act("stage.set", { id: x.id, whole: !!e.target.value })}><option value="">{t("goesOwn")}</option><option value="1">{t("goesWhole")}</option></select></td>
             <td data-l={t("needsFull")}><label className="chk"><input type="checkbox" aria-label={`${t("needsFull")}: ${x.name}`} checked={x.ready} onChange={(e) => void act("stage.set", { id: x.id, ready: e.target.checked })} />{t(x.ready ? "yes" : "no")}</label></td>
+            <td data-l={t("must")}><label className="chk"><input type="checkbox" aria-label={`${t("must")}: ${x.name}`} checked={x.must} onChange={(e) => void act("stage.set", { id: x.id, must: e.target.checked })} />{t(x.must ? "yes" : "no")}</label></td>
             <td data-l={t("inRoute")}><select aria-label={`${t("inRoute")}: ${x.name}`} value={x.rule} onChange={(e) => void act("stage.set", { id: x.id, rule: e.target.value })}>{RULES.map((k) => <option key={k} value={k}>{t(`ru.${k}`)}</option>)}</select></td>
             <td><span className="inl"><button className="btn sm_" aria-label={t("editX", { n: x.name })} onClick={() => open(<StageDialog x={x} />)}>{t("edit")}</button>{!["nest", "cut", "saw", "post", "ship"].includes(x.key) && <button className="btn sm_ bad" aria-label={t("removeX", { n: x.name })} onClick={() => ask(t("removeStageQ", { n: x.name }), t("removeStageT"), [[t("remove"), () => void act("stage.delete", { id: x.id })], [t("cancel"), () => {}]])}>{t("remove")}</button>}</span></td>
           </tr>))}</tbody>
@@ -109,14 +110,15 @@ function Stages() {
 }
 
 function StageDialog({ x }: { x?: Stage }) {
-  const { t, act } = useSova(), [name, setName] = useState(x?.name ?? ""), [icon, setIcon] = useState(x?.icon ?? "blast"), [whole, setWhole] = useState(x?.whole ?? false), [ready, setReady] = useState(x?.ready ?? false), [rule, setRule] = useState<Rule>(x?.rule ?? "never");
-  const v = { name, icon, whole, ready, rule };
+  const { t, act } = useSova(), [name, setName] = useState(x?.name ?? ""), [icon, setIcon] = useState(x?.icon ?? "blast"), [whole, setWhole] = useState(x?.whole ?? false), [ready, setReady] = useState(x?.ready ?? false), [must, setMust] = useState(x?.must ?? false), [rule, setRule] = useState<Rule>(x?.rule ?? "never");
+  const v = { name, icon, whole, ready, must, rule };
   return (
     <Form title={x ? x.name : t("addStage")} save={() => (x ? act("stage.set", { id: x.id, ...v }) : act("stage.add", v))}>
       <label>{t("name")}<input autoFocus required maxLength={40} value={name} placeholder={t("stagePh")} onChange={(e) => setName(e.target.value)} /></label>
       <div className="icons" role="group" aria-label={t("icon")}>{STAGE_ICONS.map((k) => <button key={k} type="button" aria-pressed={k === icon} aria-label={k} onClick={() => setIcon(k)}><Icon n={k} /></button>)}</div>
       <label>{t("goes")}<select value={whole ? "1" : ""} onChange={(e) => setWhole(!!e.target.value)}><option value="">{t("goesOwn")}</option><option value="1">{t("goesWhole")}</option></select></label>
       <label className="chk"><input type="checkbox" checked={ready} onChange={(e) => setReady(e.target.checked)} />{t("needsFull")}</label>
+      <label className="chk"><input type="checkbox" checked={must} onChange={(e) => setMust(e.target.checked)} />{t("must")}</label>
       <label>{t("inRoute")}<select value={rule} onChange={(e) => setRule(e.target.value as Rule)}>{RULES.map((k) => <option key={k} value={k}>{t(`ru.${k}`)}</option>)}</select></label>
     </Form>
   );
@@ -217,6 +219,39 @@ function KosSet() {
       <label>{t("kosKeyL")}<input type="password" autoComplete="off" value={key} placeholder={has ? "••••••••" : "kos_…"} onChange={(e) => setKey(e.target.value)} /></label>
       {has && <p className="sm">{t("kosKeySaved")}</p>}
       <div className="row"><button className="btn main" disabled={busy}>{t("kosTest")}</button>{has && <button type="button" className="lnk bad" onClick={() => void save("", "", "kosDisconnected")}>{t("kosDisconnect")}</button>}</div>
+    </form>
+  );
+}
+
+interface AiState { url: string; model: string; hasKey: boolean; waiting: number; asked: number; error: string | null }
+/** The AI helper: the address of a model that proposes stages. Off until an address is set. */
+function AiSet() {
+  const { t, say, fail } = useSova(), [a, setA] = useState<AiState | null>(null), [url, setUrl] = useState(""), [key, setKey] = useState(""), [model, setModel] = useState(""), [models, setModels] = useState<string[]>([]), [busy, setBusy] = useState(false);
+  const load = (first?: boolean) => api<AiState>("GET", "/settings/ai").then((r) => { setA(r); if (first) { setUrl(r.url); setModel(r.model); setModels(r.model ? [r.model] : []); } }).catch(fail);
+  useEffect(() => { void load(true); const x = setInterval(() => void load(), 5000); return () => clearInterval(x); }, []);
+  const put = async (m: string, u = url) => {
+    setBusy(true);
+    try {
+      const r = await api<{ models: string[]; saved: boolean }>("PUT", "/settings/ai", { url: u, key, model: m });
+      setModels(r.models);
+      if (r.saved) { say(t(u ? "aiSaved" : "aiOff")); setKey(""); if (!u) { setUrl(""); setModel(""); } await load(); }
+      else if (r.models.length) { setModel(r.models[0]); say(t("aiFound", { n: r.models.length })); } else say(t("aiNoModels"));
+    } catch (e) { fail(e); }
+    setBusy(false);
+  };
+  if (!a) return null;
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void put(models.length ? model : ""); }}>
+      <h2>{t("aiHelper")}</h2><p>{t("aiIntro")}</p>
+      <label>{t("aiAddress")}<input value={url} required placeholder="http://localhost:11434" onChange={(e) => { setUrl(e.target.value); setModels([]); }} /></label>
+      <label>{t("aiKey")}<input type="password" autoComplete="off" value={key} placeholder={a.hasKey ? "••••••••" : ""} onChange={(e) => setKey(e.target.value)} /></label>
+      {models.length > 0 && <label>{t("aiModelL")}<select value={model} onChange={(e) => setModel(e.target.value)}>{models.map((m) => <option key={m}>{m}</option>)}</select></label>}
+      <div className="row"><button className="btn main" disabled={busy}>{t(models.length ? "aiSave" : "aiConnect")}</button>
+        {a.url && <button type="button" className="btn" disabled={busy} onClick={() => void put("")}>{t("aiOther")}</button>}
+        {a.url && <button type="button" className="btn" onClick={() => { api("POST", "/settings/ai/again").then(() => { say(t("aiAgainOk")); void load(); }).catch(fail); }}>{t("aiAgain")}</button>}
+        {a.url && <button type="button" className="lnk bad" onClick={() => void put("", "")}>{t("aiDisconnect")}</button>}</div>
+      {a.url && <p className={a.error ? "bad" : "sm"}>{a.error ? t("aiError", { e: a.error }) : t("aiStatus", { n: a.asked, w: a.waiting })}</p>}
+      <p className="sm">{t("aiWarn")}</p>
     </form>
   );
 }

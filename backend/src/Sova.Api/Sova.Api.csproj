@@ -7,7 +7,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <AssemblyName>Sova.Api</AssemblyName>
     <RootNamespace>Sova.Api</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
   </PropertyGroup>
   <ItemGroup>
     <!-- the only library: the PostgreSQL driver -->

@@ -144,7 +144,7 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
             kosId, o.Number, o.Name, o.Customer, Colors[n % Colors.Length], o.Url);
         var sort = 0;
         var stages = await Floor.StagesAsync(c);
-        foreach (var (sklop, drawings) in o.Sklopi) { for (var n1 = 0; n1 < drawings.Count; n1++) await NewDrawing(c, id, sklop, drawings[n1], Route(stages, drawings[n1], "open"), sort * 1000 + n1); sort++; }
+        foreach (var (sklop, drawings) in o.Sklopi) { for (var n1 = 0; n1 < drawings.Count; n1++) await NewDrawing(c, stages, id, sklop, drawings[n1], Route(stages, drawings[n1], "open"), sort * 1000 + n1); sort++; }
         await Log(c, who, "order.add", id, new { order = o.Number, drawings = o.Sklopi.Sum(s => s.Drawings.Count) });
         await tx.CommitAsync(ct);
         live.Bump();
@@ -152,13 +152,15 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
     }
 
     /// <summary>Every drawing is on its way by itself; the sklop only groups them.</summary>
-    private static async Task NewDrawing(NpgsqlConnection c, long ordId, string sklop, Drawing d, string[] route, int sort)
+    private static async Task NewDrawing(NpgsqlConnection c, List<Floor.Stage> stages, long ordId, string sklop, Drawing d, string[] route, int sort)
     {
         var item = await c.One<long>("INSERT INTO item (ord_id, sklop, route, sort) VALUES ($1, $2, $3, $4) RETURNING id", ordId, sklop, route, sort);
         var id = await c.One<long>("INSERT INTO drawing (item_id, kos_id, no, name, qty, parent, has_bom, single, url, sort) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id",
             item, d.KosId, d.No, d.Name, d.Qty, d.Parent, d.HasBom, Single(d), d.Url, sort % 1000);
         var n = 0;
         foreach (var p in d.Parts) await NewPart(c, id, p, p.Qty * d.Qty, n++);
+        await c.Exec("UPDATE drawing SET sign = sign_of(id) WHERE id = $1", id);
+        await c.Exec("UPDATE item SET route = $2 WHERE id = $1", item, await Advice.FromPast(c, stages, id, route));
     }
 
     private static Task NewPart(NpgsqlConnection c, long drawing, Part p, decimal qty, int sort) => c.Exec(
@@ -198,11 +200,17 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
             {
                 var d = drawings[n];
                 var was = old.Find(x => x.Sklop == sklop && !kept.Contains(x.Id) && (d.KosId is not null ? x.Kos == d.KosId : x.No == d.No));
-                if (was.Id == 0) { await NewDrawing(c, ordId, sklop, d, Route(stages, d, delivery), sort * 1000 + n); added++; continue; }
+                if (was.Id == 0) { await NewDrawing(c, stages, ordId, sklop, d, Route(stages, d, delivery), sort * 1000 + n); added++; continue; }
                 kept.Add(was.Id);
                 await c.Exec("UPDATE drawing SET no = $2, name = $3, qty = $4, parent = $5, has_bom = $6, url = $7, sort = $8, single = $9 WHERE id = $1", was.Id, d.No, d.Name, d.Qty, d.Parent, d.HasBom, d.Url, n, Single(d));
                 await c.Exec("UPDATE item SET sort = $2 WHERE id = $1", was.Item, sort * 1000 + n);
-                if (await Parts(was.Id, d)) changed++;
+                if (!await Parts(was.Id, d)) continue;
+                changed++;
+                // made of something else now: what was suggested for it no longer counts
+                await c.Exec("UPDATE drawing SET sign = sign_of(id) WHERE id = $1", was.Id);
+                await c.Exec("DELETE FROM advice WHERE drawing_id = $1", was.Id);
+                if (await c.One<bool>("SELECT zone_id IS NULL AND done = '{}' FROM item WHERE id = $1", was.Item))
+                    await c.Exec("UPDATE item SET route = $2 WHERE id = $1", was.Item, await Advice.FromPast(c, stages, was.Id, Route(stages, d, delivery)));
             }
             sort++;
         }
@@ -210,6 +218,7 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
         {
             await c.Exec("DELETE FROM part WHERE drawing_id = $1", x.Id);
             await c.Exec("DELETE FROM drawing WHERE id = $1", x.Id);
+            await c.Exec("DELETE FROM advice WHERE drawing_id = $1", x.Id);
             removed++;
         }
         await c.Exec("DELETE FROM item i WHERE ord_id = $1 AND NOT EXISTS (SELECT 1 FROM drawing d WHERE d.item_id = i.id)", ordId);

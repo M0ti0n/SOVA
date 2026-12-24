@@ -9,14 +9,14 @@ namespace Sova.Api;
 public sealed class Floor(NpgsqlDataSource ds, Live live)
 {
     /// <summary>A stage of work, set by the user. Whole: the sklop goes through it together. Ready: it needs complete drawings.
-    /// Rule: which new drawings have it in their route: all, sheet (metal), sawn (parts), never.</summary>
-    public sealed record Stage(long Id, string Key, string Name, string Icon, bool Whole, bool Ready, string Rule);
+    /// Must: it is never left out silently. Rule: which new drawings have it in their route: all, sheet (metal), sawn (parts), never.</summary>
+    public sealed record Stage(long Id, string Key, string Name, string Icon, bool Whole, bool Ready, string Rule, bool Must);
     /// <summary>Stages the program itself knows: parts are confirmed in cutting and sawing, the order's choice adds or drops the
     /// assembly, and dispatch is the end. They cannot be deleted.</summary>
     private static readonly string[] Fixed = ["nest", "cut", "saw", "post", "ship"];
     private static readonly string[] Rules = ["all", "sheet", "sawn", "never"];
-    public static Task<List<Stage>> StagesAsync(NpgsqlConnection c) => c.Rows("SELECT id, key, name, icon, whole, ready, rule FROM stage ORDER BY sort, id",
-        r => new Stage(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.GetBoolean(5), r.GetString(6)));
+    public static Task<List<Stage>> StagesAsync(NpgsqlConnection c) => c.Rows("SELECT id, key, name, icon, whole, ready, rule, must FROM stage ORDER BY sort, id",
+        r => new Stage(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.GetBoolean(5), r.GetString(6), r.GetBoolean(7)));
 
     /// <summary>What the bill of materials of a drawing says. Single: one made piece that belongs to no other drawing.</summary>
     public readonly record struct Made(int Sheet, int Sawn, int Unknown, bool HasBom, bool Single)
@@ -32,7 +32,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
             && !(s.Key is "pre" or "weld" && m.Single) && !(s.Key == "post" && delivery == "weld")).Select(s => s.Key)];
 
     /// <summary>Where a stage belongs in a route: before the first one that comes later.</summary>
-    private static void Insert(List<string> route, string key, List<Stage> stages)
+    internal static void Insert(List<string> route, string key, List<Stage> stages)
     {
         int Nr(string k) => stages.FindIndex(s => s.Key == k);
         var at = route.FindIndex(k => Nr(k) > Nr(key));
@@ -78,7 +78,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
             "hall.add" => HallAdd, "hall.set" => HallSet, "hall.delete" => HallDelete,
             "zone.add" => ZoneAdd, "zone.set" => ZoneSet, "zone.stop" => ZoneStop, "zone.delete" => ZoneDelete,
             "person.add" => PersonAdd, "person.rename" => PersonRename, "person.delete" => PersonDelete, "person.zone" => PersonZone, "person.absence" => PersonAbsence,
-            "item.move" => ItemMove, "item.start" => ItemStart, "item.confirm" => ItemConfirm, "item.sawn" => ItemSawn, "item.place" => ItemPlace, "item.route" => ItemRoute,
+            "item.move" => ItemMove, "item.start" => ItemStart, "advice.take" => x => AdviceUse(x, true), "advice.no" => x => AdviceUse(x, false), "item.confirm" => ItemConfirm, "item.sawn" => ItemSawn, "item.place" => ItemPlace, "item.route" => ItemRoute,
             "stage.add" => StageAdd, "stage.set" => StageSet, "stage.move" => StageMove, "stage.delete" => StageDelete, "stage.apply" => StageApply,
             "order.set" => OrderSet, "order.archive" => OrderArchive,
             "parts.done" => PartsDone, "part.kind" => PartKind, "drawing.confirm" => DrawingConfirm,
@@ -270,7 +270,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         var name = StageName(a);
         var last = a.Stages.FindIndex(s => s.Whole);   // before the stages of the whole sklop, or at the end when it is one of them
         var id = await a.C.One<long>("SELECT nextval(pg_get_serial_sequence('stage', 'id'))");
-        await a.C.Exec("INSERT INTO stage (id, key, name, icon, sort, whole, ready, rule) VALUES ($1, 's' || $1, $2, $3, 0, $4, $5, $6)", id, name, Icon(a) ?? "mach", a.Flag("whole"), a.Flag("ready"), a.Has("rule") ? a.OneOf("rule", Rules) : "never");
+        await a.C.Exec("INSERT INTO stage (id, key, name, icon, sort, whole, ready, rule, must) VALUES ($1, 's' || $1, $2, $3, 0, $4, $5, $6, $7)", id, name, Icon(a) ?? "mach", a.Flag("whole"), a.Flag("ready"), a.Has("rule") ? a.OneOf("rule", Rules) : "never", a.Flag("must"));
         var ship = a.Stages.FindIndex(s => s.Key == "ship");
         var at = a.Flag("whole") || last < 0 ? (ship < 0 ? a.Stages.Count : ship) : last;
         await Sort(a, [.. a.Stages.Take(at).Select(s => s.Id), id, .. a.Stages.Skip(at).Select(s => s.Id)]);
@@ -285,8 +285,8 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
     private static async Task StageSet(Act a)
     {
         var s = GetStage(a);
-        await a.C.Exec("UPDATE stage SET name = $2, icon = $3, whole = $4, ready = $5, rule = $6 WHERE id = $1", s.Id, a.Has("name") ? StageName(a, s.Id) : s.Name, Icon(a) ?? s.Icon,
-            a.Has("whole") ? a.Flag("whole") : s.Whole, a.Has("ready") ? a.Flag("ready") : s.Ready, a.Has("rule") ? a.OneOf("rule", Rules) : s.Rule);
+        await a.C.Exec("UPDATE stage SET name = $2, icon = $3, whole = $4, ready = $5, rule = $6, must = $7 WHERE id = $1", s.Id, a.Has("name") ? StageName(a, s.Id) : s.Name, Icon(a) ?? s.Icon,
+            a.Has("whole") ? a.Flag("whole") : s.Whole, a.Has("ready") ? a.Flag("ready") : s.Ready, a.Has("rule") ? a.OneOf("rule", Rules) : s.Rule, a.Has("must") ? a.Flag("must") : s.Must);
         a.Args["stage"] = a.Text("name", 40) ?? s.Name;
     }
 
@@ -317,11 +317,11 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
     private static async Task StageApply(Act a)
     {
         var all = await a.C.Rows("""
-            SELECT i.id, o.delivery, count(p.id) FILTER (WHERE p.kind = 'L'), count(p.id) FILTER (WHERE p.kind = 'S'), count(p.id) FILTER (WHERE p.kind = 'X'), d.has_bom, d.single FROM item i
+            SELECT i.id, o.delivery, count(p.id) FILTER (WHERE p.kind = 'L'), count(p.id) FILTER (WHERE p.kind = 'S'), count(p.id) FILTER (WHERE p.kind = 'X'), d.has_bom, d.single, d.id FROM item i
             JOIN ord o ON o.id = i.ord_id AND NOT o.archived JOIN drawing d ON d.item_id = i.id LEFT JOIN part p ON p.drawing_id = d.id
             WHERE i.zone_id IS NULL AND i.done = '{}' GROUP BY i.id, o.delivery, d.id
-            """, r => (Id: r.GetInt64(0), Delivery: r.GetString(1), Made: new Made((int)r.GetInt64(2), (int)r.GetInt64(3), (int)r.GetInt64(4), r.GetBoolean(5), r.GetBoolean(6))));
-        foreach (var i in all) await a.C.Exec("UPDATE item SET route = $2 WHERE id = $1", i.Id, UsualRoute(a.Stages, i.Delivery, i.Made));
+            """, r => (Id: r.GetInt64(0), Delivery: r.GetString(1), Made: new Made((int)r.GetInt64(2), (int)r.GetInt64(3), (int)r.GetInt64(4), r.GetBoolean(5), r.GetBoolean(6)), Drawing: r.GetInt64(7)));
+        foreach (var i in all) await a.C.Exec("UPDATE item SET route = $2 WHERE id = $1", i.Id, await Advice.FromPast(a.C, a.Stages, i.Drawing, UsualRoute(a.Stages, i.Delivery, i.Made)));
         a.Args["n"] = all.Count;
     }
 
@@ -395,17 +395,62 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
             if (z is not null && Park(z.Kind)) { i.Location = a.Text("location", 120) ?? ""; a.Args["location"] = i.Location; }
             else if (z is not null)
             {
-                if (!i.Route.Contains(z.Kind))
-                {
-                    var at = from is not null && i.Route.Contains(from) ? i.Route.IndexOf(from) : i.Route.FindLastIndex(s => i.Done.ContainsKey(s));
-                    i.Route.Insert(at + 1, z.Kind);
-                }
+                Follow(a, i, from, z.Kind);
                 foreach (var s in i.Route.Skip(i.Route.IndexOf(z.Kind)))
                     if (!(s == "saw" && z.Kind != "saw" && i.Route.Contains("cut"))) i.Done.Remove(s);   // from here on it is done again; sawing goes on beside the cutting
                 if (z.Kind == "cut" && i.Route.Contains("nest")) i.Done.TryAdd("nest", DateTime.UtcNow);   // nothing is cut before it is nested
                 if (Park(from) && i.Hold?.Step == z.Kind) i.State = i.Hold.State;             // back from storage: goes on where it stopped
             }
             await Save(a, i, moved: true);
+        }
+    }
+
+    /// <summary>The route is a suggestion: it follows where the drawing really goes. Taken on from a stage, that stage is finished;
+    /// what was jumped over was not needed; a stage nobody planned is added. Stages that must be done stay in the route as skipped
+    /// (the web app asks about them), and cutting and sawing go by their parts.</summary>
+    private static void Follow(Act a, Item i, string? from, string to)
+    {
+        int Nr(string s) => a.Stages.FindIndex(x => x.Key == s);
+        bool Free(string s) => s is not ("nest" or "cut" or "saw") && a.Stages.Find(x => x.Key == s) is { Must: false };
+        var k = Park(from) ? i.Hold?.Step : from;                       // from storage: the stage it was in before
+        if (k == to && i.Route.Contains(to)) return;
+        var at = k is null ? -1 : i.Route.IndexOf(k);
+        var there = i.Route.IndexOf(to);
+        var on = there >= 0 ? there > at : k is null || i.Done.ContainsKey(k) || Nr(to) > Nr(k);
+        if (!on)
+        {
+            if (there < 0) { Insert(i.Route, to, a.Stages); if (i.Route.IndexOf(to) > i.Route.IndexOf(k!)) { i.Route.Remove(to); i.Route.Insert(i.Route.IndexOf(k!), to); } }
+            return;
+        }
+        if (k is not null && at >= 0 && Free(k)) i.Done.TryAdd(k, DateTime.UtcNow);
+        if (there < 0)
+        {
+            if (k is not null && Nr(to) < Nr(k)) there = at + 1;        // done, and now something more
+            else { there = i.Route.FindIndex(at + 1, s => Nr(s) > Nr(to)); if (there < 0) there = i.Route.Count; }
+            i.Route.Insert(there, to);
+        }
+        for (var n = there - 1; n > at; n--) if (!i.Done.ContainsKey(i.Route[n]) && Free(i.Route[n])) i.Route.RemoveAt(n);
+    }
+
+    // ---- what the AI helper proposes -------------------------------------------------------------------------------
+    /// <summary>Taken or not, for some drawings at once.</summary>
+    private static async Task AdviceUse(Act a, bool take)
+    {
+        var ids = a.List("ids", e => e.TryGetInt64(out var v) ? v : 0).Distinct().ToArray();
+        var l = await a.C.Rows("SELECT v.id, d.item_id, v.add_, v.remove_ FROM advice v JOIN drawing d ON d.id = v.drawing_id WHERE v.source = 'ai' AND v.state = 'new' AND d.id = ANY($1)",
+            r => (Id: r.GetInt64(0), Item: r.GetInt64(1), Add: r.GetFieldValue<string[]>(2), Remove: r.GetFieldValue<string[]>(3)), ids);
+        if (l.Count == 0) throw new Refused("notFound", null, 404);
+        var items = (await GetItems(a, [.. l.Select(x => x.Item).Distinct()])).ToDictionary(i => i.Id);
+        foreach (var x in l)
+        {
+            if (take)
+            {
+                var i = items[x.Item];
+                i.Route.RemoveAll(s => x.Remove.Contains(s) && s != i.Kind && !i.Done.ContainsKey(s));
+                foreach (var s in x.Add.Where(s => !i.Route.Contains(s) && a.Stages.Any(y => y.Key == s))) Insert(i.Route, s, a.Stages);
+                await Save(a, i);
+            }
+            await a.C.Exec("UPDATE advice SET state = $2 WHERE id = $1", x.Id, take ? "used" : "no");
         }
     }
 

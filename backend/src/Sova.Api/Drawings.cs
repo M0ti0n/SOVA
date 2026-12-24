@@ -147,6 +147,21 @@ public sealed partial class Drawings(NpgsqlDataSource ds, IConfiguration cfg, IL
         finally { _two.Release(); }
     }
 
+    /// <summary>What the drawing's own file says, as text for the AI helper: names of layers, texts, whether there are bend lines.
+    /// Empty when there is no folder, no file, or a file that cannot be read; the helper then has only the bill of materials.</summary>
+    public async Task<string> Facts(long ord, string no, CancellationToken ct)
+    {
+        try
+        {
+            var (dir, files) = await Files(ord, ct);
+            if (dir is null || FilesFor(no, files).Find(f => Path.GetExtension(f.Name).ToLowerInvariant() is ".dwg" or ".dxf") is not { } f) return "";
+            await _two.WaitAsync(ct);
+            try { var (code, o, _) = await Run(["--facts", Path.Combine(dir, f.Name)], 180, ct); return code == 0 ? o.Trim() : ""; }
+            finally { _two.Release(); }
+        }
+        catch (Exception e) when (e is Refused or System.ComponentModel.Win32Exception or IOException) { return ""; }
+    }
+
     // ---- the web app's calls -------------------------------------------------------------------------------------
     public record Folder(string? Path);
     public record NewMarks(string File, int Page, List<JsonElement> Marks);

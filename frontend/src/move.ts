@@ -1,7 +1,7 @@
 // Dropping drawings on a zone: asks first when something is still open. Nothing is ever locked; every question has a way through.
 import type { Item, Zone } from "./api";
 import type { Ctx } from "./ctx";
-import { facts, groups, holds, isBeside, isBuilt, isFull, isPark, isParts, itemName, nos, nr, orderOf, pName, sklopOf, stageOf, stageParts, zoneName, zoneOf } from "./logic";
+import { facts, groups, holds, isBuilt, isFull, isPark, isParts, itemName, nos, nr, orderOf, pName, sklopOf, stageOf, stageParts, zoneName, zoneOf } from "./logic";
 
 export async function moveItems(x: Omit<Ctx, "move" | "place" | "goTo">, ids: number[], z: Zone | null, place: (ids: number[], z: Zone) => void) {
   const { t, s, act } = x;
@@ -21,10 +21,11 @@ export async function moveItems(x: Omit<Ctx, "move" | "place" | "goTo">, ids: nu
 
   // complete drawings only
   const part = to.ready ? l.filter((i) => ["cut", "saw"].some((k) => i.route.includes(k) && !i.done[k]) && !isFull(i) && !stageOf(s, at(i))?.ready) : [];
+  let asked = false;
   if (part.length) {
     const ok = l.filter((i) => !part.includes(i));
     const n = await ask(t("notCompleteT"), t("notCompleteQ", { s: what(), a: ok.length, b: l.length, p: to.name, l: nos(part) }), [...(ok.length ? [t("moveComplete", { n: ok.length })] : []), t("moveAll")]);
-    if (ok.length && n === 0) l = ok;
+    if (ok.length && n === 0) l = ok; else asked = true;
   }
   // the sklop goes together
   if (to.whole) {
@@ -45,14 +46,14 @@ export async function moveItems(x: Omit<Ctx, "move" | "place" | "goTo">, ids: nu
     if (n === 1) { if (await act("order.set", { id: o.id, delivery: "asm" })) x.say(t("decided")); return; }
     p.delivery = "weld";
   }
-  // stages on the way that nobody confirmed
+  // the route is a suggestion and follows where the drawing goes; only stages that must be done, and open parts, are asked about
   if (!back) {
     const mine = new Set<string>(), between = new Set<string>();
     for (const i of l) {
       const k = at(i), route = p.delivery ? i.route.filter((v) => v !== "post") : i.route, f = k ? route.indexOf(k) : -1, b = route.indexOf(z.kind);
       if (!k || k === z.kind) continue;
-      if (!isPark(k) && !i.done[k] && !(k === "nest" && z.kind === "cut")) mine.add(k);
-      if (b > f) route.slice(f + 1, b).filter((v) => !i.done[v] && !isBeside(i, v)).forEach((v) => between.add(v));
+      if (!i.done[k] && (stageOf(s, k)?.must || (isParts(k) && !asked && stageParts([i], k)[0] < stageParts([i], k)[1]))) mine.add(k);
+      if (b > f) route.slice(f + 1, b).filter((v) => stageOf(s, v)?.must && !i.done[v]).forEach((v) => between.add(v));
     }
     if (mine.size || between.size) {
       const all = [...mine, ...between].filter((v, n, a) => a.indexOf(v) === n), can = mine.size > 0 && !between.size && l.every((i) => { const k = at(i), [a, b] = isParts(k) ? stageParts([i], k!) : [0, 0]; return a === b; }), drop = all.every((v) => v !== "nest" && !isParts(v) && v !== "ship");

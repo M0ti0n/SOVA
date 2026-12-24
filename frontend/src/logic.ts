@@ -60,6 +60,11 @@ export function nextStep(s: State, i: Item): string | undefined {
   const k = zoneOf(s, i)?.kind, at = k && !isPark(k) ? i.route.indexOf(k) : -1;
   return at >= 0 ? i.route.slice(at + 1).find((x) => !isBeside(i, x)) : i.route.find((x) => !i.done[x] && !isBeside(i, x));
 }
+/** The zone SOVA suggests for a stage: one that works, in the same building, with the least in it. */
+export function zoneFor(s: State, kind: string, from?: Zone): Zone | undefined {
+  const far = (z: Zone) => (from && z.hallId !== from.hallId ? 1 : 0), full = (z: Zone) => (z.capacity !== null && holds(s, z) >= z.capacity ? 1 : 0);
+  return s.zones.filter((z) => z.kind === kind && !z.stop).sort((a, b) => far(a) - far(b) || full(a) - full(b) || holds(s, a) - holds(s, b))[0];
+}
 /** What has this stage still before it, but another one first. */
 export const laterOn = (s: State, z: Zone) => s.items.filter((i) => { if (isBeside(i, z.kind)) return false; const k = zoneOf(s, i)?.kind, n = i.route.indexOf(z.kind); return n >= 0 && !i.done[z.kind] && k !== z.kind && nextStep(s, i) !== z.kind && (!k || isPark(k) || i.route.indexOf(k) < n); }).length;
 /** What comes to a zone next, by priority; able: what could start there now. */
@@ -105,10 +110,10 @@ export function counts(s: State, o: Order) {
 }
 export const pct = (x: number) => `${Math.floor(x * 100 + 0.001)} %`;
 
-/** Steps before the one it is in that nobody confirmed. */
-export function skipped(i: Item, kind?: string): string[] {
+/** Stages that must be done, before the one it is in, that nobody confirmed. The other ones are only suggestions. */
+export function skipped(s: State, i: Item, kind?: string): string[] {
   const at = kind ? i.route.indexOf(kind) : -1;
-  return at < 0 ? [] : i.route.slice(0, at).filter((s) => !i.done[s] && !isBeside(i, s));
+  return at < 0 ? [] : i.route.slice(0, at).filter((x) => stageOf(s, x)?.must && !i.done[x] && !isBeside(i, x));
 }
 
 export function facts(t: T, s: State, o: Order): string {
@@ -151,8 +156,8 @@ export function finds(t: T, s: State): Find[] {
     if (part.length) F.push({ tone: "r", title: t("w.part", { s: n, z: z.name }), text: t("w.partT", { l: nos(part) }), item: part[0].id });
     const rest = st.whole && l.length ? sklopOf(s, g).filter((i) => i.zoneId !== z.id && !st.key.startsWith("ship") && !i.done[k]) : [];
     if (rest.length) F.push({ tone: "y", title: t("w.apart", { s: n, z: z.name }), text: t("w.apartT", { l: nos(rest) }), item: l[0].id });
-    const sk = l.filter((i) => skipped(i, k).length);
-    if (sk.length) F.push({ tone: "r", title: t("w.skip", { s: n }), text: t("w.skipT", { l: [...new Set(sk.flatMap((i) => skipped(i, k)))].map((x) => pName(t, s, x)).join(", "), d: nos(sk) }), item: sk[0].id });
+    const sk = l.filter((i) => skipped(s, i, k).length);
+    if (sk.length) F.push({ tone: "r", title: t("w.skip", { s: n }), text: t("w.skipT", { l: [...new Set(sk.flatMap((i) => skipped(s, i, k)))].map((x) => pName(t, s, x)).join(", "), d: nos(sk) }), item: sk[0].id });
     const ready = l.filter((i) => i.done[k]);
     if (ready.length && k !== "ship") { const next = nextStep(s, ready[0]); const alone = stageOf(s, next)?.whole && sklopOf(s, g).some((i) => !i.done[k] && i.route.includes(k)); F.push({ tone: "g", title: t("w.ready", { s: n }), text: t("w.readyT", { a: st.name, b: next ? pName(t, s, next) : "–", d: nos(ready) }) + (alone ? " " + t("w.store") : ""), item: ready[0].id }); }
     const days = (i: Item) => Math.floor((Date.now() - Date.parse(i.since)) / 864e5), still = l.filter((i) => !i.done[k] && i.state === "wait" && days(i) >= 4);
@@ -165,7 +170,7 @@ const ISO = /^\d{4}-\d\d-\d\d$/;
 export function eventText(t: T, act: string, a: Record<string, unknown>): string {
   const v: Record<string, unknown> = { ...a };
   const day = (x: unknown) => (typeof x === "string" && ISO.test(x) ? shortDay(x) : "?");
-  if ("sklop" in a) v.sklop = `${a.order ?? ""} ${a.sklop || t("noSklop")}`.trim() + (!act.startsWith("item.") ? "" : a.drawing ? `, ${String(a.drawing)}` : a.n ? `, ${t("nDrawings", { n: a.n })}` : "");
+  if ("sklop" in a) v.sklop = `${a.order ?? ""} ${a.sklop || t("noSklop")}`.trim() + (!/^(item|advice)\./.test(act) ? "" : a.drawing ? `, ${String(a.drawing)}` : a.n ? `, ${t("nDrawings", { n: a.n })}` : "");
   let k = act;
   if (act === "undo") return t("ev.undo", { x: eventText(t, String(a.act), (a.args ?? {}) as Record<string, unknown>) });
   if (act === "item.move") { v.from = a.from ?? t("list"); v.to = (a.to ?? t("list")) + (a.location ? `, ${String(a.location)}` : "") + (a.dropped ? ` (${t("notNeeded").toLowerCase()}: ${String(a.dropped)})` : ""); }

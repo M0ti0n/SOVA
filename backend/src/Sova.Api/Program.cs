@@ -26,6 +26,10 @@ public static class Program
         b.Services.AddSingleton<Floor>();
         b.Services.AddSingleton<Kos>();
         b.Services.AddSingleton<Drawings>();
+        b.Services.AddSingleton<Advice>();
+        b.Services.AddHostedService(s => s.GetRequiredService<Advice>());
+        b.Services.AddHttpClient("ai", h => h.Timeout = Timeout.InfiniteTimeSpan)   // each question has a time limit of its own
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false });
         // KOS answers as HTTP/1.0 and hangs up after every answer without saying so: a reused connection fails about one call
         // in five, so each call gets a connection of its own. It is on the company network: never through a proxy.
         b.Services.AddHttpClient("kos", h => h.Timeout = TimeSpan.FromSeconds(30))
@@ -95,6 +99,7 @@ public static class Program
         Kos.MapKos(app);
         Drawings.MapDrawings(app);
         Admin.MapAdmin(app);
+        Advice.MapAdvice(app);
         app.Map("/api/{**rest}", () => { throw new Refused("notFound", null, 404); });
         app.MapFallbackToFile("index.html");
         await app.RunAsync();

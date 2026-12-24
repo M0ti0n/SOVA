@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, type DrawingFull, type Item, type KosOrder, type Order, type Person, type Zone } from "./api";
+import { Proposals } from "./Bits";
 import { errorText, useSova } from "./ctx";
 import { facts, isBuilt, itemName, itemsOf, nr, orderOf, pName, stageOf, when } from "./logic";
 
@@ -154,4 +155,10 @@ export function DrawingDialog({ id }: { id: number }) {
       </div>}
     </div>
   );
+}
+
+/** All that the AI helper proposes for an order. */
+export function ProposalsDialog({ o }: { o: Order }) {
+  const { t, s } = useSova(), l = itemsOf(s, o);
+  return <><h2>{o.number}</h2>{l.some((i) => i.drawings.some((d) => d.ai)) ? <Proposals items={l} /> : <p>{t("aiNone")}</p>}</>;
 }

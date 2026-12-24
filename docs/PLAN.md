@@ -12,6 +12,13 @@
 - **The stages are the user's own** (table `stage`, Settings → Koraki dela): names, order, whether drawings go through singly
   or the sklop together, whether complete drawings are needed, and whether new drawings get the stage. Nesting, cutting, final
   assembly and dispatch mean something to the program, so they cannot be deleted.
+- **A route is a suggestion, not a rule** (the owner's decision). It follows where the drawing really goes: a stage it is taken
+  on from is finished, one that was jumped over goes off the route, a new one is added. Only stages marked as required
+  ("Obvezen") are asked about and stay visible when skipped. Suggestions come, in this order, from an earlier drawing made of
+  the same parts (at least 70 % of the bill of materials, table `advice`), from the rules of the stages, and from an AI helper.
+- **The AI helper only proposes,** with a reason; a person accepts or refuses. It is any model with an OpenAI-compatible
+  address, meant to run on the company's own server, and off until an address is set. It never touches nesting, cutting, sawing
+  or the stages of the whole sklop, and is not asked about drawings that are like an earlier one.
 - **Nobody types routes in.** Each stage has a rule (all drawings, those with sheet metal, those with sawn parts, none), and the
   bill of materials from KOS decides: kind B is sheet metal, kind A is sawn. The usual ways, as the owner described them: sheet
   metal: nesting → laser or plasma → press brake → preassembly → welding → storage or assembly; pipes, flat bar, bar: saw, and

@@ -10,7 +10,7 @@ export function Flow() {
   if (!s.orders.length) return <p>{t("noOrders")}</p>;
   const pip = (i: Item, x: string) => {
     const k = zoneOf(s, i)?.kind;
-    return !i.route.includes(x) ? null : i.done[x] ? <span className="pip d">✓</span> : skipped(i, k).includes(x) ? <span className="pip s">{t("skipped")}</span> : x === k ? <span className="pip n">{isParts(x) ? stageParts([i], x).join("/") : t(i.state === "work" ? "working" : "waiting")}</span> : <span className="pip t">{isParts(x) && stageParts([i], x)[0] ? stageParts([i], x).join("/") : "–"}</span>;
+    return !i.route.includes(x) ? null : i.done[x] ? <span className="pip d">✓</span> : skipped(s, i, k).includes(x) ? <span className="pip s">{t("skipped")}</span> : x === k ? <span className="pip n">{isParts(x) ? stageParts([i], x).join("/") : t(i.state === "work" ? "working" : "waiting")}</span> : <span className="pip t">{isParts(x) && stageParts([i], x)[0] ? stageParts([i], x).join("/") : "–"}</span>;
   };
   return (
     <table id="flow">
@@ -29,7 +29,7 @@ export function Flow() {
                     <td><button aria-expanded={is} aria-label={t("showDrawings", { s: itemName(t, l[0]) })} className="tg" onClick={(e) => { e.stopPropagation(); setOpen(is ? open.filter((x) => x !== key) : [...open, key]); }}>{is ? "▾" : "▸"}</button><button>{itemName(t, l[0])}</button></td>
                     <td>{groups(l).map((g) => { const z = zoneOf(s, g); return <div key={g.ids[0]}>{z ? zoneName(s, z) + (g.location ? `, ${g.location}` : "") : t("notStarted")}{l.length > 1 && <small> ({g.items.length})</small>}</div>; })}</td>
                     <td><Progress x={average(s, l)} color={o.color} /></td><td>{partsD(ds)}/{partsN(ds)}</td><td>{okN(ds)}/{l.length}</td>
-                    {used.map((x) => { const has = l.filter((i) => i.route.includes(x)), d = has.filter((i) => i.done[x]).length, now = has.some((i) => zoneOf(s, i)?.kind === x), bad = has.some((i) => skipped(i, zoneOf(s, i)?.kind).includes(x));
+                    {used.map((x) => { const has = l.filter((i) => i.route.includes(x)), d = has.filter((i) => i.done[x]).length, now = has.some((i) => zoneOf(s, i)?.kind === x), bad = has.some((i) => skipped(s, i, zoneOf(s, i)?.kind).includes(x));
                       return <td key={x}>{!has.length ? null : l.length === 1 ? pip(l[0], x) : <span className={`pip ${d === has.length ? "d" : bad ? "s" : now ? "n" : "t"}`}>{d === has.length ? "✓" : `${d}/${has.length}`}</span>}</td>; })}
                   </tr>
                   {is && l.map((i) => <tr key={i.id} className={`dr${i.id === sel ? " sel" : ""}`} onClick={() => select(i.id)}><td><b>{i.drawings[0]?.no}</b> {i.drawings[0]?.name}</td><td>{zoneOf(s, i)?.name ?? t("notStarted")}</td><td>{itemState(t, s, i)[1]}</td><td>{partsD(i)}/{partsN(i)}</td><td />{used.map((x) => <td key={x}>{pip(i, x)}</td>)}</tr>)}

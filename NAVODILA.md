@@ -117,13 +117,29 @@ in jim izbereš sliko. Potem v hali z **Uredi halo** dodaš cono za nov korak. Z
 | oboje | na razrezu in na žagi **hkrati**, skupaj od predmontaže naprej |
 | en sam kos | brez predmontaže in varjenja |
 
-* **Izjeme uredi med delom:** risbo povleci, kamor res gre. Če SOVA vpraša po koraku, ki ga ni bilo, izberi **Ni potrebno**
-  (korak izgine s poti) ali **Preskoči** (moral bi biti narejen, ostane rdeče opozorilo).
+* **Pot je predlog.** Risbo povleci, kamor res gre, in pot se prilagodi: korak, iz katerega jo odpelješ, je s tem končan,
+  korak, ki si ga preskočil, izgine s poti, nov korak se doda.
+* **Obvezen** korak ne izgine potiho. Če ga preskočiš, SOVA vpraša: **potrdi**, **ni potrebno** (gre s poti) ali
+  **preskoči** (ostane rdeče opozorilo). Na začetku so obvezni varjenje, končna montaža in izhodna kontrola.
+* **Predlog: → Laser** na kartici in v coni pelje risbe naprej z enim klikom, v cono, ki dela in ima najmanj.
+* **SOVA se uči iz vaših naročil.** Ko je risba po kosovnici enaka ali zelo podobna prejšnji, dobi pot, po kateri je šla
+  tista. Na kartici piše, po kateri risbi in koliko sta si podobni.
 * Ko povlečeš cel sklop, gredo zraven samo risbe, ki imajo ta korak na poti. Za ostale SOVA pove, da so ostale.
 * **Žaga** pod **Prihaja** vidi vse cevi in profile, tudi risb, ki so ravno na laserju. Potrdi jih z **Potrdi nažagano**.
 
 **Uporabi za risbe, ki še niso začete** da to pot tudi risbam naročil, ki so že v seznamu, a še niso v delu. Gnezdenja,
 razreza, žage, končne montaže in odpreme ni mogoče odstraniti, lahko pa jih preimenuješ ali izpustiš s poti.
+
+## Pomočnik AI
+
+Neobvezno. **Nastavitve → Pomočnik AI** (skrbnik): vpiši naslov modela, izberi model in shrani. Model potem v ozadju pogleda
+vsako novo risbo (ime, kosovnico in besedila v datoteki DWG ali DXF) in predlaga korake, ki jih pravila ne vidijo, na primer
+strojno obdelavo ali krivljenje.
+
+* Pri naročilu se pokaže **Predlogi AI (3)**. Vsak predlog ima razlog. **Sprejmi** spremeni pot, **Ne** ga zavrne.
+* Nič se ne spremeni samo od sebe. Model se lahko zmoti, zato preberi razlog.
+* Risb, ki so podobne prejšnjim, ne sprašuje: za te je znana prava pot.
+* Naslov naj bo na vašem strežniku. Z naslovom na internetu gredo imena risb in kosovnice ven iz podjetja.
 
 ## Risbe
 
