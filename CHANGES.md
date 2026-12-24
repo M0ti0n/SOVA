@@ -2,6 +2,8 @@
 
 ## Next build
 
+- For developers: a test harness for the whole app with one command and a report (`tests/all.py`, see `tests/README.md`). The app is unchanged
+
 ## SOVA 0.1.4 · 2026-12-24
 
 - **Which part is this?** For a part without a readable number SOVA asks what narrows it down the most (what it is, how thick, of what, where it

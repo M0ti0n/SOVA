@@ -4,7 +4,7 @@ import json, os, re, urllib.request, http.cookiejar
 from playwright.sync_api import sync_playwright, expect
 import sample_drawings
 B = os.environ.get("SOVA_URL", "http://127.0.0.1:8095"); KOS = os.environ.get("KOS_URL", "http://127.0.0.1:8099"); KEY = os.environ.get("KOS_KEY", "kos_test"); DIR = os.environ.get("DRAWINGS", "/tmp/sova-narocila")
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots"); os.makedirs(OUT, exist_ok=True)
+OUT = os.environ.get("SHOTS") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots"); os.makedirs(OUT, exist_ok=True)
 sample_drawings.main(DIR); ok = lambda s: print("ok ", s)
 
 op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))

@@ -2,7 +2,7 @@
 import os, re
 from playwright.sync_api import sync_playwright, expect
 B = os.environ.get("SOVA_URL", "http://127.0.0.1:8095"); KOS = os.environ.get("KOS_URL", "http://127.0.0.1:8099"); KEY = os.environ.get("KOS_KEY", "kos_test")
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots"); os.makedirs(OUT, exist_ok=True)
+OUT = os.environ.get("SHOTS") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots"); os.makedirs(OUT, exist_ok=True)
 # a camera that sees what window.scene says: {text, kind: paper | dark | bright | marker}; on steel the digits are one thin line, as traced by a laser, or uneven strokes of a white marker
 CAMERA = r"""(() => {
   const arc = (cx, cy, rx, ry, a, b) => Array.from({length: 15}, (_, i) => { const t = (a + (b - a) * i / 14) * Math.PI / 180; return [cx + rx * Math.cos(t), cy + ry * Math.sin(t)]; });

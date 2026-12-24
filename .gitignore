@@ -7,3 +7,4 @@ dist/
 backend/src/Sova.Api/wwwroot/
 tests/shots/
 __pycache__/
+tests/report/

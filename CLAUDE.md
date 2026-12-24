@@ -14,6 +14,8 @@
   Actions → *Build* → *Run workflow* on `main`. GitHub installs and tests the package and publishes the release only when
   everything passes. A push alone only tests.
 - Before a push, run `tests/api_test.py`, `tests/ui_test.py`, `tests/touch_test.py`, `tests/scan_test.py` and `tests/drawing_test.py`, each on an empty database.
+- The whole test harness is `python3 tests/all.py --build` ([tests/README.md](tests/README.md)). It is for audits and not part of the build. New calls of the
+  server go into `CALLS` in `tests/rights_test.py`.
 - Everything must work with a mouse, a finger and a pen: no action only by hover, right click, double click or a key.
 - **SOVA is in Slovenian**, like KOSOVNICE: the app (all texts in `frontend/src/i18n.ts`), `NAVODILA.md`, the installation
   guide and the installer's messages. Use the words KOSOVNICE uses (naročilo, sklop, risba, skrbnik). Code, comments,
