@@ -32,7 +32,8 @@ while True:
 print(seen.decode(errors="replace")[-900:]); sys.exit(0 if b"Nadaljujem?" in seen and os.waitpid(pid, 0)[1] == 0 else 1)
 PY
 is "$(ver)" 0.1.0; is "$(last)" "$BASE"; is "$(q "SELECT count(*) FROM person WHERE name = 'before the update'")" 1; is "$(q "SELECT count(*) FROM person")" "$P"; is "$(runuser -u postgres -- psql -lqt | grep -c sova_restore || true)" 0; ok "goes back to 0.1.0 with the database from before"
-$U 0.1.0 | grep -q "je že nameščena"; $U --check | grep -q "0.1.0   .*<- nameščena"; ok "the script is still there and knows where it is"
+$U 0.1.0 > /tmp/out; grep -q "je že nameščena" /tmp/out; $U --check > /tmp/out; grep -q "0.1.0   .*<- nameščena" /tmp/out;   # not through a pipe: grep -q would close it too early
+ ok "the script is still there and knows where it is"
 
 # a version that changes the database and then does not answer
 rm -rf /tmp/bad && cp -r "$NEXT" /tmp/bad && cd /tmp/bad/sova/program && mv Sova.Api real
