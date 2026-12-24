@@ -14,13 +14,11 @@ export default defineConfig({
     name: "ocr-files",
     apply: "build",
     closeBundle() {
-      const to = "../backend/src/Sova.Api/wwwroot/ocr", core = "node_modules/tesseract.js-core";
-      cpSync("node_modules/tesseract.js/dist/worker.min.js", `${to}/worker.min.js`);
-      for (const k of ["lstm", "simd-lstm", "relaxedsimd-lstm"]) cpSync(`${core}/tesseract-core-${k}.wasm.js`, `${to}/tesseract-core-${k}.wasm.js`);
-      cpSync("node_modules/@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz", `${to}/eng.traineddata.gz`);
-      cpSync("node_modules/tesseract.js/LICENSE.md", `${to}/LICENSE.md`);
+      for (const k of ["mjs", "wasm"]) cpSync(`node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.${k}`, `../backend/src/Sova.Api/wwwroot/ocr/ort-wasm-simd-threaded.${k}`);
     },
   }],
+  worker: { format: "es" },
+  resolve: { conditions: ["onnxruntime-web-use-extern-wasm", "module", "browser", "development|production"] },
   server: { port: 5174, proxy: { "/api": "http://localhost:8095" } },
   build: { outDir: "../backend/src/Sova.Api/wwwroot", emptyOutDir: true, assetsInlineLimit: 0 },
 });

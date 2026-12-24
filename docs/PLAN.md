@@ -210,11 +210,16 @@ blueprints. Most are only printed here, not made here. So nothing may depend on 
 - **Scanning with a phone** reads only the drawing number, not the whole drawing. SOVA compares what it read with the
   numbers it knows from KOS and shows the closest ones to pick from, so a badly read digit does no harm. When a number
   cannot be read, it is typed.
-- Built ("Skeniraj"): the text reader (tesseract.js, Apache-2.0, served by SOVA itself) runs in the browser. Before it, the background is
-  taken away, so that only what is darker or lighter than its surroundings stays, and rows of digit-sized shapes are searched for, so
-  that frames and scratches do not matter. A number counts after two equal readings; otherwise the nearest ones are offered.
-  Measured on made-up pictures only (print, plots, traced bright and dark steel nearly always; rusty steel about 4 in 10 per round); no
-  real part was tried yet. Handwriting is not read. An idea for hard ones: ask the AI helper's model, if it can see pictures.
+- Built ("Skeniraj"). On most parts the number is **written by hand with a white marker**, rarely traced, so a reader for print is not enough
+  (tesseract read 2 of 160 handwritten numbers). The reader is the text line model of PP-OCRv6 small (Apache-2.0), cut to digits and
+  Latin letters by `tests/cut_model.py`, run in the browser with ONNX Runtime Web and served by SOVA itself.
+- Before it, the background is taken away, so that only what is darker or lighter than its surroundings stays, and rows of digits
+  (and, for handwriting, whatever stands close together) are searched for. After it, every known number near the reading gets a
+  score, how much worse it is than the free reading. A number is sure after four lines read, two of them exactly, and only when no other known
+  number comes close (`LEAD` in `match.ts`); otherwise a person picks. A wrong digit is often another drawing of the same order: keep this.
+- Measured on made-up pictures (digits written by many people, white on steel, 520 pictures, 400 numbers known around each): print, plots
+  and traced steel 120 of 120; handwriting opened by itself 220 of 360, asked with the right one offered 135, asked without it 5,
+  wrong 1 of 400. No real part was tried yet.
 - The camera works only over HTTPS: `INSTALLATION GUIDE/https.sh` (same Caddy and certificate as GNEZDO and KOS, port 8444).
 
 ## Ideas, not decided

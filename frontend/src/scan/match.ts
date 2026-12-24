@@ -1,5 +1,7 @@
 // What was read by the camera, compared with the drawing numbers SOVA knows. A badly read digit gives a near number, never a made-up one.
 
+import { CHARS, type Probs } from "./ocr";
+
 /** characters that are easily taken for each other count as the same */
 const SAME: Record<string, string> = { O: "0", Q: "0", D: "0", I: "1", L: "1", "|": "1", "!": "1", Z: "2", S: "5", B: "8", G: "6" };
 const clean = (x: string) => { const c: string[] = [], at: number[] = []; [...x.toUpperCase()].forEach((y, i) => { const k = SAME[y] ?? y; if (/[0-9A-Z]/.test(k)) { c.push(k); at.push(i); } }); return { c, at }; };
@@ -51,19 +53,57 @@ export function match(text: string, known: string[]): Read[] {
     .sort((p, q) => p.off - q.off || q.z - q.a - (p.z - p.a)).map(({ no, off, pos }) => ({ no, off, pos }));
 }
 
-/** Collects what was read from picture to picture. One exact reading may still be a wrong digit that happens to be another drawing: it needs two. */
+/** The free reading: with letters, and with digits only (a handwritten 1 is often taken for a stroke or an l). Each on a line of its own. */
+export function textOf(r: Probs): string {
+  const best = (ok: (c: string) => boolean) => { let out = "", last = 0; for (let t = 0; t < r.n; t++) { let a = 0, v = r.p[t * r.k]; for (let j = 1; j < r.k; j++) if (r.p[t * r.k + j] > v && ok(CHARS[j - 1])) { v = r.p[t * r.k + j]; a = j; } if (a && a !== last) out += CHARS[a - 1]; last = a; } return out; };
+  const a = best(() => true), b = best((c) => "0123456789-_./ PRZN".includes(c));
+  return a === b ? a : `${a}\n${b}`;
+}
+const CLASS = [...CHARS].map((c) => clean(c).c[0] ?? ""), LETTERS = [...new Set(CLASS.filter(Boolean))];
+/** The same characters together, signs as nothing, and each as how much worse it is than the best one at that place. */
+function classes(r: Probs): Float32Array[] {
+  return Array.from({ length: r.n }, (_, t) => {
+    const v = new Float32Array(LETTERS.length + 1); v[0] = r.p[t * r.k];
+    for (let j = 1; j < r.k; j++) v[CLASS[j - 1] ? LETTERS.indexOf(CLASS[j - 1]) + 1 : 0] += r.p[t * r.k + j];
+    let m = -1e9; for (let i = 0; i < v.length; i++) { v[i] = Math.log(v[i] + 1e-7); if (v[i] > m) m = v[i]; } return v.map((x) => x - m);
+  });
+}
+/** How much worse it is to read this number here than to read freely. 0: exactly this. Other text may stand before and after it. */
+function score(rows: Float32Array[], no: string): number {
+  const q = [0]; for (const c of clean(no).c) { const k = LETTERS.indexOf(c); if (k < 0) return -60; q.push(k + 1, 0); }
+  let v: number[] = q.map((_, i) => (i ? -1e9 : 0)); const n = q.length;
+  for (const p of rows) {
+    const u = [0];
+    for (let i = 1; i < n; i++) { let b = Math.max(v[i], v[i - 1]); if (i >= 2 && q[i] && q[i] !== q[i - 2]) b = Math.max(b, v[i - 2]); u.push(b + p[q[i]]); }
+    u[n - 1] = Math.max(u[n - 1], v[n - 1], v[n - 2]); v = u;
+  }
+  return Math.max(-60, v[n - 1], v[n - 2]);
+}
+
+/** Collects what was read from picture to picture. The drawings of one order often differ in one digit, and a sloppy digit is easily taken for another,
+ *  so a number is sure only after four lines read (two pictures), two of them exactly, and when no other known number comes near it. Otherwise a person picks. */
+const LEAD = 6, LOOKS = 4;
 export class Votes {
-  private exact = new Map<string, { n: number; pos: Map<string, number> }>();
-  private near = new Map<string, number>();
-  add(l: Read[]) {
-    for (const r of l.filter((x) => x.off === 0)) { const v = this.exact.get(r.no) ?? { n: 0, pos: new Map<string, number>() }; v.n++; if (r.pos) v.pos.set(r.pos, (v.pos.get(r.pos) ?? 0) + 1); this.exact.set(r.no, v); }
-    if (!l.some((x) => x.off === 0)) for (const r of l.slice(0, 3)) this.near.set(r.no, (this.near.get(r.no) ?? 0) + 1 / r.off);
+  private reads: { rows: Float32Array[]; exact: Read[]; of: Map<string, number> }[] = [];
+  private known = new Set<string>();
+  add(l: Read[], probs: Probs) {
+    if (!l.length) return;
+    this.reads.push({ rows: classes(probs), exact: l.filter((x) => x.off === 0), of: new Map() });
+    if (this.reads.length > 16) this.reads.shift();
+    for (const r of l.slice(0, 24)) this.known.add(r.no);
+  }
+  private list(): [string, number][] {
+    return [...this.known].map((no): [string, number] => { let s = 0; for (const r of this.reads) { let v = r.of.get(no); if (v === undefined) { v = score(r.rows, no); r.of.set(no, v); } s += v; } return [no, s / this.reads.length]; }).sort((a, b) => b[1] - a[1]);
   }
   sure(): { no: string; pos?: string } | null {
-    const [a, b] = [...this.exact].sort((x, y) => y[1].n - x[1].n);
-    if (!a || a[1].n < 2 || (b && b[1].n * 2 > a[1].n)) return null;
-    return { no: a[0], pos: [...a[1].pos].sort((x, y) => y[1] - x[1])[0]?.[0] };
+    if (this.reads.length < LOOKS) return null;
+    const n = (no: string) => this.reads.filter((r) => r.exact.some((x) => x.no === no)).length, l = this.list(), top = l[0][1], first = l.filter((x) => top - x[1] < 1e-3 && n(x[0]) >= 2).sort((a, b) => clean(b[0]).c.length - clean(a[0]).c.length)[0];
+    if (!first) return null;
+    const key = clean(first[0]).c.join("");   // 1606-10-02 always fits where 1606-10-02ZR stands
+    if (l.some((x) => x !== first && first[1] - x[1] < LEAD && !key.includes(clean(x[0]).c.join("")))) return null;
+    const pos = new Map<string, number>(); for (const r of this.reads) for (const x of r.exact) if (x.no === first[0] && x.pos) pos.set(x.pos, (pos.get(x.pos) ?? 0) + 1);
+    return { no: first[0], pos: [...pos].sort((a, b) => b[1] - a[1])[0]?.[0] };
   }
   /** what it may be, to pick from */
-  maybe(): string[] { return [...new Set([...[...this.exact].sort((a, b) => b[1].n - a[1].n).map((x) => x[0]), ...[...this.near].filter((x) => x[1] >= 1).sort((a, b) => b[1] - a[1]).map((x) => x[0])])].slice(0, 4); }
+  maybe(): string[] { return this.reads.length < 2 ? [] : this.list().filter((x) => x[1] > -45).slice(0, 4).map((x) => x[0]); }
 }

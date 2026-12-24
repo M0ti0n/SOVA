@@ -118,8 +118,8 @@ primer celim strojem. Odpreš ga na zavihku ali z ikono drevesa ob naročilu.
 
 ## Skeniraj: kamera prebere številko risbe
 
-Gumb **Skeniraj** (ikona kamere zgoraj) odpre kamero telefona, tablice ali računalnika. Številko risbe daj v okvir: na papirju, na
-plošči ali na izrezanem delu. SOVA jo primerja s številkami risb, ki so v hali, in ko je gotova, pokaže risbo in kaj lahko z njo narediš:
+Gumb **Skeniraj** (ikona kamere zgoraj) odpre kamero telefona, tablice ali računalnika. Številko risbe daj v okvir: na papirju ali
+na delu, natisnjeno, gravirano ali **napisano z markerjem**. SOVA jo primerja s številkami risb, ki so v hali, in ko je gotova, pokaže risbo in kaj lahko z njo narediš:
 
 * **Odpri risbo** ali **Vsi deli**,
 * **Začni** in **Potrdi** korak, v katerem je,
@@ -130,9 +130,10 @@ plošči ali na izrezanem delu. SOVA jo primerja s številkami risb, ki so v hal
 Če je za številko risbe še pozicija, na primer `1606-10-02_P3`, se pokaže tudi **ta del** in ga lahko potrdiš posebej.
 
 * **Preden potrdiš, poglej sličico:** pokaže, kar je kamera videla, zraven najdene številke.
-* Če SOVA ni prepričana, ne izbere sama. Pod **Morda** ponudi najbližje številke, lahko pa jo tudi **vpišeš**.
-* Najbolje bere tisk in čiste gravirane številke. Rja, barva, bleščanje in ročno pisanje so težji: približaj, uporabi **Luč** (če
-  jo naprava ima) ali poglej malo postrani.
+* Če SOVA ni prepričana, ne izbere sama. Pod **Katera je?** ponudi najbližje številke, dotakni se prave. Pri ročno napisanih je to
+  pogosto, ker se risbe enega naročila razlikujejo le v eni številki. Številko lahko tudi **vpišeš**.
+* Ročno napisane bere najbolje, če so številke **narazen, dovolj velike in v eni vrsti**, bel marker na čistem temnem jeklu. Če ne gre,
+  približaj, uporabi **Luč** (če jo naprava ima) ali poglej malo postrani, da se ne blešči.
 * **Kamera v živo dela samo prek https** (naslov SOVE, ki se začne s `https://`). Brez https uporabi **Slikaj**: SOVA poišče številko na
   fotografiji; če je ne najde, jo premakni v okvir in povečaj.
 * Slike ostanejo na napravi. SOVA jih ne shrani in ne pošlje nikamor.

@@ -4,8 +4,8 @@ import { itemState, NextButtons, Prio, SawnButton, SendTo, StepButtons } from ".
 import { useSova } from "../ctx";
 import { DrawingDialog, Files } from "../Dialogs";
 import { itemName, orderOf, stageNow, pName, zoneName, zoneOf } from "../logic";
-import { match, Votes } from "./match";
-import { FAR, look, reader, rest, WAYS, type Box } from "./ocr";
+import { match, textOf, Votes } from "./match";
+import { FAR, look, reader, rest, WAYS, type Box, type Probs } from "./ocr";
 
 type Src = HTMLVideoElement | HTMLCanvasElement;
 interface Found { no: string; pos?: string; order?: string; seen: string }
@@ -78,8 +78,8 @@ export function Scan({ close, undo }: { close: () => void; undo: (() => void) | 
       const x = Math.max(0, (f.left - a.left) * k), y = Math.max(0, (f.top - a.top) * k), r = Math.min(size.current.w, (f.right - a.left) * k), b = Math.min(size.current.h, (f.bottom - a.top) * k);
       return r - x > 20 && b - y > 10 ? { x, y, w: r - x, h: b - y } : null;
     };
-    const check = (raw: string, b: Box): boolean => {
-      const n = names(), l = match(raw, n.d); votes.add(l);
+    const check = (p: Probs, b: Box): boolean => {
+      const n = names(), raw = textOf(p), l = match(raw, n.d); votes.add(l, p);
       for (const o of match(raw, n.o)) if (o.off === 0) seenOrders.set(o.no, (seenOrders.get(o.no) ?? 0) + 1);
       const line = raw.split("\n").map((x) => x.trim()).filter((x) => (x.match(/\d/g) ?? []).length >= 4).sort((x, y) => (y.match(/\d/g) ?? []).length - (x.match(/\d/g) ?? []).length)[0];
       if (line) setText(line.slice(0, 40));
@@ -94,15 +94,15 @@ export function Scan({ close, undo }: { close: () => void; undo: (() => void) | 
       try { await reader(); } catch (e) { console.error(e); if (!off) setWhy(t("camReader")); return; }
       if (off) return;
       setLoaded(true);
-      if (photo) for (const way of FAR) for await (const r of look(photo, { x: 0, y: 0, w: photo.width, h: photo.height }, way, false)) {   // first the whole photo
-        if (off || check(r.text, r.at)) return;
-        if (!match(r.text, names().d).length) continue;
-        for (const near of WAYS) if (near.light === way.light) for await (const q of look(photo, r.at, near)) if (off || check(q.text, r.at)) return;   // the same place from close up
+      if (photo) for (const way of FAR) for await (const r of look(photo, { x: 0, y: 0, w: photo.width, h: photo.height }, way, true)) {   // first the whole photo
+        if (off || check(r.probs, r.at)) return;
+        if (!match(textOf(r.probs), names().d).length) continue;
+        for (const near of WAYS) if (near.light === way.light) for await (const q of look(photo, r.at, near)) if (off || check(q.probs, r.at)) return;   // the same place from close up
       }
       for (let n = 0; !off; n++) {
         const b = document.hidden || inDialog() ? null : box();
         if (!b) { await pause(300); continue; }
-        for await (const r of look(photo ?? video.current!, b, WAYS[n % WAYS.length])) if (off || check(r.text, b)) return;
+        for await (const r of look(photo ?? video.current!, b, WAYS[n % WAYS.length])) if (off || check(r.probs, b)) return;
         await pause(photo ? 250 : 40);
       }
     };
