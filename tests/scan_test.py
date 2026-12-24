@@ -30,7 +30,7 @@ with sync_playwright() as p:
     S = g.get_by_role("dialog", name="Skeniraj"); act = g.locator(".act"); dlg = g.locator("dialog"); shot = lambda n: g.screenshot(path=f"{OUT}/{n}.png")
     see = lambda text, kind="paper", **k: g.evaluate("s => { window.scene = s }", {"text": text, "kind": kind, **k})
 
-    see("1606-10-02"); btn("Skeniraj").tap(); expect(S.locator(".aim")).to_be_visible(timeout=30000); shot("13-scan"); expect(act.get_by_role("heading", name="1606-10-02")).to_be_visible(timeout=40000)
+    see(""); btn("Skeniraj").tap(); expect(S.locator(".aim")).to_be_visible(timeout=30000); expect(S).to_contain_text("Številke še ne vidim.", timeout=30000); see("1606-10-02"); g.wait_for_timeout(150); shot("13-scan"); expect(act.get_by_role("heading", name="1606-10-02")).to_be_visible(timeout=40000)
     expect(act).to_contain_text("SLOPED WALL"); expect(act).to_contain_text("N26-0668"); expect(act).to_contain_text("ni začeto"); assert g.evaluate("document.documentElement.scrollWidth") <= 390; g.wait_for_timeout(200); shot("13-scan-found"); ok("reads a number from paper")
     btn("→ Gnezdenje", act).tap(); expect(act).to_contain_text("Gnezdenje ·"); act.get_by_label("Pošlji v").select_option(label="Laser"); expect(act).to_contain_text("Laser ·"); btn("Začni: Razrez", act).tap(); expect(btn("Začni: Razrez", act)).to_have_count(0); btn("Potrdi: Razrez", act).tap(); btn("Potrdi vse", dlg).tap(); expect(btn("Razrez: potrjeno", act)).to_be_visible(); expect(act).to_contain_text("✓ končano"); ok("moves it to a stage, starts it and confirms it")
     btn("Razveljavi", S).tap(); expect(btn("Potrdi: Razrez", act)).to_be_visible(); ok("undo")
