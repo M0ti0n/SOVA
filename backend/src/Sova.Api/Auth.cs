@@ -58,6 +58,18 @@ public static class Auth
         });
     }
 
+    // ---- access keys of AI agents (Mcp.cs) ---------------------------------------------------------------------------
+    public sealed record KeyUser(int Id, string Name, string Role, string Key);
+    public static string KeyHash(string key) => Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)));
+
+    /// <summary>The user a header "Bearer sova_…" belongs to, with the rights that user has now.</summary>
+    public static async Task<KeyUser?> ByKey(NpgsqlConnection c, string header)
+    {
+        if (!header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) || header[7..].Trim() is not { Length: < 100 } key || !key.StartsWith("sova_", StringComparison.Ordinal)) return null;
+        return (await c.Rows("UPDATE ai_key k SET last_used_at = now() FROM app_user u WHERE u.id = k.user_id AND k.hash = $1 RETURNING u.id, u.name, u.role, k.name",
+            r => new KeyUser(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetString(3)), KeyHash(key))).FirstOrDefault();
+    }
+
     public static int Id(ClaimsPrincipal? p) => int.TryParse(p?.FindFirstValue(ClaimTypes.NameIdentifier), CultureInfo.InvariantCulture, out var id) ? id : 0;
     public static bool IsAdmin(this HttpContext x) => x.User.IsInRole("admin");
     public static bool CanRun(this HttpContext x) => x.User.IsInRole("admin") || x.User.IsInRole("sova");

@@ -31,6 +31,10 @@
 - **SOVA only reads from KOS and GNEZDO.** It never writes to them.
 - **Progress, not dates.** Every screen leads with how far the work is: parts, drawings, sklopi, order. SOVA does not
   warn about late orders and shows no due dates on the main screens.
+- **AI agents connect over MCP** (`POST /mcp`, `Mcp.cs`), the same way as in KOS: an admin switches it on and makes a key for each
+  program, and the agent works as that user. All tools read. The only one that writes, `propose_stages`, needs its own switch and
+  leaves a proposal a person decides on. Agents never move, start or confirm anything: one person runs the floor. An agent
+  connected to KOS and SOVA sees an order from its bill of materials to where each drawing stands.
 - **Rules first, AI later.** Rules find bottlenecks, missing parts and work standing still. An AI agent then reads the
   same facts to explain them and suggest a fix.
 - **It follows orders, not people.** Zones show who is assigned, but there are no performance figures per person.

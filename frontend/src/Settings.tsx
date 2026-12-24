@@ -128,7 +128,7 @@ const day = (x: string) => new Date(x).toLocaleDateString("sl-SI");
 const ROLES: Role[] = ["viewer", "sova", "admin"];
 
 function Administration({ reload }: { reload: () => Promise<void> }) {
-  return <><Users reload={reload} /><Backups /></>;
+  return <><Users reload={reload} /><McpAccess /><Backups /></>;
 }
 
 function Users({ reload }: { reload: () => Promise<void> }) {
@@ -178,6 +178,48 @@ function Users({ reload }: { reload: () => Promise<void> }) {
         <button className="btn main">{t("add")}</button>
       </form>
       <p className="sm">{t("rightsHint")}</p><p className="sm">{t("usersHelp")}</p>
+    </section>
+  );
+}
+
+interface McpKey { id: number; name: string; user: string; prefix: string; createdAt: string; createdBy: string; lastUsedAt: string | null }
+interface McpState { on: boolean; propose: boolean; keys: McpKey[] }
+/** Access for AI agents, as in KOS: on or off, a key for each program, and what a program needs to connect. */
+function McpAccess() {
+  const { t, say, fail, ask, me } = useSova(), [st, setSt] = useState<McpState | null>(null), [users, setUsers] = useState<User[]>([]), [name, setName] = useState(""), [user, setUser] = useState(me.id), [key, setKey] = useState<{ name: string; key: string } | null>(null);
+  const load = () => Promise.all([api<McpState>("GET", "/settings/mcp").then(setSt), api<User[]>("GET", "/users").then(setUsers)]).catch(fail);
+  useEffect(() => { void load(); }, []);
+  if (!st) return null;
+  const put = (x: { on?: boolean; propose?: boolean }, msg: Key) => { api<McpState>("PUT", "/settings/mcp", x).then((r) => { setSt(r); say(t(msg)); }).catch(fail); };
+  const url = `${location.origin}/mcp`, conf = JSON.stringify({ mcpServers: { sova: { command: "py", args: ["C:\\SOVA\\sova_mcp_bridge.py", url], env: { SOVA_KEY: key?.key ?? "" } } } }, null, 2);
+  const copy = async (v: string, id: string) => {
+    // the clipboard needs https; on plain http the text is selected and copied the old way
+    try { await navigator.clipboard.writeText(v); } catch { const e = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement; e.select(); document.execCommand("copy"); }
+    say(t("copied"));
+  };
+  return (
+    <section className="cardx mcp">
+      <h3>{t("mcp")}</h3><p>{t("mcpIntro")}</p>
+      <label className="chk"><input type="checkbox" checked={st.on} onChange={(e) => put({ on: e.target.checked }, e.target.checked ? "mcpOnOk" : "mcpOffOk")} /><b>{t("mcpOn")}</b></label>
+      <label className="chk"><input type="checkbox" checked={st.propose} disabled={!st.on} onChange={(e) => put({ propose: e.target.checked }, e.target.checked ? "mcpMayOk" : "mcpMayNotOk")} /><span><b>{t("mcpPropose")}</b><br /><small>{t("mcpProposeHint")}</small></span></label>
+      {key && <div className="newkey" role="status">
+        <b>{t("mcpNewKey", { n: key.name })}</b>
+        <div className="row"><input id="mcpkey" readOnly value={key.key} aria-label={t("mcpKey")} /><button className="btn main" onClick={() => void copy(key.key, "mcpkey")}>{t("copy")}</button><button className="btn" onClick={() => setKey(null)}>{t("hide")}</button></div>
+        <p className="sm">{t("mcpByUrl")}</p><code>{url}</code><code>Authorization: Bearer {key.key.slice(0, 10)}…</code>
+        <p className="sm">{t("mcpByBridge")} <a href="/sova_mcp_bridge.py" download>{t("mcpBridge")}</a></p>
+        <textarea id="mcpconf" readOnly rows={14} value={conf} aria-label={t("mcpConf")} /><button className="btn sm_" onClick={() => void copy(conf, "mcpconf")}>{t("copy")}: {t("mcpConf")}</button>
+      </div>}
+      {st.keys.length > 0 && <div className="tbl"><table>
+        <thead><tr><th>{t("mcpKey")}</th><th>{t("mcpAs")}</th><th>{t("mcpStarts")}</th><th>{t("added")}</th><th>{t("mcpUsed")}</th><th /></tr></thead>
+        <tbody>{st.keys.map((k) => <tr key={k.id}><td><b>{k.name}</b></td><td data-l={t("mcpAs")}>{k.user}</td><td data-l={t("mcpStarts")}>{k.prefix}…</td><td data-l={t("added")}>{day(k.createdAt)}, {k.createdBy}</td><td data-l={t("mcpUsed")}>{k.lastUsedAt ? when(k.lastUsedAt) : t("never")}</td>
+          <td><button className="btn sm_ bad" aria-label={t("mcpRevokeX", { n: k.name })} onClick={() => ask(t("mcpRevokeQ", { n: k.name }), t("mcpRevokeT"), [[t("mcpRevoke"), () => { api("DELETE", `/settings/mcp/keys/${k.id}`).then(load).catch(fail); }], [t("cancel"), () => {}]])}>{t("mcpRevoke")}</button></td></tr>)}</tbody>
+      </table></div>}
+      <form className="addu" onSubmit={(e) => { e.preventDefault(); api<{ key: string }>("POST", "/settings/mcp/keys", { name, userId: user }).then((r) => { setKey({ name: name.trim() || "AI", key: r.key }); setName(""); void load(); }).catch(fail); }}>
+        <b>{t("mcpNew")}</b><input placeholder={t("mcpNamePh")} aria-label={t("mcpName")} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+        <select aria-label={t("mcpUser")} value={user} onChange={(e) => setUser(+e.target.value)}>{users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>
+        <button className="btn main">{t("mcpMake")}</button>
+      </form>
+      <p className="sm">{t("mcpHelp")}</p>
     </section>
   );
 }

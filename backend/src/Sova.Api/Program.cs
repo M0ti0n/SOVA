@@ -26,6 +26,7 @@ public static class Program
         b.Services.AddSingleton<Floor>();
         b.Services.AddSingleton<Kos>();
         b.Services.AddSingleton<Drawings>();
+        b.Services.AddSingleton<Mcp>();
         b.Services.AddSingleton<Advice>();
         b.Services.AddHostedService(s => s.GetRequiredService<Advice>());
         b.Services.AddHttpClient("ai", h => h.Timeout = Timeout.InfiniteTimeSpan)   // each question has a time limit of its own
@@ -65,6 +66,7 @@ public static class Program
         var types = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
         foreach (var e in new[] { ".bcmap", ".pfb", ".icc" }) types.Mappings[e] = "application/octet-stream";   // fonts of PDF drawings
         types.Mappings[".mjs"] = "text/javascript";
+        types.Mappings[".py"] = "text/plain; charset=utf-8";   // the bridge for AI apps that start a program
         types.Mappings[".webmanifest"] = "application/manifest+json";
         app.UseStaticFiles(new StaticFileOptions
         {
@@ -100,6 +102,7 @@ public static class Program
         Drawings.MapDrawings(app);
         Admin.MapAdmin(app);
         Advice.MapAdvice(app);
+        Mcp.MapMcp(app);
         app.Map("/api/{**rest}", () => { throw new Refused("notFound", null, 404); });
         app.MapFallbackToFile("index.html");
         await app.RunAsync();

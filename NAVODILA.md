@@ -141,6 +141,26 @@ strojno obdelavo ali krivljenje.
 * Risb, ki so podobne prejšnjim, ne sprašuje: za te je znana prava pot.
 * Naslov naj bo na vašem strežniku. Z naslovom na internetu gredo imena risb in kosovnice ven iz podjetja.
 
+## AI dostop (MCP)
+
+Pomočnik AI zgoraj dela sam v ozadju. **AI dostop** je za drugo smer: AI program, ki ga uporabljaš (na primer Claude Desktop
+ali program za lokalne modele), se poveže na SOVO in odgovarja na vprašanja: »Kaj danes stoji?«, »Kje je risba 1606-10-02?«,
+»Kaj lahko začne na varjenju?«. Deluje enako kot v KOS, zato lahko isti program vidi oba.
+
+**AI samo bere.** Ima 8 orodij: naročila, naročilo, risba, iskanje, vsa hala, cona, opozorila in zgodovina. Ničesar ne premakne,
+ne začne in ne potrdi. Če skrbnik obkljuka **AI sme predlagati korake**, dobi še eno: predlog korakov za risbo, ki ga nekdo
+sprejme ali zavrne (Predlogi AI).
+
+Vklop (skrbnik), **SOVA → Administracija → AI dostop (MCP)**:
+
+1. Obkljukaj **MCP vklopljen**.
+2. Vpiši, za kaj je ključ, izberi uporabnika in klikni **Ustvari ključ**. Ključ se pokaže samo enkrat, zato ga takoj kopiraj.
+3. Vpiši ga v AI program. Stran pokaže naslov in celotno nastavitev za program, ki rabi most (`sova_mcp_bridge.py`, potreben je
+   Python).
+
+Ključ je kot geslo: kdor ga ima, bere vse v SOVI, tudi imena ljudi. **Prekliči ključ** ga ustavi takoj. Pri spletnem AI gredo
+vprašanja in prebrani podatki k ponudniku, z lokalnim modelom ostanejo v podjetju.
+
 ## Risbe
 
 V sklopu klikni risbo in nato **Odpri risbo**. SOVA jo poišče v mapi naročila, v mapi RISBE, po številki. Risbe »…ZR«

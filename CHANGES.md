@@ -2,6 +2,10 @@
 
 ## Next build
 
+- **AI access (MCP), as in KOS:** an AI program connects to `http://<server>:8095/mcp` with a key and answers questions about the
+  floor: orders, drawings, zones, what comes next, warnings, history. It only reads; proposing stages has a switch of its own,
+  and a person accepts each proposal. Administracija → AI dostop
+
 ## SOVA 0.1.1 · 2026-12-24
 
 After the update of a server that has 0.1.0: add the zones Žaga and Krivljenje with *Uredi halo*, and for orders that are already

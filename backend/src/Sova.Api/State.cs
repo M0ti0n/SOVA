@@ -38,12 +38,14 @@ public static class State
           'today', current_date)::text
         """;
 
+    public static Task<string?> ReadAsync(NpgsqlConnection c, int user) => c.One<string>(Sql, user);
+
     public static void MapState(this WebApplication app)
     {
         app.MapGet("/api/state", async (HttpContext x, NpgsqlDataSource ds) =>
         {
             await using var c = await ds.OpenConnectionAsync();
-            return Results.Text(await c.One<string>(Sql, Auth.Id(x.User)), "application/json");
+            return Results.Text(await ReadAsync(c, Auth.Id(x.User)), "application/json");
         });
 
         app.MapGet("/api/live", (HttpContext x, Live live, IHostApplicationLifetime life) => live.Stream(x, life.ApplicationStopping));

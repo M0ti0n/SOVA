@@ -1,5 +1,5 @@
 """Clicks through the web app on an EMPTY database, as a person would. SOVA_URL, KOS_URL, KOS_KEY as in api_test.py; CHROME: the browser to use."""
-import re, os
+import re, os, urllib.request
 from playwright.sync_api import sync_playwright, expect
 B = os.environ.get("SOVA_URL", "http://127.0.0.1:8095"); KOS = os.environ.get("KOS_URL", "http://127.0.0.1:8099"); KEY = os.environ.get("KOS_KEY", "kos_test")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shots"); os.makedirs(OUT, exist_ok=True)
@@ -33,6 +33,11 @@ with sync_playwright() as p:
     btn("Naredi kopijo zdaj").click(); expect(g.get_by_text("Kopija je narejena.")).to_be_visible()
     with g.expect_download() as f: g.get_by_role("link", name="Prenesi").first.click()
     assert open(f.value.path(), "rb").read(5) == b"PGDMP" and f.value.suggested_filename.startswith("sova-"); shot("02-backup"); ok("a copy of the database, made and downloaded")
+    g.get_by_label("MCP vklopljen").click(); expect(g.get_by_text("MCP je vklopljen.")).to_be_visible(); g.get_by_label("AI sme predlagati korake").click(); expect(g.get_by_label("AI sme predlagati korake")).to_be_checked()
+    g.get_by_label("Za kaj je ključ").fill("Pisarna"); btn("Ustvari ključ").click(); K = g.locator("#mcpkey"); expect(K).to_have_value(re.compile("^sova_.{40}")); k0 = K.input_value(); expect(g.locator("#mcpconf")).to_have_value(re.compile(re.escape(k0))); g.locator(".mcp").scroll_into_view_if_needed(); g.wait_for_timeout(200); g.locator(".mcp").screenshot(path=f"{OUT}/02-mcp.png")
+    q = urllib.request.Request(B + "/mcp", data=b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}', headers={"Authorization": "Bearer " + k0}); assert b"propose_stages" in urllib.request.urlopen(q).read()
+    with g.expect_download() as f: g.get_by_role("link", name="prenesi sova_mcp_bridge.py").click()
+    assert "def main" in open(f.value.path(), encoding="utf-8").read(); btn("Skrij").click(); expect(K).to_have_count(0); btn("Prekliči ključ Pisarna").click(); btn("Prekliči ključ", dlg).click(); expect(btn("Prekliči ključ Pisarna")).to_have_count(0); g.get_by_label("MCP vklopljen").click(); ok("a key for an AI program: shown once, works, revoked")
     settings("Povezava s KOS"); g.get_by_label("Naslov KOS").fill(KOS); g.get_by_label("Ključ").fill("kos_wrong"); btn("Preveri in shrani").click(); expect(g.get_by_text("KOS ključa ne sprejme.")).to_be_visible()
     g.get_by_label("Ključ").fill(KEY); btn("Preveri in shrani").click(); expect(g.get_by_text("Povezano.", exact=False)).to_be_visible(); shot("03-kos"); ok("connects to KOS, says when the key is wrong")
 

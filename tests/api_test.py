@@ -221,6 +221,48 @@ pid = lambda no: D(no)["drawings"][0]["id"]
 ok(code(v.do("advice.take", ids=[pid("1606-10-04")]), 403) and d.do("advice.take", ids=[pid("1606-10-04")])[0] == 204 and "mach" in R("1606-10-04") and "bend" not in R("1606-10-04") and P("1606-10-04") is None, "accepted: the route changes")
 d("POST", "/api/undo"); ok("bend" in R("1606-10-04") and P("1606-10-04") is not None, "undo brings the proposal back")
 d.do("advice.no", ids=[pid("1606-10-03")]); ok(P("1606-10-03") is None and "mach" not in R("1606-10-03"), "refused: gone, nothing changed")
+
+# ---- AI agents: POST /mcp
+import subprocess, sys
+def rpc(key, method, _raw=None, _h=None, **p):
+    m = _raw if _raw is not None else json.dumps({"jsonrpc": "2.0", "id": 7, "method": method, "params": p}).encode()
+    q = urllib.request.Request(B + "/mcp", data=m, method="POST", headers={"Content-Type": "application/json", "Accept": "application/json, text/event-stream", **({"Authorization": "Bearer " + key} if key else {}), **(_h or {})})
+    try:
+        with urllib.request.urlopen(q) as r: b = r.read(); return r.status, json.loads(b) if b else None
+    except urllib.error.HTTPError as e: b = e.read(); return e.code, json.loads(b) if b[:1] == b"{" else None
+def tool(key, name, **p):
+    r = rpc(key, "tools/call", name=name, arguments=p)[1]["result"]; t = r["content"][0]["text"]
+    return ("error", t) if r["isError"] else json.loads(t)
+uid = lambda n: [q for q in a("GET", "/api/users")[1] if q["name"] == n][0]["id"]; me = {n: d1("GET", "/api/auth/state")[1]["user"] for n, d1 in (("d", d), ("v", v))}
+ok(code(d("GET", "/api/settings/mcp"), 403, "adminOnly") and code(d("POST", "/api/settings/mcp/keys", name="x", userId=1), 403) and rpc("x", "ping")[0] == 404, "off at the start, and only an admin gives keys")
+a("PUT", "/api/settings/mcp", on=True); K = a("POST", "/api/settings/mcp/keys", name="Office", userId=me["d"]["id"])[1]["key"]; KV = a("POST", "/api/settings/mcp/keys", name="Screen", userId=me["v"]["id"])[1]["key"]
+g0 = a("GET", "/api/settings/mcp")[1]; ok(K.startswith("sova_") and len(K) > 40 and K not in json.dumps(g0) and [q["name"] for q in g0["keys"]] == ["Office", "Screen"], "a key is shown once")
+ok(rpc(None, "ping")[0] == 401 and rpc(K[:-1] + "x", "ping")[0] == 401 and rpc(K, "ping", _h={"Origin": "http://evil.example"})[0] == 403 and rpc(K, "ping") == (200, {"jsonrpc": "2.0", "id": 7, "result": {}}), "without the key nothing; not from a page of another site")
+i0 = rpc(K, "initialize", protocolVersion="2025-06-18", capabilities={}, clientInfo={"name": "t", "version": "1"})[1]["result"]
+ok(i0["protocolVersion"] == "2025-06-18" and i0["serverInfo"]["name"] == "sova" and "sklop" in i0["instructions"] and rpc(K, "", _raw=b'{"jsonrpc":"2.0","method":"notifications/initialized"}')[0] == 202, "says hello")
+ok(rpc(K, "", _raw=b"{")[0] == 400 and rpc(K, "", _raw=b"[]")[0] == 400 and rpc(K, "resources/list")[1]["error"]["code"] == -32601, "nonsense is refused")
+T = lambda k: [q["name"] for q in rpc(k, "tools/list")[1]["result"]["tools"]]; ok(len(T(K)) == 8 and "propose_stages" not in T(K), "eight tools, all of them only read")
+l0 = tool(K, "list_orders")["orders"]; ok(len(l0) == 1 and l0[0]["drawings"] == 6 and l0[0]["delivery"], "orders")
+number = l0[0]["number"]; g1 = tool(K, "get_order", number=number.lower().replace("-", " ")); dl = {q["drawing_no"]: q for z1 in g1["sklopi"] for q in z1["drawings"]}
+ok(len(dl) == 6 and dl[N]["state"] == "not started" and dl[N]["next_stage"] == "Gnezdenje", "an order, also when its number is written differently")
+ok(tool(K, "get_order", number="N99-1")[0] == "error" and tool(K, "get_drawing", drawing_no="0")[0] == "error" and tool(K, "get_zone", zone="Luna")[0] == "error" and tool(K, "fly")[0] == "error" and tool(K, "search")[0] == "error", "a wrong name is an answer the model can read")
+dr = {i["drawings"][0]["no"]: i["drawings"][0] for i in d.st["items"]}; move("Laser", N, "1606-10-01"); parts(N); d.do("item.start", ids=ids("1606-10-01")); w0 = tool(K, "get_drawing", drawing_no=N, order=number)["drawings"][0]
+ok(w0["drawing"]["state"] == "ready to move on" and w0["drawing"]["where"].startswith("Laser") and w0["drawing"]["next_stage"] == "Krivljenje" and w0["parts"][0]["kind"] == "sheet metal" and w0["history"][0]["details"] and w0["drawing"]["route_like"], "a drawing with its parts, route and history")
+z1 = tool(K, "get_zone", zone="krivljenje")["coming_next"]; ok([q["item"]["drawing"]["drawing_no"] for q in z1 if q["can_start_now"]] == [N], "what comes to a zone, and what can start")
+z2 = {q["item"]["drawing"]["drawing_no"] for q in tool(K, "get_zone", zone="Žaga")["coming_next"]}; ok({"1606-10-01", "1606-10-03"} <= z2, "the saw sees bars of a drawing at the laser")
+f0 = {q["zone"]: q for h in tool(K, "get_floor")["buildings"] for q in h["zones"]}; ok(f0["Laser"]["drawings"] == 2 and f0["Laser"]["in_work"] == 1 and f0["Laser"]["ready_to_move_on"] == 1 and f0["Krivljenje"]["could_start_now"] == 1, "the floor")
+w1 = tool(K, "list_warnings")["warnings"]; ok(any(q["what"] == "ready to move on" and N in q["drawings"] for q in w1) and any(q["what"] == "drawings without a BOM" for q in w1), "warnings")
+ok(any(q["what"] == "item.start" for q in tool(K, "get_history", hours=1)["events"]) and tool(K, "search", query="hopper 10-02")["drawings_found"] == 1, "history and search")
+ok(tool(K, "propose_stages", order=number, drawing_no="1606-20-01", add=["Strojna obdelava"], reason="x")[0] == "error", "proposing is off until an admin allows it")
+a("PUT", "/api/settings/mcp", propose=True); ok("propose_stages" in T(K) and "propose_stages" not in T(KV), "then the dispatcher's key can, the viewer's cannot")
+R0 = R("1606-20-01"); q = tool(K, "propose_stages", order=number, drawing_no="1606-20-01", add=["Strojna obdelava"], remove=["bend"], reason="Vrata imajo navoje.")
+ok(q["proposed"] and R("1606-20-01") == R0 and P("1606-20-01")["reason"] == "Vrata imajo navoje.", "a proposal; the route stays"); ok(tool(K, "propose_stages", order=number, drawing_no="1606-20-01", add=["Razrez"], reason="x")[0] == "error" and tool(K, "propose_stages", order=number, drawing_no="1606-20-01", add=["Krivljenje"], reason="x")[0] == "error", "not for cutting, not for what is there already")
+d.do("advice.no", ids=[pid("1606-20-01")]); ok("refused" in tool(K, "propose_stages", order=number, drawing_no="1606-20-01", add=["mach"], remove=["bend"], reason="Vseeno.")[1], "what a person refused is not proposed again")
+br = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "public", "sova_mcp_bridge.py"), B + "/mcp"], input='{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n{"jsonrpc":"2.0","method":"notifications/initialized"}\n', text=True, capture_output=True, env={**os.environ, "SOVA_KEY": K}, timeout=60)
+ok(len(br.stdout.splitlines()) == 1 and len(json.loads(br.stdout)["result"]["tools"]) == 9, "the bridge for programs that start a command")
+a("DELETE", f"/api/settings/mcp/keys/{g0['keys'][1]['id']}"); ok(rpc(KV, "ping")[0] == 401 and rpc(K, "ping")[0] == 200, "a revoked key stops at once"); a("PUT", "/api/settings/mcp", on=False); ok(rpc(K, "ping")[0] == 404, "switched off: nobody connects")
+
+
 a("PUT", "/api/settings/ai", url=""); ok(a("GET", "/api/settings/ai")[1]["url"] == "", "switched off")
 
 # ---- a copy of the database
