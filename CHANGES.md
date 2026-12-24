@@ -2,6 +2,8 @@
 
 ## Next build
 
+## SOVA 0.1.2 · 2026-12-24
+
 - **AI access (MCP), as in KOS:** an AI program connects to `http://<server>:8095/mcp` with a key and answers questions about the
   floor: orders, drawings, zones, what comes next, warnings, history. It only reads; proposing stages has a switch of its own,
   and a person accepts each proposal. Administracija → AI dostop
