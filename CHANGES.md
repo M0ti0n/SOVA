@@ -2,6 +2,8 @@
 
 ## Next build
 
+## SOVA 0.1.4 · 2026-12-24
+
 - **Which part is this?** For a part without a readable number SOVA asks what narrows it down the most (what it is, how thick, of what, where it
   was found), takes rough sizes and a partly readable number (`16?6-20`), and lists the parts on the floor that fit, the best first. A connected
   AI has the same search as the tool `find_part`, for a photo or a description of a part
