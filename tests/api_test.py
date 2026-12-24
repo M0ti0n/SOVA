@@ -251,7 +251,7 @@ ok(w0["drawing"]["state"] == "ready to move on" and w0["drawing"]["where"].start
 z1 = tool(K, "get_zone", zone="krivljenje")["coming_next"]; ok([q["item"]["drawing"]["drawing_no"] for q in z1 if q["can_start_now"]] == [N], "what comes to a zone, and what can start")
 z2 = {q["item"]["drawing"]["drawing_no"] for q in tool(K, "get_zone", zone="Žaga")["coming_next"]}; ok({"1606-10-01", "1606-10-03"} <= z2, "the saw sees bars of a drawing at the laser")
 f0 = {q["zone"]: q for h in tool(K, "get_floor")["buildings"] for q in h["zones"]}; ok(f0["Laser"]["drawings"] == 2 and f0["Laser"]["in_work"] == 1 and f0["Laser"]["ready_to_move_on"] == 1 and f0["Krivljenje"]["could_start_now"] == 1, "the floor")
-w1 = tool(K, "list_warnings")["warnings"]; ok(any(q["what"] == "ready to move on" and N in q["drawings"] for q in w1) and any(q["what"] == "drawings without a BOM" for q in w1), "warnings")
+w1 = tool(K, "list_warnings")["warnings"]; ok(any(q["what"] == "ready to move on" and N in q["drawings"] for q in w1) and any(q["what"] == "drawings without a BOM" for q in w1) == any(not i["drawings"][0]["bom"] and not i["drawings"][0]["confirmed"] for i in d.st["items"]), "warnings")
 ok(any(q["what"] == "item.start" for q in tool(K, "get_history", hours=1)["events"]) and tool(K, "search", query="hopper 10-02")["drawings_found"] == 1, "history and search")
 ok(tool(K, "propose_stages", order=number, drawing_no="1606-20-01", add=["Strojna obdelava"], reason="x")[0] == "error", "proposing is off until an admin allows it")
 a("PUT", "/api/settings/mcp", propose=True); ok("propose_stages" in T(K) and "propose_stages" not in T(KV), "then the dispatcher's key can, the viewer's cannot")
