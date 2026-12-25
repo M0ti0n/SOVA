@@ -2,7 +2,8 @@
 
 ## Next build
 
-Nothing yet.
+- Drawings: a dimension drawn while others are being saved is kept
+- An answer of DETEL that SOVA cannot use never stops SOVA
 
 ## SOVA 0.1.6 · 2026-12-25
 

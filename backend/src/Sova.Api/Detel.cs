@@ -23,8 +23,8 @@ public sealed class Detel(IHttpClientFactory http, NpgsqlDataSource ds, Live liv
         {
             try { await Sync(stop); Problem = null; }
             catch (Refused r) { if (Problem != r.Code) log.LogWarning("The unusable parts cannot be read from DETEL: {Code}", r.Code); Problem = r.Code; }
-            catch (NpgsqlException e) { log.LogWarning(e, "The unusable parts could not be kept"); }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
+            catch (Exception e) { log.LogWarning(e, "The unusable parts could not be kept"); }   // whatever it is: asked again, and SOVA goes on
             try { await _kick.WaitAsync(TimeSpan.FromSeconds(30), stop); } catch (OperationCanceledException) { }
         }
     }

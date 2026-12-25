@@ -180,9 +180,10 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
   };
   const save = async () => {
     try {
+      const now = new Set(own.map((m) => m.id));   // what is drawn while it is being saved stays
       for (const pg of new Set(own.map((m) => m.page))) {
         await api("POST", `/orders/${ord}/marks`, { file: name, page: pg, marks: own.filter((m) => m.page === pg).map(({ id: _i, page: _p, ...d }) => d) });
-        setOwn((x) => x.filter((m) => m.page !== pg));
+        setOwn((x) => x.filter((m) => m.page !== pg || !now.has(m.id)));
       }
       await readMarks(); setSel(null); say("marksSaved"); return true;
     } catch (e) { setMsg(errorText(e)); return false; }
