@@ -153,8 +153,8 @@ def _center_lines(data, n):
     return out
 
 
-def fix_inventor(doc, text):
-    """Replace Inventor block-reference proxies (views, title block, parts list) with real INSERTs."""
+def fix_inventor(doc, text, made=None):
+    """Replace Inventor block-reference proxies (views, title block, parts list) with real INSERTs. made: gets each new one with the handle of the old."""
     px = _raw_proxies(text)
     names = {br.dxf.handle: br.dxf.name for br in doc.block_records}
     placed = 0
@@ -167,8 +167,10 @@ def fix_inventor(doc, text):
                 except (IndexError, struct.error):
                     x, y, sx, sy, rot = 0.0, 0.0, 1.0, 1.0, 0.0
                 if all(map(math.isfinite, (x, y, sx, sy, rot))) and sx and sy:
-                    sp.add_blockref(names[info["block"]], (x, y), dxfattribs={
+                    new = sp.add_blockref(names[info["block"]], (x, y), dxfattribs={
                         "xscale": sx, "yscale": sy, "rotation": math.degrees(rot), "layer": e.dxf.layer})
+                    if made is not None:
+                        made[int(e.dxf.handle, 16)] = new
                     placed += 1
             elif info and len(info["data"]) > 40 and "center" in e.dxf.layer.lower():
                 # Inventor centre mark (cross of two lines) / centre line (one line): the points lie in the data
@@ -176,6 +178,126 @@ def fix_inventor(doc, text):
                     sp.add_line(a, b, dxfattribs={"layer": e.dxf.layer})
             sp.delete_entity(e)
     return placed
+
+
+def own_views(doc, made):
+    """Inventor puts all views of a sheet on top of each other in the model and shows each in its own window only: window -> its view.
+    It makes the window and then its view, so the view is the next one by handle; it also has to lie where the window looks.
+    When something was drawn in the model with AutoCAD, the views lie in a hidden block (*U…) instead; those come back into the model."""
+    model = doc.modelspace()
+    homes = {model.layout_key: None, **{r.dxf.handle: r.dxf.name for r in doc.block_records if r.dxf.name.upper().startswith("*U")}}
+    views = {h: e for h, e in made.items() if e.dxf.owner in homes}
+    windows = {int(v.dxf.handle, 16): v for lay in doc.layouts if not lay.is_modelspace for v in lay.query("VIEWPORT") if v.dxf.handle}
+    out, last = {}, None
+    for h in sorted([*views, *windows]):
+        if h in windows:
+            last = windows[h]
+            continue
+        if last is not None:
+            c, p, high = last.dxf.view_center_point, views[h].dxf.insert, last.dxf.view_height
+            wide = high * last.dxf.width / last.dxf.height if last.dxf.height else 0
+            if abs(p.x - c.x) <= wide and abs(p.y - c.y) <= high:
+                out[last] = views[h]
+                if homes[views[h].dxf.owner]:
+                    doc.blocks.get(homes[views[h].dxf.owner]).move_to_layout(views[h], model)
+        last = None
+    return out
+
+
+SAYS = re.compile(r"^(?:.*=\s*)?[~Ø□]?\s*(\d+(?:[.,]\d+)?)$")
+
+
+def said(doc, lay, made):
+    """The dimensions of an Inventor sheet: from, to and the size they say. Inventor writes each as a block: a text, lines and two arrowheads."""
+    out = []
+    for e in made.values():
+        if e.dxf.owner != lay.layout_key or e.dxf.name not in doc.blocks:
+            continue
+        texts, tips = [], []
+        for x in doc.blocks.get(e.dxf.name):
+            kind = x.dxftype()
+            if kind == "MTEXT":
+                texts.append(" ".join(x.plain_text().split()))
+            elif kind == "HATCH" and len(x.paths) == 1:
+                path = x.paths[0]
+                p = [v[:2] for v in path.vertices] if hasattr(path, "vertices") else [tuple(d.start)[:2] for d in path.edges if hasattr(d, "start")]
+                p = list(dict.fromkeys((round(a, 6), round(b, 6)) for a, b in p))
+                if len(p) == 3:   # an arrowhead: its point is opposite its short side
+                    far = lambda i: math.dist(p[(i + 1) % 3], p[(i + 2) % 3])
+                    i = min(range(3), key=far)
+                    base = [(p[(i + 1) % 3][n] + p[(i + 2) % 3][n]) / 2 for n in (0, 1)]
+                    tips.append((p[i], base))
+        size = [float(m[1].replace(",", ".")) for m in map(SAYS.match, texts) if m]
+        if any(t.endswith("=") for t in texts):   # 3 x 230 = 690, in pieces
+            size = size and [max(size)]
+        elif any(re.search(r"\d", t) for t in texts if not SAYS.match(t)):
+            continue
+        if len(size) != 1 or not size[0] or len(tips) != 2:
+            continue
+        (a, a0), (b, b0) = tips
+        d = math.dist(a, b)
+        # both arrows along the line between them: not an angle and not two leaders
+        if d < 1 or any(abs((b[0] - a[0]) * (q[1] - p[1]) - (b[1] - a[1]) * (q[0] - p[0])) > 0.02 * d * (math.dist(p, q) or 1) for p, q in tips):
+            continue
+        m = e.matrix44()
+        out.append((m.transform((*a, 0)), m.transform((*b, 0)), size[0]))
+    return out
+
+
+def broken(windows, dims):
+    """The windows whose view is drawn with a piece left out: a dimension on it says more than its length on the sheet. Measured across, such a part would be too short."""
+    out = []
+    for a, b, size in dims:
+        x, y, r = (a.x + b.x) / 2, (a.y + b.y) / 2, (b - a).magnitude / size
+        gap = lambda v: math.hypot(max(0, abs(x - v.dxf.center.x) - v.dxf.width / 2), max(0, abs(y - v.dxf.center.y) - v.dxf.height / 2))
+        near = sorted((v for v in windows if v.get_scale() > 0 and gap(v) < 60), key=gap)[:4]
+        # rounded sizes and thin parts: a tenth of a millimeter on the sheet does not count
+        fits = lambda v: abs(r / v.get_scale() - 1) < 0.012 or abs(r - v.get_scale()) * size < 0.1
+        if near and r < near[0].get_scale() and not any(map(fits, near)) and near[0] not in out:
+            out.append(near[0])
+    return out
+
+
+# ---------------------------------------------------------------- symbols
+# The symbols of a drawing are letters of a font a server does not have: without it 'n 220' would stand there instead of 'Ø 220'.
+SYMBOLS = {"a": "∠", "b": "⊥", "c": "▱", "d": "∩", "e": "○", "f": "∥", "h": "↗", "i": "=", "j": "⊕", "k": "∩", "l": "(L)", "m": "(M)", "n": "Ø", "o": "□", "p": "(P)", "q": "℄", "r": "◎", "s": "(S)", "t": "⇗", "u": "─",
+           "v": "⊔", "w": "∨", "x": "↧", "y": "▷", "z": "◿"}
+MTEXT_PART = re.compile(r"\\[fF][^;]*;|\\[HWQTACcSp][^;]*;|\\.|[{}]|.", re.S)
+
+
+def _gdt(name):
+    return "GDT" in (name or "").upper()
+
+
+def _symbols_in(text):
+    """An MTEXT with the letters of a symbol font as the symbols they stand for."""
+    out, on, around = [], False, []
+    for part in MTEXT_PART.findall(text):
+        if part[:2] in ("\\f", "\\F"):
+            on = _gdt(re.split(r"[|;]", part[2:])[0])
+            part = "\\fDejaVu Sans|b0|i0;" if on else part
+        elif part == "{":
+            around.append(on)
+        elif part == "}":
+            on = around.pop() if around else False
+        elif on:
+            part = SYMBOLS.get(part, part)
+        out.append(part)
+    return "".join(out)
+
+
+def symbols(doc):
+    styles = {s.dxf.name.lower() for s in doc.styles if _gdt(s.dxf.font) or _gdt(s.get_extended_font_data()[0])}
+    for block in doc.blocks:   # the sheets and the model are blocks too
+        for e in block:
+            kind = e.dxftype()
+            if kind == "MTEXT":
+                own = str(e.dxf.get("style", "")).lower() in styles
+                if own or "GDT" in e.text.upper():
+                    e.text = _symbols_in("\\fGDT;" + e.text if own else e.text)
+            elif kind in ("TEXT", "ATTRIB") and str(e.dxf.get("style", "")).lower() in styles:
+                e.dxf.text = "".join(SYMBOLS.get(c, c) for c in e.dxf.text)
+                e.dxf.style = "Standard"
 
 
 # ---------------------------------------------------------------- the lines of a sheet
@@ -267,7 +389,7 @@ def _backend():
             super().__init__()
             self.lines, self.stack, self.off = Lines(), [], 0
             self.blocks, self.open, self.dims, self.window = [], [], [], None
-            self.windows = []
+            self.windows, self.names = [], []   # names: of the blocks
             # blocks: [start, end, x scale, y scale, the block around it, window]
 
         def enter_entity(self, entity, properties):
@@ -277,6 +399,7 @@ def _backend():
             if not self.off:
                 if kind == "INSERT":   # a block in a block already comes with the scales of both
                     self.blocks.append([len(self.lines.ents), 0, abs(entity.dxf.get("xscale", 1)), abs(entity.dxf.get("yscale", 1)), self.open[-1] if self.open else None, self.window])
+                    self.names.append(str(entity.dxf.get("name", "")))
                     self.open.append(len(self.blocks) - 1)
                 elif kind == "DIMENSION":
                     self.dims.append((entity, self.open[-1] if self.open else None, self.window))
@@ -533,26 +656,164 @@ def scales(lay, get, model, trust):
     return [[v[0] - e, v[1] - e, v[2] + e, v[3] + e, *v[4:]] for v in out + views], base, sure or bool(out + views)
 
 
+# ---------------------------------------------------------------- texts and views, to find a position and look at one view
+NO_VIEW = re.compile(r"title|border|frame|okvir|glava|parts.?list|partslist|revision|table|kosovnica|balloon|pozicij|symbol|legend", re.I)
+
+
+def _picture():
+    """The picture of a sheet; on the way it notes each text with the place it takes on the sheet."""
+    from ezdxf.addons.drawing import svg as dsvg
+
+    class Picture(dsvg.SVGBackend):
+        def __init__(self):
+            super().__init__()
+            self.stack, self.texts, self.at = [], [], None
+
+        def enter_entity(self, entity, properties):
+            super().enter_entity(entity, properties)
+            self.stack.append(entity)
+            if self.at is None and entity.dxftype() in ("TEXT", "MTEXT", "ATTRIB"):
+                self.at = [math.inf, math.inf, -math.inf, -math.inf]
+                self.own = entity
+
+        def exit_entity(self, entity):
+            super().exit_entity(entity)
+            e = self.stack.pop()
+            if self.at is not None and e is self.own:
+                kinds = {x.dxftype() for x in self.stack}
+                if self.at[0] <= self.at[2] and len(self.texts) < 6000:
+                    t = e.plain_text(split=False) if e.dxftype() == "MTEXT" else e.plain_text()
+                    if t.strip():
+                        self.texts.append([" ".join(t.split())[:200], *self.at, "d" if kinds & {"DIMENSION", "ARC_DIMENSION"} else "b" if kinds & {"MULTILEADER", "MLEADER"} else "t"])
+                self.at = None
+
+        def _see(self, pts):
+            if self.at is not None:
+                a = self.at
+                for p in pts:
+                    a[0], a[1], a[2], a[3] = min(a[0], p.x), min(a[1], p.y), max(a[2], p.x), max(a[3], p.y)
+
+        def draw_line(self, start, end, properties):
+            self._see((start, end))
+            super().draw_line(start, end, properties)
+
+        def draw_solid_lines(self, lines, properties):
+            lines = list(lines)
+            self._see(p for ab in lines for p in ab)
+            super().draw_solid_lines(lines, properties)
+
+        def draw_path(self, path, properties):
+            if self.at is not None:
+                self._see(path.control_vertices())
+            super().draw_path(path, properties)
+
+        def draw_filled_paths(self, paths, properties):
+            paths = list(paths)
+            if self.at is not None:
+                self._see(p for q in paths for p in q.control_vertices())
+            super().draw_filled_paths(paths, properties)
+
+        def draw_filled_polygon(self, points, properties):
+            if self.at is not None:
+                self._see(points.vertices())
+            super().draw_filled_polygon(points, properties)
+
+    return Picture()
+
+
+def areas(get, w, h, own=False):
+    """The views of a sheet as they lie on it, each as a box: the windows of the sheet, the blocks (each view of an Inventor drawing is one), and
+    otherwise lines that lie together. own: every view has its own window, and the other blocks are dimensions and texts."""
+    import numpy as np
+    ents = get.lines.ents
+    if not ents:
+        return []
+    box = np.array([_box([e]) for e in ents], float)
+    of = lambda idx: [float(box[idx, 0].min()), float(box[idx, 1].min()), float(box[idx, 2].max()), float(box[idx, 3].max())]
+    big = lambda q: q[2] - q[0] > 0.72 * w and q[3] - q[1] > 0.72 * h
+    small = lambda q: max(q[2] - q[0], q[3] - q[1]) < 0.025 * max(w, h)
+    out, used = [], np.zeros(len(ents), bool)
+    for v, a, b in get.windows:
+        c, x, y = v.dxf.center, v.dxf.width / 2, v.dxf.height / 2
+        q = [c.x - x, c.y - y, c.x + x, c.y + y]
+        used[a:b] = True
+        # one window over the whole sheet: the views are what is in it
+        if big(q):
+            used[a:b] = False
+        elif b - a >= 3 or own:
+            out.append(q)
+    if own and out:
+        return sorted(out, key=lambda q: -(q[2] - q[0]) * (q[3] - q[1]))[:200]
+    kids = {}
+    for n, x in enumerate(get.blocks):
+        kids.setdefault(x[4], []).append(n)
+
+    def look(n, name):
+        a, b = get.blocks[n][:2]
+        if b <= a or used[a:b].all():
+            return
+        name = name or get.names[n]
+        if NO_VIEW.search(get.names[n]):
+            used[a:b] = True
+            return
+        q = of(range(a, b))
+        if big(q):
+            for k in kids.get(n, []):
+                look(k, "")
+        elif b - a >= 3 and not small(q):
+            out.append(q)
+            used[a:b] = True
+    for n in kids.get(None, []):
+        look(n, "")
+    rest = [i for i in range(len(ents)) if not used[i] and not (box[i, 2] - box[i, 0] > 0.72 * w or box[i, 3] - box[i, 1] > 0.72 * h)]
+    if len(out) < 2 and rest:
+        # not made of blocks: what lies together
+        found = {}
+        for i, g in zip(rest, _groups(box[rest], max(w, h))):
+            found.setdefault(g, []).append(i)
+        for idx in found.values():
+            q = of(idx)
+            if len(idx) >= 3 and not small(q) and not big(q):
+                out.append(q)
+    # one inside another (a hatch, a detail's frame): the outer one
+    inside = lambda p, q: p is not q and p[0] >= q[0] - 1e-6 and p[1] >= q[1] - 1e-6 and p[2] <= q[2] + 1e-6 and p[3] <= q[3] + 1e-6
+    out = [p for n, p in enumerate(out) if not any(inside(p, q) and (not inside(q, p) or m < n) for m, q in enumerate(out))]
+    return sorted(out, key=lambda q: (-(q[2] - q[0]) * (q[3] - q[1])))[:60]
+
+
 # ---------------------------------------------------------------- sheets
 def sheets(dxf):
     from ezdxf import recover
     from ezdxf.addons.drawing import Frontend, RenderContext, config, layout
-    from ezdxf.addons.drawing import svg as dsvg
     from ezdxf.math import BoundingBox2d
 
     try:
         doc, _ = recover.readfile(str(dxf))
     except Exception as e:
         raise Problem("unreadable") from e
-    inventor = False
+    inventor, own, made = False, {}, {}
     raw = dxf.read_bytes()
     if b"ACAD_PROXY_ENTITY" in raw:
-        inventor = fix_inventor(doc, raw.decode("latin-1").replace("\r\n", "\n")) > 0
+        inventor = fix_inventor(doc, raw.decode("latin-1").replace("\r\n", "\n"), made) > 0
+        own = own_views(doc, made)
+    if b"GDT" in raw.upper():
+        symbols(doc)
 
     class Windows(Frontend):
         """Tells the collector which window of the sheet is being drawn."""
 
         def draw_viewport(self, vp):
+            # only its own view: the others lie in the same place of the model
+            hide = [e for w, e in own.items() if w is not vp and not e.dxf.get("invisible", 0)] if vp in own else []
+            for e in hide:
+                e.dxf.invisible = 1
+            try:
+                self.draw_window(vp)
+            finally:
+                for e in hide:
+                    e.dxf.discard("invisible")
+
+        def draw_window(self, vp):
             get = self.get
             if not get or vp.dxf.status == 0 or vp.dxf.id == 1:
                 return super().draw_viewport(vp)
@@ -572,11 +833,11 @@ def sheets(dxf):
         f.draw_layout(lay)
 
     out = []
-    for lay in [*(x for x in doc.layouts if not x.is_modelspace), doc.modelspace()]:
+    for lay in [*(doc.layout(n) for n in doc.layouts.names_in_taborder() if not doc.layout(n).is_modelspace), doc.modelspace()]:
         model = lay.is_modelspace
         if not len(lay) or model and out:   # the sheets are what was drawn to be read; without them, everything there is
             continue
-        be = dsvg.SVGBackend()
+        be = _picture()
         draw(lay, be)
         if model:
             box = be.player().bbox()
@@ -600,6 +861,10 @@ def sheets(dxf):
             continue
 
         views, base, sure = scales(lay, get, model, inventor)
+        for v in broken([v for v, _, _ in get.windows if v in own], said(doc, lay, made) if own else []):
+            for q in views:
+                if not q[5] and abs((q[0] + q[2]) / 2 - v.dxf.center.x) < 0.1 and abs((q[1] + q[3]) / 2 - v.dxf.center.y) < 0.1:
+                    q[5] = 3
 
         # the picture of a big model is made on a sheet of paper size, so that its lines are not thinner than hair
         k = min(1.0, 1100 / max(w, h)) if model else 1.0
@@ -612,7 +877,9 @@ def sheets(dxf):
                 moved.append([e[0], r4(e[1] - x0), r4(e[2] - y0), *map(r4, e[3:])])
             else:
                 moved.append([e[0], *(r4(v - (x0 if i % 2 == 0 else y0)) for i, v in enumerate(e[1:]))])
-        out.append({"name": "Model" if model else lay.name, "w": round(w, 2), "h": round(h, 2), "scale": base, "sure": sure, "views": [[r4(v[0] - x0), r4(v[1] - y0), r4(v[2] - x0), r4(v[3] - y0), v[4], *([v[5]] if v[5] else [])] for v in views], "ents": moved, "svg": svg})
+        out.append({"name": "Model" if model else lay.name, "w": round(w, 2), "h": round(h, 2), "scale": base, "sure": sure, "views": [[r4(v[0] - x0), r4(v[1] - y0), r4(v[2] - x0), r4(v[3] - y0), v[4], *([v[5]] if v[5] else [])] for v in views], "ents": moved, "svg": svg,
+                    "texts": [[t[0], *(r4(v - (x0 if n % 2 == 0 else y0)) for n, v in enumerate(t[1:5])), t[5]] for t in be.texts],
+                    "areas": [[r4(q[0] - x0), r4(q[1] - y0), r4(q[2] - x0), r4(q[3] - y0)] for q in areas(get, w, h, any(v in own for v, _, _ in get.windows))]})
     if not out:
         raise Problem("emptyDrawing")
     return out

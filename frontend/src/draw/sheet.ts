@@ -9,8 +9,8 @@ export interface Sheet {
   name: string; w: number; h: number;
   /** mm on the sheet for 1 mm of the part, outside of the views; null: the file does not say */
   scale: number | null;
-  /** k null: the drawing does not say; how: "distorted" (other scale along X than along Y), "others" (taken from the other views) */
-  views: { box: Box; k: number | null; how?: "distorted" | "others" }[];
+  /** k null: the drawing does not say; how: "distorted" (other scale along X than along Y), "others" (taken from the other views), "broken" (a piece is left out) */
+  views: { box: Box; k: number | null; how?: "distorted" | "others" | "broken" }[];
   /** false: nothing in the drawing confirms the scale */
   sure?: boolean;
   ents: Entity[];
@@ -49,7 +49,7 @@ export async function loadSheets(ord: number, f: FileInfo): Promise<{ sheets: Sh
     const u = URL.createObjectURL(new Blob([s.svg], { type: "image/svg+xml" }));
     urls.push(u);
     const img = await picture(u);
-    return { name: s.name, w: s.w, h: s.h, scale: s.scale, sure: s.sure ?? true, views: s.views.map(([a, b, c, d, k, how]) => ({ box: [a, b, c, d] as Box, k, ...(how ? { how: how === 1 ? "distorted" as const : "others" as const } : {}) })), ents: s.ents.map(entity), exact: 2 as const, paint: paintPicture(img, s.w, s.h) };
+    return { name: s.name, w: s.w, h: s.h, scale: s.scale, sure: s.sure ?? true, views: s.views.map(([a, b, c, d, k, how]) => ({ box: [a, b, c, d] as Box, k, ...(how ? { how: (["distorted", "others", "broken"] as const)[how - 1] } : {}) })), ents: s.ents.map(entity), exact: 2 as const, paint: paintPicture(img, s.w, s.h) };
   }));
   return { sheets, close: () => urls.forEach((u) => URL.revokeObjectURL(u)) };
 }

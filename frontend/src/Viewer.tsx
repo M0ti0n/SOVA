@@ -168,9 +168,10 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
     const w = at && viewAt(sheet, at), known = at && scaleAt(sheet, marks, at), sized = use !== "ang";
     if (w && w.how === "distorted") { say("m.distorted"); reset(); return; }   // no single scale is right there, and angles are not true either
     if (sized && known === null) { reset(); setTool("scale"); say("m.noScale"); return; }   // never a size in a scale that is only guessed
-    if (sized && !marks.some((m) => m.t === "scale") && (w ? w.how === "others" : sheet.sure === false)) say("m.unsure");
+    if (use === "dim" && w?.how === "broken") say("m.broken");
+    else if (sized && !marks.some((m) => m.t === "scale") && (w ? w.how === "others" : sheet.sure === false)) say("m.unsure");
     const k = known ?? 1, away = 26 / v!.s;
-    put({ t: use, picks: got.map((x) => x.pick), m: r.m, k, off: r.m.kind === "distance" ? away : r.m.kind === "angle" ? away * 2 : r.m.kind === "radius" ? r.m.r + away : r.m.d / 2 + away }); reset();
+    put({ t: use, picks: got.map((x) => x.pick), m: r.m, k, ...(use === "dim" && w?.how === "broken" ? { least: true } : {}), off: r.m.kind === "distance" ? away : r.m.kind === "angle" ? away * 2 : r.m.kind === "radius" ? r.m.r + away : r.m.d / 2 + away }); reset();
   };
   const setScale = (value: number) => {
     if (form?.kind !== "scale" || !sheet) return;

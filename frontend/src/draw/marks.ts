@@ -4,8 +4,9 @@ import type { Box, Sheet } from "./sheet";
 
 export type Tool = "hand" | "dim" | "round" | "ang" | "aid" | "note" | "scale";
 export type MarkData =
-  /** k: mm on the sheet for 1 mm of the part when it was measured; off: how far the dimension line stands off */
-  | { t: "dim" | "round" | "ang"; picks: Pick[]; m: Measure; k: number; off: number }
+  /** k: mm on the sheet for 1 mm of the part when it was measured; off: how far the dimension line stands off;
+      least: measured in a view with a piece left out, so the part is this long or longer */
+  | { t: "dim" | "round" | "ang"; picks: Pick[]; m: Measure; k: number; off: number; least?: boolean }
   | { t: "aid"; a: Pt; b: Pt }
   | { t: "note"; at: Pt; to: Pt; text: string }
   /** the scale set by hand: of one view, or (box null) of the sheet */
@@ -44,7 +45,7 @@ export function valueText(d: MarkData, exact: 0 | 1 | 2): string {
   const n = (x: number, k: number) => String(+x.toFixed(k)).replace(".", ","), about = exact ? "" : "≈ ", m = d.m;
   if (m.kind === "angle") return `${about}${n(m.deg, exact)}°`;
   const mm = (m.kind === "distance" ? m.value : m.kind === "radius" ? m.r : m.d) / d.k;
-  return `${about}${m.kind === "radius" ? "R " : m.kind === "diameter" ? "Ø " : ""}${n(mm, exact)}`;
+  return `${d.least ? "≥ " : about}${m.kind === "radius" ? "R " : m.kind === "diameter" ? "Ø " : ""}${n(mm, exact)}`;
 }
 
 /** The direction a dimension line stands off to. */

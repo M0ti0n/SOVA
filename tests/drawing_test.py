@@ -28,6 +28,12 @@ view = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cooki
 assert call("POST", f"/orders/{oid}/marks", {"file": "scan001.pdf", "page": 0, "marks": [{"t": "aid"}]}, 403, view)["code"] == "viewOnly"; call("GET", "/settings/drawings", want=403, who=view); call("GET", f"/orders/{oid}/sheets?name={q('1606-10-02.dxf')}", who=view)
 assert call("GET", f"/orders/{oid}/files", want=401, who=urllib.request.build_opener())["code"] == "signInFirst"; ok("no other file can be opened, viewers cannot save, strangers see nothing")
 
+sample_drawings.more(DIR)
+for name in ("Inventor.dxf", "Inventor AutoCAD.dxf"):   # all views lie in one place of the model, each belongs to its own window
+    r = call("GET", f"/orders/{oid}/sheets?name={q(name)}")["sheets"][0]; assert sorted(e[3] for e in r["ents"] if e[0] == "c") == [2, 3, 8] and sorted((round(v[4], 3), *v[5:]) for v in r["views"]) == [(.1, 3), (.2,), (.4,)] and "Ø" in {t[0] for t in r["texts"]}, r["views"]
+    os.remove(next(os.path.join(x, name) for x, _, l in os.walk(DIR) if name in l))
+ok("an Inventor drawing: its views are separate, its symbols are symbols, a view with a piece left out is known")
+
 errors = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("CHROME") or None, args=["--no-sandbox"])
