@@ -2,6 +2,8 @@
 
 ## Next build
 
+## SOVA 0.1.5 · 2026-12-25
+
 Fixes after an audit of the whole app:
 
 - **Refresh from KOS keeps the work.** When a sklop is renamed in KOS, a drawing is put into another sklop, or its artikel is made anew, the drawing
