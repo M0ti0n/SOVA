@@ -9,7 +9,10 @@ export interface Sheet {
   name: string; w: number; h: number;
   /** mm on the sheet for 1 mm of the part, outside of the views; null: the file does not say */
   scale: number | null;
-  views: { box: Box; k: number }[];
+  /** k null: the drawing does not say; how: "distorted" (other scale along X than along Y), "others" (taken from the other views) */
+  views: { box: Box; k: number | null; how?: "distorted" | "others" }[];
+  /** false: nothing in the drawing confirms the scale */
+  sure?: boolean;
   ents: Entity[];
   /** decimals its values deserve: DWG and DXF 2, a PDF 1, a scan 0 */
   exact: 0 | 1 | 2;
@@ -30,7 +33,7 @@ const paintPicture = (img: HTMLImageElement, w: number, h: number): Sheet["paint
 };
 
 type Raw = [string, ...number[]];
-interface RawSheet { name: string; w: number; h: number; scale: number; views: number[][]; ents: Raw[]; svg: string }
+interface RawSheet { name: string; w: number; h: number; scale: number | null; sure?: boolean; views: [number, number, number, number, number | null, number?][]; ents: Raw[]; svg: string }
 
 export async function loadSheets(ord: number, f: FileInfo): Promise<{ sheets: Sheet[]; close: () => void } | { error: string }> {
   if (f.kind === "pdf") return (await import("./pdf")).loadPdf(fileUrl(ord, f.name));
@@ -46,7 +49,7 @@ export async function loadSheets(ord: number, f: FileInfo): Promise<{ sheets: Sh
     const u = URL.createObjectURL(new Blob([s.svg], { type: "image/svg+xml" }));
     urls.push(u);
     const img = await picture(u);
-    return { name: s.name, w: s.w, h: s.h, scale: s.scale, views: s.views.map(([a, b, c, d, k]) => ({ box: [a, b, c, d] as Box, k })), ents: s.ents.map(entity), exact: 2 as const, paint: paintPicture(img, s.w, s.h) };
+    return { name: s.name, w: s.w, h: s.h, scale: s.scale, sure: s.sure ?? true, views: s.views.map(([a, b, c, d, k, how]) => ({ box: [a, b, c, d] as Box, k, ...(how ? { how: how === 1 ? "distorted" as const : "others" as const } : {}) })), ents: s.ents.map(entity), exact: 2 as const, paint: paintPicture(img, s.w, s.h) };
   }));
   return { sheets, close: () => urls.forEach((u) => URL.revokeObjectURL(u)) };
 }

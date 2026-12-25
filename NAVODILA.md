@@ -233,7 +233,8 @@ ustrezajo nobeni risbi.
 
 * **Vedno velja mera, zapisana na risbi.** Mere iz SOVE so vijolične. Na skenih so približne in imajo znak **≈**.
 * **Merilo:** pri DWG in DXF ga SOVA prebere sama, za vsak pogled posebej. Primerjaj ga z glavo risbe. Pri PDF in skenu ga
-  najprej nastavi z orodjem Merilo.
+  najprej nastavi z orodjem Merilo. Velja tudi za pogled v DWG ali DXF, ki o merilu nima podatka: SOVA to pove in počaka na znano mero.
+  Če napiše, da risba merila ne potrjuje, najprej primerjaj eno zapisano mero.
 * **Shrani:** dokler ne shraniš, vidiš oznake samo ti (črtkan okvir). Shranjene vidijo vsi. Shranjuje in briše jih lahko
   skrbnik ali SOVA, meri pa lahko vsak. V datoteko risbe se nič ne zapiše.
 * **Popravek:** z **Izberi** klikni svojo neshranjeno oznako in povleci točko ali napis.

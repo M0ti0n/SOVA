@@ -145,7 +145,7 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
   const reset = () => { setPicks([]); setHit(null); setLens(null); };
   const choose = (x: Tool) => {
     reset(); setSel(null); setMsg("");
-    const scaled = sheet && (sheet.scale !== null || sheet.views.length > 0 || marks.some((m) => m.t === "scale"));
+    const scaled = sheet && (sheet.scale !== null || sheet.views.some((w) => w.k !== null || w.how === "distorted") || marks.some((m) => m.t === "scale"));
     if ((x === "dim" || x === "round") && !scaled) { setTool("scale"); say("scaleFirst"); return; }
     setTool(x); if (x !== "hand") say(`t.${x}Hint`);
   };
@@ -165,7 +165,11 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
     const use = tool === "scale" ? "dim" : (tool as "dim" | "round" | "ang"), r = measure(use, got.map((x) => x.pick));
     if (!r.ok) { say(r.message); reset(); return; }
     if (tool === "scale") { if (r.m.kind === "distance") { setText(""); setForm({ kind: "scale", mm: r.m.value, at: at! }); } return; }
-    const k = (at && scaleAt(sheet, marks, at)) ?? 1, away = 26 / v!.s;
+    const w = at && viewAt(sheet, at), known = at && scaleAt(sheet, marks, at), sized = use !== "ang";
+    if (w && w.how === "distorted") { say("m.distorted"); reset(); return; }   // no single scale is right there, and angles are not true either
+    if (sized && known === null) { reset(); setTool("scale"); say("m.noScale"); return; }   // never a size in a scale that is only guessed
+    if (sized && !marks.some((m) => m.t === "scale") && (w ? w.how === "others" : sheet.sure === false)) say("m.unsure");
+    const k = known ?? 1, away = 26 / v!.s;
     put({ t: use, picks: got.map((x) => x.pick), m: r.m, k, off: r.m.kind === "distance" ? away : r.m.kind === "angle" ? away * 2 : r.m.kind === "radius" ? r.m.r + away : r.m.d / 2 + away }); reset();
   };
   const setScale = (value: number) => {
@@ -322,7 +326,7 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
     g.strokeStyle = "#c2188f"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x - 22, y); g.lineTo(x + 22, y); g.moveTo(x, y - 22); g.lineTo(x, y + 22); if (hit?.snap) g.rect(x - 7, y - 7, 14, 14); g.stroke();
   }, [lens, hit, px, dpr]);
 
-  const scales = sheet ? [...new Set((sheet.views.length ? sheet.views.map((w) => scaleAt(sheet, marks, { x: (w.box[0] + w.box[2]) / 2, y: (w.box[1] + w.box[3]) / 2 }) ?? w.k) : [scaleAt(sheet, marks, { x: 0, y: 0 })]).filter((k) => k !== null).map(scaleText))] : [];
+  const scales = sheet ? [...new Set((sheet.views.length ? sheet.views.map((w) => scaleAt(sheet, marks, { x: (w.box[0] + w.box[2]) / 2, y: (w.box[1] + w.box[3]) / 2 }) ?? w.k).concat(sheet.name === "Model" && sheet.ents.some((e) => e.kind === "circle" && !viewAt(sheet, e.c)) ? sheet.scale : []) : [scaleAt(sheet, marks, { x: 0, y: 0 })]).filter((k) => k !== null).map(scaleText))] : [];
   const edge = v && { minX: -20, minY: -20, maxX: size.w + 20, maxY: size.h + 20 };
   const endless = (a: Pt, b: Pt) => { const p = px(a), q = px(b), l = edge && dist(p, q) > 0.01 ? clipLine(p, unit(sub(q, p)), edge) : null; return l && <line x1={l[0].x} y1={l[0].y} x2={l[1].x} y2={l[1].y} />; };
 

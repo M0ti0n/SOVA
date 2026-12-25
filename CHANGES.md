@@ -2,9 +2,16 @@
 
 ## Next build
 
+Nothing yet.
+
+## SOVA 0.1.6 · 2026-12-25
+
 - **Unusable parts among the warnings.** SOVA can be connected with DETEL, the app at the machines (Nastavitve → Povezava z DETLOM). A part an operator
   reported there as unusable shows in Opozorila with its order, drawing, reason, machine and sheet, until it is cut again. A click opens the drawing. A
   connected AI sees them in `list_warnings`. SOVA only reads from DETEL
+- **Measuring in drawings finds the scale of blocks.** A part drawn as a block in 1:10, or two views in different scales in one drawing, measured
+  1:1 without a warning. The scale now comes from the block, also a turned, mirrored or nested one, from the dimensions, also typed ones, and
+  from the window of a sheet. When a view does not say its scale, SOVA asks for one known dimension; when nothing confirms it, SOVA says so
 
 ## SOVA 0.1.5 · 2026-12-25
 

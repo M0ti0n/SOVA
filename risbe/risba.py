@@ -265,19 +265,29 @@ def _backend():
 
         def __init__(self):
             super().__init__()
-            self.lines, self.stack, self.off, self.blocks = Lines(), [], 0, []
+            self.lines, self.stack, self.off = Lines(), [], 0
+            self.blocks, self.open, self.dims, self.window = [], [], [], None
+            self.windows = []
+            # blocks: [start, end, x scale, y scale, the block around it, window]
 
         def enter_entity(self, entity, properties):
             super().enter_entity(entity, properties)
-            self.stack.append((entity, len(self.lines.ents)))
-            self.off += entity.dxftype() in SKIP
+            kind = entity.dxftype()
+            self.stack.append(entity)
+            if not self.off:
+                if kind == "INSERT":   # a block in a block already comes with the scales of both
+                    self.blocks.append([len(self.lines.ents), 0, abs(entity.dxf.get("xscale", 1)), abs(entity.dxf.get("yscale", 1)), self.open[-1] if self.open else None, self.window])
+                    self.open.append(len(self.blocks) - 1)
+                elif kind == "DIMENSION":
+                    self.dims.append((entity, self.open[-1] if self.open else None, self.window))
+            self.off += kind in SKIP
 
         def exit_entity(self, entity):
             super().exit_entity(entity)
-            e, n = self.stack.pop()
-            self.off -= e.dxftype() in SKIP
-            if not self.stack and e.dxftype() == "INSERT" and len(self.lines.ents) > n:
-                self.blocks.append((abs(e.dxf.get("xscale", 1)), n, len(self.lines.ents)))
+            kind = self.stack.pop().dxftype()
+            self.off -= kind in SKIP
+            if not self.off and kind == "INSERT":
+                self.blocks[self.open.pop()][1] = len(self.lines.ents)
 
         def set_background(self, color): pass
         def draw_point(self, pos, properties): pass
@@ -328,26 +338,18 @@ def _box(ents):
     return [min(xs), min(ys), max(xs), max(ys)]
 
 
-def _dim_ratios(lay):
-    """What the drawing's own linear dimensions say about the scale: (x, y, mm on the sheet for 1 mm of the part)."""
-    out = []
-    for d in lay.query("DIMENSION"):
-        try:
-            if d.dimtype not in (0, 1) or (d.dxf.get("text", "") or "<>") not in ("", "<>"):
-                continue
-            a, b = d.dxf.defpoint2, d.dxf.defpoint3
-            v = b - a
-            if d.dimtype == 0:
-                t = math.radians(d.dxf.get("angle", 0))
-                size = abs(v.x * math.cos(t) + v.y * math.sin(t))
-            else:
-                size = math.hypot(v.x, v.y)
-            shown = d.dxf.get("actual_measurement", 0) * abs(d.override().get("dimlfac", 1) or 1)
-            if size > 1 and shown > 1:
-                out.append(((a.x + b.x) / 2, (a.y + b.y) / 2, size / shown))
-        except Exception:   # a damaged dimension must not stop the drawing
-            continue
-    return out
+# ---------------------------------------------------------------- the scale of each view
+# Where a scale can hide: in a window of the sheet, in a block inserted smaller or bigger, in a block inside a block,
+# or only in the dimensions (a view drawn smaller, with a factor or typed numbers). The drawing's own dimensions
+# count most. What cannot be known is said (None), so that the user is asked and never gets a wrong size silently.
+STEPS = [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5, 8, 10, 12, 12.5, 15, 16, 20, 25, 30, 40, 50, 60, 75, 80, 100, 125, 150, 200, 250, 500, 1000]
+UNITS = (25.4, 1 / 25.4, 304.8, 1 / 304.8)   # a block drawn in inches or feet: not a scale
+NUMBER = re.compile(r"^[^\d]*(\d+(?:[.,]\d+)?)(?:\s*(?:±|\+|-|%%p).*|[^\d]*)$")
+
+
+def _snap(k):
+    """A usual scale when it is that near; numbers typed into a drawing are rounded."""
+    return next((v for n in STEPS for v in (n, 1 / n) if abs(k / v - 1) < 0.006), k)
 
 
 def _agreed(ratios):
@@ -355,7 +357,180 @@ def _agreed(ratios):
     if len(ratios) < 2:
         return None
     r = sorted(ratios)[len(ratios) // 2]
-    return r if sum(abs(x / r - 1) < 0.01 for x in ratios) >= 0.75 * len(ratios) else None
+    return _snap(r) if sum(abs(x / r - 1) < 0.01 for x in ratios) >= 0.75 * len(ratios) else None
+
+
+def _dimension(d, k, paper):
+    """What one linear dimension says: its two points and mm on the sheet for 1 mm of the part. k: the scale of the block it is in."""
+    if d.dimtype not in (0, 1):
+        return None
+    a, b = d.dxf.defpoint2, d.dxf.defpoint3
+    v = b - a
+    t = math.radians(d.dxf.get("angle", 0))
+    size = abs(v.x * math.cos(t) + v.y * math.sin(t)) if d.dimtype == 0 else math.hypot(v.x, v.y)
+    text = re.sub(r"\\[A-Za-z][^;\\]*;|[{}]|%%[cCdD]", "", d.dxf.get("text", "") or "<>").strip()
+    if text and "<>" not in text:
+        m = NUMBER.match(text)   # a typed number is what the maker of the drawing wanted read
+        shown = float(m[1].replace(",", ".")) if m else 0
+    else:
+        f = d.override().get("dimlfac", 1) or 1
+        f, drawn, said = abs(f) if f > 0 or paper else 1, size / k, d.dxf.get("actual_measurement", 0) or size / k   # a negative factor counts on sheets only
+        shown = said if abs(said / (drawn * f or 1) - 1) < 1e-3 else said * f   # some programs store the value with the factor already in it
+    return (a, b, size / shown) if size > 1 and shown > 1 else None
+
+
+def _groups(boxes, w):
+    """Lines that lie together, as views on a sheet do: the group of each line."""
+    import numpy as np
+    n, size = 160, max(w, 1e-9)
+    x0, y0 = boxes[:, 0].min(), boxes[:, 1].min()
+    c = np.clip(((boxes - [x0, y0, x0, y0]) / size * n).astype(int), 0, n - 1)
+    root = list(range(len(boxes)))
+
+    def top(i):
+        while root[i] != i:
+            root[i] = root[root[i]]
+            i = root[i]
+        return i
+    seen = {}
+    for i, (a, b, d, e) in enumerate(c):
+        # a long line or a big circle: only its border, so that a frame does not swallow what is inside it
+        cells = {(x, y) for x in range(a, d + 1) for y in (b, e)} | {(x, y) for y in range(b, e + 1) for x in (a, d)}
+        for x, y in cells:
+            for q in ((x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1), (x + 1, y - 1)):
+                if q in seen:
+                    root[top(i)] = top(seen[q])
+            seen[(x, y)] = i
+            for q in ((x - 1, y), (x, y - 1), (x - 1, y - 1), (x - 1, y + 1)):
+                if q in seen:
+                    root[top(i)] = top(seen[q])
+    return [top(i) for i in range(len(boxes))]
+
+
+def _views(ents, idx, k0, blocks, dims, trust, known):
+    """The views in one place (a sheet, a window of it, or the model): ([x0, y0, x1, y1, scale or None, 1: distorted or 2: taken from the other views], ...), the scale of the rest, is it sure."""
+    import numpy as np
+    if not idx:
+        return [], k0, True
+    box = np.array([_box([ents[i]]) for i in idx], float)
+    pos = {i: n for n, i in enumerate(idx)}
+    span = max(box[:, 2].max() - box[:, 0].min(), box[:, 3].max() - box[:, 1].min(), 1e-9)
+    found, holders = {}, set()
+    for g, (a, b, kx, ky, around, _) in blocks.items():
+        own = [pos[i] for i in range(a, b) if i in pos]
+        if len(own) < 3 and not trust or not own or not kx or not ky:
+            continue
+        up = around
+        while up is not None and up not in found:
+            up = blocks[up][4] if up in blocks else None
+        host = found[up]["k"] if up is not None and found[up]["k"] else k0
+        q = [box[own, 0].min(), box[own, 1].min(), box[own, 2].max(), box[own, 3].max()]
+        rel, skew = kx / host, abs(kx / ky - 1) > 0.01
+        real = max(q[2] - q[0], q[3] - q[1]) / min(kx, ky)
+        if not skew and (abs(rel - 1) < 1e-3 or any(abs(rel / u - 1) < 1e-3 for u in UNITS)) or real < 15 and not trust:
+            continue   # not another scale, or a small sign (a hole, a weld mark)
+        if rel > 1 and not trust:
+            other = np.ones(len(idx), bool)
+            other[own] = False
+            inside = other & (box[:, 0] >= q[0]) & (box[:, 1] >= q[1]) & (box[:, 2] <= q[2]) & (box[:, 3] <= q[3])
+            if inside.sum() >= 3:   # an enlarged frame around the drawing
+                holders.update(own)
+                continue
+        found[g] = {"box": q, "own": set(own), "k": kx, "skew": skew, "sure": rel < 1 or trust, "dims": []}
+    # a block that only holds other views is not a view itself
+    for g in [g for g, f in found.items() if len(f["own"] - set().union(*(h["own"] for n, h in found.items() if n != g and h["own"] <= f["own"] and n > g))) < 3 and any(n > g and h["own"] <= f["own"] for n, h in found.items())]:
+        del found[g]
+
+    size = lambda q: (q[2] - q[0]) * (q[3] - q[1])
+    near = span * 0.004
+    loose = []
+    for a, b, ratio, g in dims:
+        while g is not None and g not in found:
+            g = blocks[g][4] if g in blocks else None
+        if g is None:
+            at = [n for n, f in found.items() if all(f["box"][0] - near <= p[0] <= f["box"][2] + near and f["box"][1] - near <= p[1] <= f["box"][3] + near for p in (a, b))]
+            g = min(at, key=lambda n: size(found[n]["box"])) if at else None
+        if g is None:
+            loose.append((a, b, ratio))
+        else:
+            found[g]["dims"].append(ratio)
+    out = []
+    for f in found.values():
+        d, k = f["dims"], f["k"]
+        if len(d) == 1:
+            k = k if abs(d[0] / k - 1) < 0.01 else None
+        elif d:
+            k = _agreed(d)
+        elif not f["sure"]:
+            k = None
+        out.append([*f["box"], None if f["skew"] else k, int(f["skew"])])
+
+    taken = holders.union(*(f["own"] for f in found.values()))
+    rest = [n for n in range(len(idx)) if n not in taken]
+    if not loose:
+        return out, k0, known or len(rest) < 3
+    ratios = [x for _, _, x in loose]
+    base = _agreed(ratios)
+    if len(ratios) == 1:
+        return out, _snap(ratios[0]), known and abs(ratios[0] / k0 - 1) < 0.01
+    if not rest or known and base and all(abs(x / base - 1) < 0.01 for x in ratios):
+        return out, base, base is not None
+    # views drawn in different scales, each with its own dimensions
+    group = _groups(box[rest], span)
+    parts = {}
+    for n, g in zip(rest, group):
+        parts.setdefault(g, []).append(n)
+    said = {g: [] for g in parts}
+    for a, b, ratio in loose:
+        # the line of the view a dimension starts at
+        d = [np.hypot(np.maximum(0, np.maximum(box[rest, 0] - p[0], p[0] - box[rest, 2])), np.maximum(0, np.maximum(box[rest, 1] - p[1], p[1] - box[rest, 3]))) + 1e-9 * (box[rest, 2] - box[rest, 0]) for p in (a, b)]
+        g = group[int(np.argmin(d[0]))]
+        if g == group[int(np.argmin(d[1]))]:
+            said[g].append(ratio)
+    around = [[box[o, 0].min(), box[o, 1].min(), box[o, 2].max(), box[o, 3].max()] for o in parts.values() if len(o) >= 3]
+    for g, own in parts.items():
+        k, q = _agreed(said[g]), [box[own, 0].min(), box[own, 1].min(), box[own, 2].max(), box[own, 3].max()]
+        if k is None and (len(own) < 3 or any(size(h) > 0 and q[0] <= h[0] and q[1] <= h[1] and q[2] >= h[2] and q[3] >= h[3] for h in around if h is not q and h != q)):
+            continue   # a few lines, or a frame around the views
+        if base and (k and abs(k / base - 1) < 0.01 or said[g] and k is None):
+            continue
+        out.append([*q, k or base, 2 if base and not k else 0])   # 2: a view without dimensions, its scale is the other views'
+    return out, base, base is not None
+
+
+def scales(lay, get, model, trust):
+    """The views of a sheet with their scales, the scale outside of them (None: not known), and whether the drawing says it or it is assumed."""
+    ents = get.lines.ents
+    dims, windows = {}, {}
+    for d, g, w in get.dims:
+        try:
+            say = _dimension(d, get.blocks[g][2] if g is not None else 1, not model and w is None)
+        except Exception:   # a damaged dimension must not stop the drawing
+            continue
+        if say:
+            a, b, x = say
+            if w is not None:
+                m = w.get_transformation_matrix()
+                a, b, x = m.transform(a), m.transform(b), x * w.get_scale()
+            dims.setdefault(w, []).append((a, b, x, g))
+    for w, a, b in get.windows:
+        windows.setdefault(w, []).extend(range(a, b))
+    inside = {i for r in windows.values() for i in r}
+    of = lambda w, k: {n: [a, b, x * k, y * k, up, w] for n, (a, b, x, y, up, v) in enumerate(get.blocks) if v is w}
+    out = []
+    paper = dims.get(None, [])
+    for w, idx in windows.items():
+        k = w.get_scale()
+        c, a, b = w.dxf.center, w.dxf.width / 2, w.dxf.height / 2
+        q = [c.x - a, c.y - b, c.x + a, c.y + b]
+        on = [d for d in paper if d[3] is None and all(q[0] <= p[0] <= q[2] and q[1] <= p[1] <= q[3] for p in d[:2])]   # dimensions drawn on the sheet, over the window
+        paper = [d for d in paper if d not in on]
+        views, base, _ = _views(ents, sorted(set(idx)), k, of(w, k), dims.get(w, []) + on, trust, True)
+        out += [[*q, base, 0], *views]
+    views, base, sure = _views(ents, [i for i in range(len(ents)) if i not in inside], 1.0, of(None, 1), paper, trust, bool(out))
+    # a hair wider than its lines, so that a point on the outermost line is in it
+    e = 0.002 * max((v[2] - v[0] for v in out + views), default=0)
+    return [[v[0] - e, v[1] - e, v[2] + e, v[3] + e, *v[4:]] for v in out + views], base, sure or bool(out + views)
 
 
 # ---------------------------------------------------------------- sheets
@@ -374,10 +549,27 @@ def sheets(dxf):
     if b"ACAD_PROXY_ENTITY" in raw:
         inventor = fix_inventor(doc, raw.decode("latin-1").replace("\r\n", "\n")) > 0
 
+    class Windows(Frontend):
+        """Tells the collector which window of the sheet is being drawn."""
+
+        def draw_viewport(self, vp):
+            get = self.get
+            if not get or vp.dxf.status == 0 or vp.dxf.id == 1:
+                return super().draw_viewport(vp)
+            n, get.window = len(get.lines.ents), vp
+            try:
+                super().draw_viewport(vp)
+            finally:
+                get.window = None
+                if len(get.lines.ents) > n and vp.get_scale() > 0:
+                    get.windows.append((vp, n, len(get.lines.ents)))
+
     def draw(lay, be, lines_only=False):
         kw = dict(line_policy=config.LinePolicy.SOLID, text_policy=config.TextPolicy.IGNORE, hatch_policy=config.HatchPolicy.IGNORE) if lines_only else {}
-        Frontend(RenderContext(doc), be, config=config.Configuration(
-            color_policy=config.ColorPolicy.BLACK, background_policy=config.BackgroundPolicy.WHITE, **kw)).draw_layout(lay)
+        f = Windows(RenderContext(doc), be, config=config.Configuration(
+            color_policy=config.ColorPolicy.BLACK, background_policy=config.BackgroundPolicy.WHITE, **kw))
+        f.get = be if lines_only else None
+        f.draw_layout(lay)
 
     out = []
     for lay in [*(x for x in doc.layouts if not x.is_modelspace), doc.modelspace()]:
@@ -407,21 +599,7 @@ def sheets(dxf):
         if not ents and not model:
             continue
 
-        views = []
-        if not model:
-            for vp in lay.query("VIEWPORT"):
-                try:
-                    if vp.dxf.id != 1 and vp.dxf.status != 0 and (k := vp.get_scale()) > 0:
-                        c, a, b = vp.dxf.center, vp.dxf.width / 2, vp.dxf.height / 2
-                        views.append([c.x - a, c.y - b, c.x + a, c.y + b, k])
-                except Exception:
-                    continue
-            if inventor:
-                views += [[*_box(ents[a:b]), k] for k, a, b in get.blocks if abs(k - 1) > 1e-6 and k > 0]
-        dims = _dim_ratios(lay)
-        for v in views:
-            v[4] = _agreed([r for x, y, r in dims if v[0] <= x <= v[2] and v[1] <= y <= v[3]]) or v[4]
-        base = (_agreed([r for _, _, r in dims]) if not views else None) or 1.0
+        views, base, sure = scales(lay, get, model, inventor)
 
         # the picture of a big model is made on a sheet of paper size, so that its lines are not thinner than hair
         k = min(1.0, 1100 / max(w, h)) if model else 1.0
@@ -434,7 +612,7 @@ def sheets(dxf):
                 moved.append([e[0], r4(e[1] - x0), r4(e[2] - y0), *map(r4, e[3:])])
             else:
                 moved.append([e[0], *(r4(v - (x0 if i % 2 == 0 else y0)) for i, v in enumerate(e[1:]))])
-        out.append({"name": "Model" if model else lay.name, "w": round(w, 2), "h": round(h, 2), "scale": base, "views": [[*map(r4, v[:4]), v[4]] for v in views], "ents": moved, "svg": svg})
+        out.append({"name": "Model" if model else lay.name, "w": round(w, 2), "h": round(h, 2), "scale": base, "sure": sure, "views": [[r4(v[0] - x0), r4(v[1] - y0), r4(v[2] - x0), r4(v[3] - y0), v[4], *([v[5]] if v[5] else [])] for v in views], "ents": moved, "svg": svg})
     if not out:
         raise Problem("emptyDrawing")
     return out

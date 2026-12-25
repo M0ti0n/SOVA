@@ -22,7 +22,7 @@ def sheet(path):
 
 def old(path):
     doc = ezdxf.new("R2000", setup=True); msp = doc.modelspace(); plate(msp)
-    for a, b, y in (((0, 0), (850, 0), -60), ((60, 60), (790, 60), -30)): msp.add_linear_dim(base=(0, y), p1=a, p2=b, dimstyle="EZDXF", override={"dimtxt": 20}).render()
+    for a, b, y in (((0, 0), (850, 0), -60), ((60, 60), (790, 60), -30)): msp.add_linear_dim(base=(0, y), p1=a, p2=b, dimstyle="EZDXF", override={"dimtxt": 20, "dimlfac": 1}).render()
     msp.add_text("1606-10-02", height=30).set_placement((0, 450)); doc.saveas(path)
 
 def pdf(path, content, extra=b"", res=b""):
