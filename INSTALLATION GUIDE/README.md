@@ -31,6 +31,9 @@ Na koncu se izpiše naslov, na primer `http://192.168.1.10:8095`.
 
 SOVA iz KOS samo bere.
 
+**DETEL** (neobvezno): slabi kosi, ki jih operaterji prijavijo ob strojih, se pokažejo med opozorili. V DETLU naredi ključ pod *Nastavitve → Povezave →
+Dostop za SOVO in AI*, v SOVI pa ga vpiši pod *Nastavitve → Povezava z DETLOM*.
+
 ## 4. Risbe
 
 Risbe ostanejo na svojem strežniku (Windows ali NAS). SOVA jih samo bere, spremeniti ali izbrisati jih ne more. Pričakuje

@@ -15,7 +15,9 @@ export interface Drawing { id: number; no: string; name: string; qty: number; pa
 /** one drawing on its way: where it is, its route, what is done */
 export interface Item { id: number; ordId: number; sklop: string; route: string[]; done: Record<string, string>; zoneId: number | null; location: string; state: "wait" | "work"; since: string; drawings: Drawing[] }
 export interface Ev { id: number; at: string; by: string; act: string; args: Record<string, unknown>; undone: boolean }
-export interface State { stages: Stage[]; halls: Hall[]; zones: Zone[]; people: Person[]; orders: Order[]; items: Item[]; undo: { act: string; args: Record<string, unknown> } | null; kos: boolean; today: string }
+/** An unusable part that waits to be cut again, reported in DETEL; item: the card it belongs to, when the order is here. */
+export interface Bad { id: number; order: string | null; orders: string[]; drawing: string; pos: string; n: number; why: string; machine: string; sheet: string; mat: string; by: string; at: string; item: number | null }
+export interface State { bad: Bad[]; stages: Stage[]; halls: Hall[]; zones: Zone[]; people: Person[]; orders: Order[]; items: Item[]; undo: { act: string; args: Record<string, unknown> } | null; kos: boolean; today: string }
 export interface Part { id: number; pos: string; kind: string; name: string; size: string; qty: number; done: boolean; by: string | null; at: string | null }
 export interface DrawingFull { id: number; itemId: number; no: string; name: string; qty: number; parent: string; bom: boolean; confirmed: boolean; url: string; parts: Part[] }
 export type Role = "admin" | "sova" | "viewer";

@@ -229,6 +229,12 @@ blueprints. Most are only printed here, not made here. So nothing may depend on 
 - Idea, not built: the AI helper looks at the photo and fills in the first answers (shape, bent or not, readable characters). Needs a model that can see.
 - The camera works only over HTTPS: `INSTALLATION GUIDE/https.sh` (same Caddy and certificate as GNEZDO and KOS, port 8444).
 
+## Unusable parts from DETEL (decided)
+
+- The operators report an unusable part in DETEL, the app at the machines. SOVA reads the open reports (`GET /api/v1/bad-parts`, a key from DETEL) and
+  shows them among the warnings, red, one for each drawing. They are closed in DETEL, when the part is cut again.
+- It does not change the progress of the drawing: SOVA cannot know which of its parts was already counted.
+
 ## Ideas, not decided
 
 - **Report a problem** on a sklop, drawing or part: what is wrong, a photo, send back for rework.

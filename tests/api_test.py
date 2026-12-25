@@ -253,6 +253,25 @@ z2 = {q["item"]["drawing"]["drawing_no"] for q in tool(K, "get_zone", zone="Žag
 f0 = {q["zone"]: q for h in tool(K, "get_floor")["buildings"] for q in h["zones"]}; ok(f0["Laser"]["drawings"] == 2 and f0["Laser"]["in_work"] == 1 and f0["Laser"]["ready_to_move_on"] == 1 and f0["Krivljenje"]["could_start_now"] == 1, "the floor")
 w1 = tool(K, "list_warnings")["warnings"]; ok(any(q["what"] == "ready to move on" and N in q["drawings"] for q in w1) and any(q["what"] == "drawings without a BOM" for q in w1) == any(not i["drawings"][0]["bom"] and not i["drawings"][0]["confirmed"] for i in d.st["items"]), "warnings")
 ok(any(q["what"] == "item.start" for q in tool(K, "get_history", hours=1)["events"]) and tool(K, "search", query="hopper 10-02")["drawings_found"] == 1, "history and search")
+# unusable parts, reported in DETEL
+import http.server
+DT = {"parts": [], "code": 200}
+class D_(http.server.BaseHTTPRequestHandler):
+    def log_message(s, *a): pass
+    def do_GET(s):
+        c = 401 if s.headers.get("Authorization") != "Bearer detel_test" else 404 if s.path != "/api/v1/bad-parts?days=0" else DT["code"]; b_ = json.dumps({"parts": DT["parts"]} if c == 200 else {"code": "x"}).encode()
+        s.send_response(c); s.send_header("Content-Type", "application/json"); s.send_header("Content-Length", str(len(b_))); s.end_headers(); s.wfile.write(b_)
+ds_ = http.server.ThreadingHTTPServer(("127.0.0.1", 0), D_); threading.Thread(target=ds_.serve_forever, daemon=True).start(); DU = f"http://127.0.0.1:{ds_.server_port}"
+part = lambda i, **k: {"id": i, "status": "open", "order": number, "sklop": "x", "drawing": N, "drawing_name": "SLOPED WALL", "position": "P1", "pieces": 2, "reason": "Zvito od toplote", "machine": "Laser", "job": "21", "sheet": "21_1", "material": "S235", "thickness_mm": 5, "reported_by": "Operater 1", "reported_at": "2026-12-25T10:00:00.5Z", **k}
+DT["parts"] = [part(1), part(2, position="P2", pieces=1, reason="Slab rob"), {k: q for k, q in part(3, one_of_orders=[number, "N26-9999"], position="").items() if k != "order"}, part(4, order="N99-1", drawing="999-1"), part(5, status="recut")]
+sd = lambda **k: a("PUT", "/api/settings/detel", **k); ok(code(sd(url=DU, key="x"), 400, "detelKey") and code(sd(url="http://127.0.0.1:9", key="x"), 400, "detelAway") and code(sd(url=KOS, key="detel_test"), 400) and code(d("GET", "/api/settings/detel"), 403, "adminOnly"), "DETEL is connected only when it answers")
+ok(sd(url=DU, key="detel_test") == (200, {"parts": 4}) and a("GET", "/api/settings/detel")[1] == {"url": DU, "hasKey": True, "problem": None, "parts": 4}, "the unusable parts are read, the key is not given out")
+q = {b["id"]: b for b in d.st["bad"]}; ok(set(q) == {1, 2, 3, 4} and q[1]["item"] == ids(N)[0] and q[4]["item"] is None and q[3]["order"] is None and q[3]["orders"] == [number, "N26-9999"] and q[1]["mat"] == "S235 5 mm", "each at its drawing; an order that is not known is not guessed")
+w2 = [q for q in tool(K, "list_warnings")["warnings"] if q["what"] == "part to be cut again"]; ok(len(w2) == 3 and w2[0]["severity"] == "problem" and any(q.get("order") == number and "2 x P1: Zvito od toplote (Laser, sheet 21_1, S235 5 mm)" in q["detail"] and "Slab rob" in q["detail"] for q in w2) and any("order" not in q and q["one_of_orders"] == [number, "N26-9999"] for q in w2), "a connected AI sees them among the warnings")
+DT["code"] = 500; ok(code(sd(url=DU), 400, "detelAway") and len(d.st["bad"]) == 4, "while DETEL is away the last known ones stay"); DT["code"] = 200; DT["parts"] = DT["parts"][:1]; ok(sd(url=DU) == (200, {"parts": 1}) and [b["id"] for b in d.st["bad"]] == [1], "those cut again are gone")
+DT["parts"] = []; t0 = time.time()
+while d.st["bad"] and time.time() - t0 < 40: time.sleep(1)
+ok(d.st["bad"] == [], "SOVA asks by itself"); ok(sd(url="") == (200, {"parts": 0}) and a("GET", "/api/settings/detel")[1]["hasKey"] is False, "disconnected")
 # which part is this?
 F = lambda **k: v("POST", "/api/find", **k)[1]; who = lambda r: [(q["no"], q["pos"]) for q in r["parts"]]
 r = F(number="16?6-1O-02"); ok({q["no"] for q in r["parts"]} == {N} and r["drawings"] == 1, "a part by what can be read of its number"); r = F(number="1606-10-07"); ok({"1606-10-01", N} <= {q["no"] for q in r["parts"] if q["off"] == 1} and [q["off"] for q in r["parts"]] == sorted(q["off"] for q in r["parts"]), "a badly read number finds the near ones")

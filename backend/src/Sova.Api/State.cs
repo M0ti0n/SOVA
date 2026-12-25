@@ -13,6 +13,9 @@ public static class State
     /// address can change after an order was read.</summary>
     private static string Link(string column) => $"coalesce(regexp_replace({column}, '^https?://[^/]+', (SELECT value FROM setting WHERE key = 'kos.url')), '')";
 
+    /// <summary>A number the way people compare it: without spaces, dashes and capitals.</summary>
+    private static string Same(string column) => $"upper(regexp_replace({column}, '[^[:alnum:]]', '', 'g'))";
+
     private static readonly string Sql = $$"""
         SELECT jsonb_build_object(
           'stages', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'key', key, 'name', name, 'icon', icon, 'whole', whole, 'ready', ready, 'must', must, 'rule', rule) ORDER BY sort, id), '[]') FROM stage),
@@ -34,6 +37,9 @@ public static class State
                                            FROM part GROUP BY drawing_id) q ON q.drawing_id = d.id
                                 GROUP BY d.item_id) x ON x.item_id = i.id),
           'undo', (SELECT jsonb_build_object('act', act, 'args', args) FROM event WHERE user_id = $1 AND undoable AND NOT undone ORDER BY id DESC LIMIT 1),
+          'bad', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'order', b.order_no, 'orders', b.orders, 'drawing', b.drawing, 'pos', b.pos, 'n', b.n, 'why', b.why, 'machine', b.machine, 'sheet', b.sheet,
+                      'mat', b.mat, 'by', b.by_name, 'at', b.at, 'item', (SELECT min(d.item_id) FROM drawing d JOIN item i ON i.id = d.item_id JOIN ord o ON o.id = i.ord_id AND NOT o.archived
+                        WHERE {{Same("o.number")}} = {{Same("b.order_no")}} AND {{Same("d.no")}} = {{Same("b.drawing")}})) ORDER BY b.at DESC, b.id DESC), '[]') FROM bad_part b),
           'kos', EXISTS (SELECT 1 FROM setting WHERE key = 'kos.url'),
           'today', current_date)::text
         """;

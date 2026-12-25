@@ -6,18 +6,18 @@ import { device, INPUTS, setDevice, SIZES } from "./device";
 import { Form } from "./Dialogs";
 import { Icon, Owl, STAGE_ICONS } from "./icons";
 import { when } from "./logic";
-import type { Key } from "./i18n";
+import { isKey, type Key } from "./i18n";
 
-export type SetTab = "personal" | "thisDevice" | "stages" | "administration" | "kosConnection" | "drawingsFolder" | "aiHelper" | "history" | "about";
+export type SetTab = "personal" | "thisDevice" | "stages" | "administration" | "kosConnection" | "detelConnection" | "drawingsFolder" | "aiHelper" | "history" | "about";
 /** Settings as in KOSOVNICE: sections on the left, each saying whom it is for; what everybody shares only admins see. */
 export function Settings({ version, tab: want, setTab, reload }: { version: string; tab: SetTab; setTab: (k: SetTab) => void; reload: () => Promise<void> }) {
   const { t, me, can } = useSova(), admin = me.role === "admin";
-  const tabs: [SetTab, Key][] = [["personal", "s.you"], ["thisDevice", "s.device"], ...(can ? [["stages", "s.shared"]] as [SetTab, Key][] : []), ...(admin ? [["kosConnection", "s.shared"], ["drawingsFolder", "s.shared"], ["aiHelper", "s.shared"], ["administration", "s.admins"]] as [SetTab, Key][] : []), ["history", "s.floor"], ["about", "s.version"]];
+  const tabs: [SetTab, Key][] = [["personal", "s.you"], ["thisDevice", "s.device"], ...(can ? [["stages", "s.shared"]] as [SetTab, Key][] : []), ...(admin ? [["kosConnection", "s.shared"], ["detelConnection", "s.shared"], ["drawingsFolder", "s.shared"], ["aiHelper", "s.shared"], ["administration", "s.admins"]] as [SetTab, Key][] : []), ["history", "s.floor"], ["about", "s.version"]];
   const tab = tabs.some(([k]) => k === want) ? want : "personal";
   return (
     <div className="set">
       <nav aria-label={t("settings")}>{tabs.map(([k, sub]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(k)}<small>{t(sub, { v: version })}</small></button>)}</nav>
-      <main>{tab === "administration" ? <Administration reload={reload} /> : <section className="cardx">{tab === "personal" ? <Personal reload={reload} /> : tab === "thisDevice" ? <Device /> : tab === "drawingsFolder" ? <DrawingsSet /> : tab === "kosConnection" ? <KosSet /> : tab === "stages" ? <Stages /> : tab === "aiHelper" ? <AiSet /> : tab === "history" ? <><h2>{t("history")}</h2><History path="" /></>
+      <main>{tab === "administration" ? <Administration reload={reload} /> : <section className="cardx">{tab === "personal" ? <Personal reload={reload} /> : tab === "thisDevice" ? <Device /> : tab === "drawingsFolder" ? <DrawingsSet /> : tab === "kosConnection" ? <KosSet /> : tab === "detelConnection" ? <DetelSet /> : tab === "stages" ? <Stages /> : tab === "aiHelper" ? <AiSet /> : tab === "history" ? <><h2>{t("history")}</h2><History path="" /></>
         : <><Owl size={72} /><h2>SOVA</h2><p>{t("version", { v: version })}</p><p>{t("aboutT")}</p></>}</section>}</main>
     </div>
   );
@@ -243,6 +243,24 @@ function Backups() {
   );
 }
 
+function DetelSet() {
+  const { t, say, fail } = useSova(), [url, setUrl] = useState(""), [key, setKey] = useState(""), [busy, setBusy] = useState(false), [r, setR] = useState<{ url: string; hasKey: boolean; problem: string | null; parts: number } | null>(null);
+  const load = () => api<NonNullable<typeof r>>("GET", "/settings/detel").then((x) => { setR(x); setUrl(x.url); setKey(""); }).catch(fail);
+  useEffect(() => { void load(); }, []);
+  const save = async (u: string, k: string, msg: Key) => { setBusy(true); try { const x = await api<{ parts: number }>("PUT", "/settings/detel", { url: u, key: k }); await load(); say(t(msg, { n: x.parts })); } catch (e) { fail(e); } setBusy(false); };
+  if (!r) return null;   // what is typed must not be replaced by what is still being read
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void save(url, key, "detelOk"); }}>
+      <h2>{t("detelConnection")}</h2>
+      <p>{t("detelHint")}</p>
+      <label>{t("detelAddress")}<input value={url} required placeholder="http://streznik:8097" onChange={(e) => setUrl(e.target.value)} /></label>
+      <label>{t("kosKeyL")}<input type="password" autoComplete="off" value={key} placeholder={r.hasKey ? "••••••••" : "detel_…"} onChange={(e) => setKey(e.target.value)} /></label>
+      {r.hasKey && <p className="sm">{t("kosKeySaved")}</p>}
+      {r.url && r.problem && <p className="bad">{t(isKey(`e.${r.problem}`) ? `e.${r.problem}` as Key : "e.other", { url: r.url, status: r.problem })}</p>}
+      <div className="row"><button className="btn main" disabled={busy}>{t("kosTest")}</button>{r.hasKey && <button type="button" className="lnk bad" onClick={() => void save("", "", "detelDisconnected")}>{t("kosDisconnect")}</button>}</div>
+    </form>
+  );
+}
 function KosSet() {
   const { t, say, fail } = useSova(), [url, setUrl] = useState(""), [key, setKey] = useState(""), [has, setHas] = useState(false), [busy, setBusy] = useState(false), [ready, setReady] = useState(false);
   const load = () => api<{ url: string; hasKey: boolean }>("GET", "/settings/kos").then((r) => { setUrl(r.url); setHas(r.hasKey); setKey(""); setReady(true); }).catch(fail);

@@ -25,6 +25,9 @@ public static class Program
         b.Services.AddSingleton<Live>();
         b.Services.AddSingleton<Floor>();
         b.Services.AddSingleton<Kos>();
+        b.Services.AddSingleton<Detel>();
+        b.Services.AddHostedService(s => s.GetRequiredService<Detel>());
+        b.Services.AddHttpClient("detel", h => h.Timeout = TimeSpan.FromSeconds(20)).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false });
         b.Services.AddSingleton<Drawings>();
         b.Services.AddSingleton<Mcp>();
         b.Services.AddSingleton<Advice>();
@@ -99,6 +102,7 @@ public static class Program
             return Results.NoContent();
         });
         Kos.MapKos(app);
+        Detel.MapDetel(app);
         Find.MapFind(app);
         Drawings.MapDrawings(app);
         Admin.MapAdmin(app);

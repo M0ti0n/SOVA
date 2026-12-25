@@ -2,6 +2,10 @@
 
 ## Next build
 
+- **Unusable parts among the warnings.** SOVA can be connected with DETEL, the app at the machines (Nastavitve → Povezava z DETLOM). A part an operator
+  reported there as unusable shows in Opozorila with its order, drawing, reason, machine and sheet, until it is cut again. A click opens the drawing. A
+  connected AI sees them in `list_warnings`. SOVA only reads from DETEL
+
 ## SOVA 0.1.5 · 2026-12-25
 
 Fixes after an audit of the whole app:

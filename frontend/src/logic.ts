@@ -1,5 +1,5 @@
 // What the floor means: progress, what is complete, and what needs attention. Only reads the state.
-import type { Drawing, Item, Order, Person, Stage, State, Zone } from "./api";
+import type { Bad, Drawing, Item, Order, Person, Stage, State, Zone } from "./api";
 import type { T } from "./i18n";
 
 export const isPark = (k?: string) => k === "store" || k === "out";
@@ -154,6 +154,12 @@ export const nos = (l: Has[], max = 5) => { const d = l.flatMap((i) => i.drawing
 export interface Find { tone: "r" | "y" | "g"; title: string; text: string; zone?: number; item?: number; decide?: number; hw?: number }
 export function finds(t: T, s: State): Find[] {
   const F: Find[] = [];
+  const bad = new Map<string, Bad[]>();
+  for (const b of s.bad) { const k = `${b.order ?? ""}|${b.drawing}`; bad.set(k, [...(bad.get(k) ?? []), b]); }
+  for (const l of bad.values()) F.push({
+    tone: "r", title: t("w.bad", { o: l[0].order ?? l[0].orders.join(" / "), d: l[0].drawing }).trim(), item: l[0].item ?? undefined,
+    text: l.map((b) => t("w.badT", { p: b.pos ? `${b.pos}: ` : "", n: b.n, w: b.why, m: b.machine, s: b.sheet, x: b.mat, b: b.by, d: when(b.at) })).join(" "),
+  });
   for (const z of s.zones) {
     const all = inZone(s, z), st = stageOf(s, z.kind), open = all.filter((i) => !i.done[z.kind]), n = st?.whole ? groups(open).length : open.length, u = t(st?.whole ? "uSklop" : "uDrawing");
     if (z.stop) { F.push({ tone: "r", title: t("w.stop", { z: z.name }), text: t("w.stopT", { r: t(`st.${z.stop}` as "st.fault") + (z.note ? `: ${z.note}` : ""), n: all.length }), zone: z.id }); continue; }

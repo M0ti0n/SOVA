@@ -1,7 +1,7 @@
 # SOVA: rules for working on this repository
 
 - Read `docs/PLAN.md` first. When a decision is made, move it out of "Open questions" and write it down there.
-- SOVA only reads from KOS, GNEZDO and the orders folder with the drawings. Never add anything that writes to them.
+- SOVA only reads from KOS, GNEZDO, DETEL and the orders folder with the drawings. Never add anything that writes to them.
 - Keep the look of the family: Barlow fonts, GNEZDO's shell (top bar, left rail, docked panel) and icon style.
   SOVA's top bar is burnt orange (`#a8430f`).
 - Lead with progress (parts, drawings, sklopi, orders), not with dates. Rarely used settings go behind a … button.

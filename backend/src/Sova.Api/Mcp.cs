@@ -29,6 +29,8 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, ILogger<Mcp> log)
         - parts: sheet metal (laser or plasma), sawn (pipes, bars), hardware (bought; never holds a drawing back). A drawing is complete
           when its sheet metal and sawn parts are done; preassembly and welding need complete drawings.
         - the route is a suggestion and follows where the drawing really goes; only required stages must not be left out.
+        - "part to be cut again": an operator at the laser, the plasma or the press brake reported it as unusable (in DETEL, the app at the machines).
+          It stays until somebody nests it again and it is cut. When the order is not known, one_of_orders lists those that have the drawing.
         - "ready to move on" means done in its zone and waiting to be taken to the next stage.
         A person runs the floor; you only read and advise. You cannot move, start or confirm anything: say what you would do and why, and
         let the user do it in SOVA. propose_stages (offered only when an admin allows it) leaves a proposal that a person accepts or refuses.
@@ -40,7 +42,8 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, ILogger<Mcp> log)
         """;
 
     // ---- the floor as the web app sees it --------------------------------------------------------------------------
-    private sealed record Floor_(List<Stage_> Stages, List<Hall_> Halls, List<Zone_> Zones, List<Person_> People, List<Order_> Orders, List<Item_> Items, string Today);
+    private sealed record Floor_(List<Stage_> Stages, List<Hall_> Halls, List<Zone_> Zones, List<Person_> People, List<Order_> Orders, List<Item_> Items, string Today, List<Bad_>? Bad = null);
+    private sealed record Bad_(long Id, string? Order, string[] Orders, string Drawing, string Pos, int N, string Why, string Machine, string Sheet, string Mat, string By, DateTime At, long? Item);
     private sealed record Stage_(string Key, string Name, bool Whole, bool Ready, bool Must, string Rule);
     private sealed record Hall_(long Id, string Name);
     private sealed record Zone_(long Id, long HallId, string Kind, string Name, string? Stop, string? Note, int? Capacity);
@@ -142,6 +145,12 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, ILogger<Mcp> log)
                 what, severity = tone == 0 ? "problem" : tone == 1 ? "attention" : "info", detail, zone = z is null ? null : Where(z),
                 order = l?.FirstOrDefault() is { } i ? Order(i).Number : null, sklop = l?.FirstOrDefault()?.Sklop, drawings = l?.Select(x => x.D.No).Take(30).ToArray(),
             }));
+            foreach (var g in (f.Bad ?? []).GroupBy(b => (b.Order, b.Drawing)))
+                r.Add((0, new
+                {
+                    what = "part to be cut again", severity = "problem", detail = string.Join("; ", g.Select(b => $"{b.N} x {(b.Pos.Length > 0 ? b.Pos : b.Drawing)}: {b.Why} ({b.Machine}, sheet {b.Sheet}, {b.Mat}), reported by {b.By} {b.At:yyyy-MM-dd HH:mm} UTC")),
+                    order = g.Key.Order, one_of_orders = g.Key.Order is null && g.First().Orders.Length > 0 ? g.First().Orders : null, drawings = new[] { g.Key.Drawing },
+                }));
             foreach (var z in f.Zones)
             {
                 var all = In(z); var st = St(z.Kind); var open = all.Where(i => !i.Done.ContainsKey(z.Kind)).ToList();

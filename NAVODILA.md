@@ -262,7 +262,14 @@ samo še premikajo list.
 * **Opozorila** SOVA izračuna sproti: cona stoji ali je brez ljudi, ozko grlo ali prepolna, nekompletne risbe tam,
   kjer morajo biti kompletne, sklop v montaži, ki ni skupaj, preskočen korak, risbe brez kosovnice, risbe, ki stojijo, in
   risbe, pripravljene za naprej.
+* **Slab kos za ponovni razrez** pride iz DETLA: operater ob stroju je kos prijavil kot neuporaben. Opozorilo pove naročilo, risbo, razlog, stroj in
+  tablo ter ostane, dokler kos ni ponovno izrezan. Klik odpre risbo. Če je risba v več naročilih in program ne pove, za katero gre, so našteta vsa.
 * **Napredek:** vsak korak poti šteje enako, gnezdenje in razrez rasteta z vsakim končanim delom.
+
+## Povezava z DETLOM
+
+V DETLU odpri **Nastavitve → Povezave → Dostop za SOVO in AI** in naredi ključ z imenom SOVA. V SOVI odpri **Nastavitve → Povezava z DETLOM**, vpiši
+naslov DETLA in ključ ter klikni **Preveri in shrani**. SOVA iz DETLA samo bere, dvakrat na minuto.
 
 ## Povezava s KOS
 
