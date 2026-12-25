@@ -2,6 +2,10 @@
 
 ## Next build
 
+Nothing yet.
+
+## SOVA 0.1.7 · 2026-12-25
+
 - **Inventor drawings with several views are shown right.** Inventor puts all views of a sheet in the same place of the model; each window now shows only its own view,
   not all of them over each other. Also when something was drawn in the model with AutoCAD later. Such drawings open several times faster
 - The signs for a diameter (Ø), a square (□) and others from Inventor's symbol font are shown as signs, not as the letters n and o
