@@ -43,8 +43,9 @@ with section("which part is this?"):
         else: d = [(off(q, p["no"]), p) for p in PARTS]; lo = min(x for x, _ in d); want = [p for x, p in d if x <= allow and (lo > 0 or x == 0)]
         r = find(number=q0); same(f"by number {q0!r}", r["total"], len(want))
     nums = lambda s: [float(x.replace(",", ".")) for x in re.findall(r"\d+(?:[.,]\d+)?", s)]
+    # TEST FIX QA 2026-12-25: 759.2 - 730 is exactly 4 % of 730; in floats it came out a hair above, the app (decimal) counts it in
     def fits(sz, p):
-        dims = nums(p["size"]) + ([] if p["name"].startswith("PL") else nums(p["name"].split(", ")[0])); return any(all(abs(d - s) <= max(8, d * .04) for d, s in zip(c, sz)) for c in itertools.permutations(dims, len(sz))) if len(sz) <= len(dims) else False
+        dims = nums(p["size"]) + ([] if p["name"].startswith("PL") else nums(p["name"].split(", ")[0])); return any(all(abs(d - s) <= max(8, d * .04) + 1e-9 for d, s in zip(c, sz)) for c in itertools.permutations(dims, len(sz))) if len(sz) <= len(dims) else False
     for _ in range(40):
         p = R.choice(PARTS); d = [x for x in nums(p["size"]) if x > 0][:2]
         if not d: continue

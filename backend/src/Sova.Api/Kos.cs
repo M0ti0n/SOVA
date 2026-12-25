@@ -42,12 +42,13 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
             if (res.StatusCode == HttpStatusCode.NotFound) throw new Refused("kosOff");
             if (!res.IsSuccessStatusCode) throw new Refused("kosError", new { message = $"HTTP {(int)res.StatusCode}" });
             using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) throw new Refused("kosNotKos");
             if (doc.RootElement.TryGetProperty("error", out var e)) throw new Refused("kosError", new { message = S(e, "message") });
             var r = doc.RootElement.GetProperty("result");
             var text = r.GetProperty("content")[0].GetProperty("text").GetString() ?? "";
             if (r.TryGetProperty("isError", out var bad) && bad.ValueKind == JsonValueKind.True) throw new Refused("kosError", new { message = text });
             using var inner = JsonDocument.Parse(text);
-            return inner.RootElement.Clone();
+            return inner.RootElement.ValueKind == JsonValueKind.Object ? inner.RootElement.Clone() : throw new Refused("kosNotKos");
         }
         catch (HttpRequestException e) when (e.HttpRequestError == HttpRequestError.SecureConnectionError)
         {
@@ -63,10 +64,17 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException) { throw new Refused("kosNotKos"); }
     }
 
-    private static string S(JsonElement e, string n) => e.TryGetProperty(n, out var v) ? v.ValueKind switch { JsonValueKind.String => v.GetString()!.Trim(), JsonValueKind.Number => v.GetRawText(), _ => "" } : "";
+    private static string Short(string s) => s.Length > 60 ? s[..60] + "…" : s;
+    private static string S(JsonElement e, string n) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(n, out var v) ? v.ValueKind switch { JsonValueKind.String => Texts.Of(v).Trim(), JsonValueKind.Number => v.GetRawText(), _ => "" } : "";
     private static long? L(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var r) ? r : null;
-    private static decimal? D(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDecimal(out var r) ? r : null;
+    /// <summary>A number of pieces or a size. One that cannot be true is not guessed: the order is refused, saying where it is.</summary>
+    private static decimal? D(JsonElement e, string n, string drawing) => !e.TryGetProperty(n, out var v) || v.ValueKind != JsonValueKind.Number ? null
+        : v.TryGetDecimal(out var r) && Math.Abs(r) < Most ? r : throw new Refused("kosNumber", new { drawing, value = Short(v.GetRawText()) });
+    private const decimal Most = 1_000_000_000_000_000_000;
+    private static decimal Times(decimal a, decimal b, string drawing) => b == 0 || Math.Abs(a) < Most / Math.Abs(b) ? a * b : throw new Refused("kosNumber", new { drawing, value = $"{N(a)} × {N(b)}" });
     private static IEnumerable<JsonElement> List(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.Array ? v.EnumerateArray() : [];
+    /// <summary>The lines of an order or a BOM. One that is no line would mean a drawing or a part lost without a word.</summary>
+    private static List<JsonElement> Lines(JsonElement e, string n) => List(e, n).ToList() is var l && l.Find(x => x.ValueKind != JsonValueKind.Object) is { ValueKind: not JsonValueKind.Undefined } bad ? throw new Refused("kosAnswer", new { text = Short(bad.GetRawText()) }) : l;
 
     // ---- reading an order ----------------------------------------------------------------------------------------
     private sealed record Part(string Pos, char Kind, string Name, string Size, decimal Qty);
@@ -75,15 +83,15 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
 
     private static string N(decimal d) => d.ToString("0.##", CultureInfo.InvariantCulture);
 
-    private static Part ToPart(JsonElement l)
+    private static Part ToPart(JsonElement l, string drawing)
     {
         // KOS counts a material by its length (A), its area (B) or by the piece (C)
         var kind = S(l, "type") == "material" ? S(l, "kind") switch { "A" => 'S', "B" => 'L', "C" => 'H', _ => 'X' } : 'X';
-        decimal? len = D(l, "length_mm"), wid = D(l, "width_mm"), dia = D(l, "diameter_mm"), inner = D(l, "inner_diameter_mm");
+        decimal? len = D(l, "length_mm", drawing), wid = D(l, "width_mm", drawing), dia = D(l, "diameter_mm", drawing), inner = D(l, "inner_diameter_mm", drawing);
         var size = dia is > 0 ? "⌀" + N(dia.Value) + (inner is > 0 ? "/" + N(inner.Value) : "") : len is > 0 ? N(len.Value) + (wid is > 0 ? " × " + N(wid.Value) : "") : "";
         string name = S(l, "name"), mat = S(l, "mat");
         if (mat.Length > 0 && !name.Contains(mat, StringComparison.OrdinalIgnoreCase)) name = name.Length > 0 ? $"{name}, {mat}" : mat;
-        return new Part(S(l, "pos"), kind, name, size, D(l, "qty") ?? 1);
+        return new Part(S(l, "pos"), kind, name, size, D(l, "qty", drawing) ?? 1);
     }
 
     private async Task<Order> Read(long kosId, CancellationToken ct)
@@ -92,15 +100,18 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
         var o = await Call(k, "get_order", new { id = kosId }, ct);
         var boms = new Dictionary<long, JsonElement>();
         var sklopi = new List<(string, List<Drawing>)>();
-        foreach (var name in List(o, "sklopi").Where(s => s.ValueKind == JsonValueKind.String).Select(s => s.GetString()!.Trim())) sklopi.Add((name, []));
-        foreach (var line in List(o, "lines"))
+        foreach (var name in List(o, "sklopi").Where(s => s.ValueKind == JsonValueKind.String).Select(s => Texts.Of(s).Trim())) sklopi.Add((name, []));
+        var steps = 0;
+        foreach (var line in Lines(o, "lines"))
         {
             var sk = S(line, "sklop");
             var i = sklopi.FindIndex(s => s.Item1 == sk);
             if (i < 0) { sklopi.Add((sk, [])); i = sklopi.Count - 1; }
-            await Add(sklopi[i].Item2, L(line, "artikel_id"), First(S(line, "drawing_no"), S(line, "artikel_no"), S(line, "name")), S(line, "name"), D(line, "qty") ?? 1, "", []);
+            var no = First(S(line, "drawing_no"), S(line, "artikel_no"), S(line, "name"));
+            await Add(sklopi[i].Item2, L(line, "artikel_id"), no, S(line, "name"), D(line, "qty", no) ?? 1, "", []);
         }
         sklopi.RemoveAll(s => s.Item2.Count == 0);
+        foreach (var d in sklopi.SelectMany(s => s.Item2)) foreach (var p in d.Parts) Times(p.Qty, d.Qty, d.No);
         return new Order(kosId, S(o, "number"), S(o, "name"), S(o, "customer"), S(o, "url"), sklopi);
 
         static string First(params string[] v) => v.FirstOrDefault(x => x.Length > 0) ?? "?";
@@ -108,7 +119,9 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
         // a drawing and, below it, the drawings of its sub-assemblies; the same drawing twice in a sklop counts together
         async Task Add(List<Drawing> to, long? id, string no, string name, decimal qty, string parent, long[] path)
         {
-            if (id is { } a && (path.Contains(a) || path.Length > 8)) return;   // a drawing inside itself
+            if (id is { } a && path.Contains(a)) return;   // a drawing inside itself
+            // as deep as it goes; a BOM that never ends is refused, not cut off
+            if (++steps > 50_000) throw new Refused("kosEndless", new { drawing = no });
             var d = to.Find(x => id is not null ? x.KosId == id : x.KosId is null && x.No == no);
             if (d is null) to.Add(d = new Drawing { KosId = id, No = no, Name = name, Url = "", Parent = parent });
             d.Qty += qty;
@@ -116,12 +129,12 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
             if (!boms.TryGetValue(id.Value, out var b)) boms[id.Value] = b = await Call(k, "get_artikel", new { id = id.Value }, ct);
             d.Url = S(b, "url");
             if (d.Name.Length == 0) d.Name = S(b, "name");
-            var lines = List(b, "lines").ToList();
+            var lines = Lines(b, "lines");
             d.HasBom = lines.Count > 0;
-            d.Parts = [.. lines.Where(l => S(l, "type") != "sub-assembly").Select(ToPart).Where(p => p.Name.Length > 0 || p.Pos.Length > 0)];
+            d.Parts = [.. lines.Where(l => S(l, "type") != "sub-assembly").Select(l => ToPart(l, d.No)).Where(p => p.Name.Length > 0 || p.Pos.Length > 0)];
             d.HasSub = lines.Any(l => S(l, "type") == "sub-assembly");
             foreach (var l in lines.Where(l => S(l, "type") == "sub-assembly"))
-                await Add(to, L(l, "artikel_id"), First(S(l, "drawing_no"), S(l, "artikel_no"), S(l, "name")), S(l, "name"), qty * (D(l, "qty") ?? 1), d.No, [.. path, id.Value]);
+                await Add(to, L(l, "artikel_id"), First(S(l, "drawing_no"), S(l, "artikel_no"), S(l, "name")), S(l, "name"), Times(qty, D(l, "qty", d.No) ?? 1, d.No), d.No, [.. path, id.Value]);
         }
     }
 
@@ -144,7 +157,7 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
             kosId, o.Number, o.Name, o.Customer, Colors[n % Colors.Length], o.Url);
         var sort = 0;
         var stages = await Floor.StagesAsync(c);
-        foreach (var (sklop, drawings) in o.Sklopi) { for (var n1 = 0; n1 < drawings.Count; n1++) await NewDrawing(c, stages, id, sklop, drawings[n1], Route(stages, drawings[n1], "open"), sort * 1000 + n1); sort++; }
+        foreach (var (sklop, drawings) in o.Sklopi) { for (var n1 = 0; n1 < drawings.Count; n1++) await NewDrawing(c, stages, id, sklop, drawings[n1], Route(stages, drawings[n1], "open"), sort++, n1); }
         await Log(c, who, "order.add", id, new { order = o.Number, drawings = o.Sklopi.Sum(s => s.Drawings.Count) });
         await tx.CommitAsync(ct);
         live.Bump();
@@ -152,11 +165,11 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
     }
 
     /// <summary>Every drawing is on its way by itself; the sklop only groups them.</summary>
-    private static async Task NewDrawing(NpgsqlConnection c, List<Floor.Stage> stages, long ordId, string sklop, Drawing d, string[] route, int sort)
+    private static async Task NewDrawing(NpgsqlConnection c, List<Floor.Stage> stages, long ordId, string sklop, Drawing d, string[] route, int sort, int nr)
     {
         var item = await c.One<long>("INSERT INTO item (ord_id, sklop, route, sort) VALUES ($1, $2, $3, $4) RETURNING id", ordId, sklop, route, sort);
         var id = await c.One<long>("INSERT INTO drawing (item_id, kos_id, no, name, qty, parent, has_bom, single, url, sort) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id",
-            item, d.KosId, d.No, d.Name, d.Qty, d.Parent, d.HasBom, Single(d), d.Url, sort % 1000);
+            item, d.KosId, d.No, d.Name, d.Qty, d.Parent, d.HasBom, Single(d), d.Url, nr);
         var n = 0;
         foreach (var p in d.Parts) await NewPart(c, id, p, p.Qty * d.Qty, n++);
         await c.Exec("UPDATE drawing SET sign = sign_of(id) WHERE id = $1", id);
@@ -188,31 +201,36 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
         var delivery = await c.One<string>("SELECT delivery FROM ord WHERE id = $1", ordId) ?? "open";
         await c.Exec("UPDATE ord SET number = $2, name = $3, customer = $4, url = $5, synced_at = now() WHERE id = $1", ordId, o.Number, o.Name, o.Customer, o.Url);
         var stages = await Floor.StagesAsync(c);
-        var old = await c.Rows("SELECT d.id, i.sklop, d.kos_id, d.no, i.id FROM drawing d JOIN item i ON i.id = d.item_id WHERE i.ord_id = $1",
+        var old = await c.Rows("SELECT d.id, i.sklop, d.kos_id, d.no, i.id FROM drawing d JOIN item i ON i.id = d.item_id WHERE i.ord_id = $1 ORDER BY i.sort, i.id",
             r => (Id: r.GetInt64(0), Sklop: r.GetString(1), Kos: r.Long(2), No: r.GetString(3), Item: r.GetInt64(4)), ordId);
         var oldParts = (await c.Rows("SELECT p.id, p.drawing_id, p.pos, p.name, p.size, p.qty FROM part p JOIN drawing d ON d.id = p.drawing_id JOIN item i ON i.id = d.item_id WHERE i.ord_id = $1 ORDER BY p.sort, p.id",
             r => new OldPart(r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetDecimal(5)), ordId)).ToLookup(p => p.Drawing);
+        // Which drawing here is which one in KOS. First those in the same sklop; then those KOS moved to another sklop, or whose sklop has another
+        // name now: they stay where they are on the floor, with all that is done. A number counts when the artikel was made anew in KOS.
         var kept = new HashSet<long>();
+        var known = new Dictionary<Drawing, (long Id, string Sklop, long? Kos, string No, long Item)>();
+        foreach (var (same, byNo) in new[] { (true, false), (false, false), (true, true), (false, true) })
+            foreach (var (sklop, drawings) in o.Sklopi)
+                foreach (var d in drawings.Where(d => !known.ContainsKey(d)))
+                    if (old.Find(x => !kept.Contains(x.Id) && (!same || x.Sklop == sklop) && (byNo || d.KosId is null ? x.No == d.No : x.Kos == d.KosId)) is { Id: > 0 } x) { known[d] = x; kept.Add(x.Id); }
         var sort = 0;
         foreach (var (sklop, drawings) in o.Sklopi)
         {
             for (var n = 0; n < drawings.Count; n++)
             {
                 var d = drawings[n];
-                var was = old.Find(x => x.Sklop == sklop && !kept.Contains(x.Id) && (d.KosId is not null ? x.Kos == d.KosId : x.No == d.No));
-                if (was.Id == 0) { await NewDrawing(c, stages, ordId, sklop, d, Route(stages, d, delivery), sort * 1000 + n); added++; continue; }
-                kept.Add(was.Id);
-                await c.Exec("UPDATE drawing SET no = $2, name = $3, qty = $4, parent = $5, has_bom = $6, url = $7, sort = $8, single = $9 WHERE id = $1", was.Id, d.No, d.Name, d.Qty, d.Parent, d.HasBom, d.Url, n, Single(d));
-                await c.Exec("UPDATE item SET sort = $2 WHERE id = $1", was.Item, sort * 1000 + n);
-                if (!await Parts(was.Id, d)) continue;
-                changed++;
+                if (!known.TryGetValue(d, out var was)) { await NewDrawing(c, stages, ordId, sklop, d, Route(stages, d, delivery), sort++, n); added++; continue; }
+                await c.Exec("UPDATE drawing SET no = $2, name = $3, qty = $4, parent = $5, has_bom = $6, url = $7, sort = $8, single = $9, kos_id = $10 WHERE id = $1", was.Id, d.No, d.Name, d.Qty, d.Parent, d.HasBom, d.Url, n, Single(d), d.KosId);
+                await c.Exec("UPDATE item SET sort = $2, sklop = $3 WHERE id = $1", was.Item, sort++, sklop);
+                var parts = await Parts(was.Id, d);
+                if (parts || was.Sklop != sklop) changed++;
+                if (!parts) continue;
                 // made of something else now: what was suggested for it no longer counts
                 await c.Exec("UPDATE drawing SET sign = sign_of(id) WHERE id = $1", was.Id);
                 await c.Exec("DELETE FROM advice WHERE drawing_id = $1", was.Id);
                 if (await c.One<bool>("SELECT zone_id IS NULL AND done = '{}' FROM item WHERE id = $1", was.Item))
                     await c.Exec("UPDATE item SET route = $2 WHERE id = $1", was.Item, await Advice.FromPast(c, stages, was.Id, Route(stages, d, delivery)));
             }
-            sort++;
         }
         foreach (var x in old.Where(x => !kept.Contains(x.Id)))
         {
@@ -222,12 +240,7 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
             removed++;
         }
         await c.Exec("DELETE FROM item i WHERE ord_id = $1 AND NOT EXISTS (SELECT 1 FROM drawing d WHERE d.item_id = i.id)", ordId);
-        // cutting and sawing are open again when their parts are, until the drawing is somewhere that needs it complete
-        foreach (var stage in new[] { "cut", "saw" })
-            await c.Exec("""
-                UPDATE item i SET done = i.done - $2 FROM item j JOIN drawing d ON d.item_id = j.id LEFT JOIN zone z ON z.id = j.zone_id LEFT JOIN stage s ON s.key = z.kind
-                WHERE j.id = i.id AND i.ord_id = $1 AND i.done ? $2 AND (z.kind IS NULL OR NOT s.ready) AND NOT d.confirmed AND parts_open(d.id, i.route, $2)
-                """, ordId, stage);
+        await Floor.Reopen(c, [.. await c.Rows("SELECT id FROM item WHERE ord_id = $1", r => r.GetInt64(0), ordId)]);
         await Log(c, who, "order.refresh", ordId, new { order = o.Number, added, removed, changed });
         await tx.CommitAsync(ct);
         live.Bump();

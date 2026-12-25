@@ -104,7 +104,8 @@ public static class Program
         Admin.MapAdmin(app);
         Advice.MapAdvice(app);
         Mcp.MapMcp(app);
-        app.Map("/api/{**rest}", () => { throw new Refused("notFound", null, 404); });
+        // a call with something other than JSON ends here too: a form of another site, for example
+        app.Map("/api/{**rest}", (HttpContext x) => { throw x.Request.ContentType is not null && !x.Request.HasJsonContentType() ? new Refused("badRequest", null, 415) : new Refused("notFound", null, 404); });
         app.MapFallbackToFile("index.html");
         await app.RunAsync();
     }

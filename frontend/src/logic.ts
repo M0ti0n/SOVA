@@ -25,6 +25,10 @@ export const zoneName = (s: State, z: Zone) => (s.halls.length > 1 ? `${z.name} 
 export const zoneOf = (s: State, i: { zoneId: number | null }) => s.zones.find((z) => z.id === i.zoneId);
 export const orderOf = (s: State, i: { ordId: number }) => s.orders.find((o) => o.id === i.ordId)!;
 export const itemsOf = (s: State, o: Order) => s.items.filter((i) => i.ordId === o.id);
+/** As people type it on a tablet: small letters, and č, š, ž, ć, đ the same as c, s, z, d. */
+export const fold = (x: string) => x.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/đ/g, "d");
+/** Every word is somewhere in the text, in any order. */
+export const hasWords = (text: string, q: string) => { const x = fold(text); return fold(q).split(/\s+/).every((w) => x.includes(w)); };
 export const itemName = (t: T, i: { sklop: string }) => i.sklop || t("noSklop");
 
 /** The drawings of one sklop that are in the same place: one card on the floor. In storage each location has its own. */

@@ -3,14 +3,14 @@ import { Card, Prio, Progress, Who } from "./Bits";
 import { useSova } from "./ctx";
 import { Icon } from "./icons";
 import { ProposalsDialog, AddOrderDialog, DrawingDialog, OrderDialog } from "./Dialogs";
-import { counts, groups, itemName, itemsOf, orderProgress, zoneName, zoneOf, type Find } from "./logic";
+import { counts, groups, hasWords, itemName, itemsOf, orderProgress, zoneName, zoneOf, type Find } from "./logic";
 
 export function OrdersPanel() {
   const { t, s, can, open, me, tree } = useSova(), [q0, setQ] = useState(""), [shown, setShown] = useState<number[]>([]);
-  const q = q0.trim().toLowerCase(), digits = q.replace(/[\s_.\-/]/g, "");
+  const q = q0.trim(), digits = q.toLowerCase().replace(/[\s_.\-/]/g, "");
   const drawings = digits.length < 3 ? [] : s.items.flatMap((i) => i.drawings.filter((d) => d.no.toLowerCase().replace(/[\s_.\-/]/g, "").includes(digits)).map((d) => ({ i, d })));
   const list = s.orders.map((o) => {
-    const all = itemsOf(s, o), hit = `${o.number} ${o.name} ${o.customer}`.toLowerCase().includes(q) ? all : all.filter((i) => itemName(t, i).toLowerCase().includes(q));
+    const all = itemsOf(s, o), name = `${o.number} ${o.name} ${o.customer}`, hit = hasWords(name, q) ? all : all.filter((i) => hasWords(`${name} ${itemName(t, i)}`, q));
     return { o, all, hit };
   }).filter((x) => !q || x.hit.length);
   return (

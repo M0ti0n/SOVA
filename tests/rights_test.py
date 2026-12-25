@@ -44,10 +44,13 @@ with section("nonsense"):
         if m in ("GET", "DELETE") or p in ("/api/auth/signout", "/api/admin/backups"): continue
         fails = []
         for b in bad:
+            # TEST FIX QA 2026-12-25: a nonsense body to /api/auth/password can set Admin's password (Admin has none), so the
+            # next User("Admin") could not sign in and the rest of the suite fell over; take the password off again first
+            if p == "/api/auth/password": sql("UPDATE app_user SET password_hash = NULL WHERE lower(name) = 'admin'")
             c, t = User("Admin").raw(m, real(p), b)
             if c >= 500: fails.append((b[:60], c, t[:160]))
         check(f"{m} {p}: nonsense is refused, the server does not fail", not fails, fails[:3])
-        if p == "/api/auth/password": who[ADMIN] = a = User("Admin")
+        if p == "/api/auth/password": sql("UPDATE app_user SET password_hash = NULL WHERE lower(name) = 'admin'"); who[ADMIN] = a = User("Admin")
     for m, p, need, _ in CALLS:
         if m != "GET" or p == "/api/live": continue
         fails = [(x, c) for x in ("0", "99999999999999999999", "abc", "%00", "..%2f..%2fetc%2fpasswd", "1%27%20OR%201=1") for c, _ in [a.raw("GET", real(p, x) + ("" if "{" in p else f"?q={x}&ord={x}&items={x}&before={x}&name={x}"))] if c >= 500]; check(f"GET {p}: odd addresses do not make the server fail", not fails, fails)

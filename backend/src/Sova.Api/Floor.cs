@@ -59,20 +59,22 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         public string? Text(string n, int max = 200)
         {
             if (!Get(n, out var v) || v.ValueKind != JsonValueKind.String) return null;
-            var s = v.GetString()!.Trim();
+            var s = Texts.Plain(v).Trim();
             return s.Length == 0 ? null : s.Length <= max ? s : throw new Refused("tooLong", new { max });
         }
         public double Num(string n, double min, double max) => Get(n, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) && double.IsFinite(d)
             ? Math.Clamp(Math.Round(d, 2), min, max) : throw new Refused("badRequest", new { field = n });
         public DateOnly? Date(string n) => Text(n) is not { } s ? null
             : DateOnly.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : throw new Refused("badDate");
+        /// <summary>Numbers of rows, each once.</summary>
+        public long[] Ids(string n) => [.. List(n, e => e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out var v) ? v : throw new Refused("badRequest", new { field = n })).Distinct()];
         public string OneOf(string n, params string[] ok) => Text(n) is { } s && ok.Contains(s) ? s : throw new Refused("badRequest", new { field = n });
         public List<T> List<T>(string n, Func<JsonElement, T> f) => Get(n, out var v) && v.ValueKind == JsonValueKind.Array ? [.. v.EnumerateArray().Select(f)] : throw new Refused("badRequest", new { field = n });
     }
 
     public Task Do(Who who, JsonElement p)
     {
-        var act = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("act", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString()! : "";
+        var act = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("act", out var a) && a.ValueKind == JsonValueKind.String ? Texts.Plain(a) : "";
         Func<Act, Task> f = act switch
         {
             "hall.add" => HallAdd, "hall.set" => HallSet, "hall.delete" => HallDelete,
@@ -96,6 +98,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         await c.Exec("SELECT set_config('sova.event', $1, true)", e.ToString(CultureInfo.InvariantCulture));
         var x = new Act(c, p, who) { Stages = await StagesAsync(c) };
         await f(x);
+        if (x.Items.Length > 0) await Reopen(c, x.Items);
         if (!await c.One<bool>("SELECT EXISTS (SELECT 1 FROM change WHERE event_id = $1)", e)) return;   // nothing changed: no event either
         await c.Exec("UPDATE event SET ord_id = $2, items = $3, args = $4 WHERE id = $1", e, x.OrdId, x.Items, Json.Of(x.Args));
         await tx.CommitAsync();
@@ -114,7 +117,9 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         var e = (await c.Rows("SELECT id, act, args::text, ord_id, items FROM event WHERE user_id = $1 AND undoable AND NOT undone ORDER BY id DESC LIMIT 1",
             r => (Id: r.GetInt64(0), Act: r.GetString(1), Args: r.GetString(2), Ord: r.Long(3), Items: r.GetFieldValue<long[]>(4)), who.Id)).FirstOrDefault();
         if (e.Id == 0) throw new Refused("nothingToUndo");
-        if (!await c.One<bool>("SELECT undo_event($1)", e.Id)) throw new Refused("changedSince");
+        // an order that was taken off and has been added again is here once already: then there is nothing to bring back
+        try { if (!await c.One<bool>("SELECT undo_event($1)", e.Id)) throw new Refused("changedSince"); }
+        catch (PostgresException x) when (x.SqlState is PostgresErrorCodes.UniqueViolation or PostgresErrorCodes.ForeignKeyViolation) { throw new Refused("changedSince"); }
         await c.Exec("INSERT INTO event (user_id, user_name, act, ord_id, items, args, undoable) VALUES ($1, $2, 'undo', $3, $4, $5, false)",
             who.Id, who.Name, e.Ord, e.Items, new Json($$"""{"act":{{JsonSerializer.Serialize(e.Act)}},"args":{{e.Args}}}"""));
         try { await tx.CommitAsync(); }
@@ -203,7 +208,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         var z = await GetZone(a, a.Long("id"));
         var n = await a.C.One<long>("SELECT count(*) FROM item i JOIN ord o ON o.id = i.ord_id WHERE i.zone_id = $1 AND NOT o.archived", z.Id);
         if (n > 0) throw new Refused("zoneNotEmpty", new { zone = z.Name, n });
-        await a.C.Exec("UPDATE item SET zone_id = NULL WHERE zone_id = $1", z.Id);   // of archived orders
+        await a.C.Exec("UPDATE item SET zone_id = NULL, state = 'wait', location = '' WHERE zone_id = $1", z.Id);   // of archived orders
         await a.C.Exec("UPDATE person SET zone_id = NULL WHERE zone_id = $1", z.Id);
         await a.C.Exec("DELETE FROM zone WHERE id = $1", z.Id);
         a.Args["zone"] = z.Name;
@@ -279,7 +284,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
 
     private static async Task Sort(Act a, List<long> ids)
     {
-        for (var n = 0; n < ids.Count; n++) await a.C.Exec("UPDATE stage SET sort = $2 WHERE id = $1", ids[n], n + 1);
+        for (var n = 0; n < ids.Count; n++) await a.C.Exec("UPDATE stage SET sort = $2 WHERE id = $1 AND sort <> $2", ids[n], n + 1);
     }
 
     private static async Task StageSet(Act a)
@@ -310,6 +315,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         if (zones.Count > 0) throw new Refused("stageInUse", new { stage = s.Name, zones = string.Join(", ", zones) });
         await a.C.Exec("UPDATE item SET route = array_remove(route, $1), done = done - $1 WHERE $1 = ANY(route)", s.Key);
         await a.C.Exec("DELETE FROM stage WHERE id = $1", s.Id);
+        await Sort(a, [.. a.Stages.Where(x => x.Id != s.Id).Select(x => x.Id)]);
         a.Args["stage"] = s.Name;
     }
 
@@ -351,7 +357,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
     /// <summary>The drawings an act is about: "ids", all of one order.</summary>
     private static async Task<List<Item>> GetItems(Act a, params long[] these)
     {
-        var ids = these.Length > 0 ? these : a.List("ids", e => e.TryGetInt64(out var v) ? v : 0).Distinct().ToArray();
+        var ids = these.Length > 0 ? these : a.Ids("ids");
         var l = await Read(a, ids);
         if (l.Count == 0 || l.Count != ids.Length) throw new Refused("notFound", null, 404);
         if (l.Any(i => i.OrdId != l[0].OrdId)) throw new Refused("badRequest", new { field = "ids" });
@@ -378,11 +384,16 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         // not needed here at all: off the route, instead of skipped
         if (a.Has("drop"))
         {
-            var drop = a.List("drop", e => e.ValueKind == JsonValueKind.String ? e.GetString()! : "").Where(x => x != z?.Kind).ToList();
+            var drop = a.List("drop", e => e.ValueKind == JsonValueKind.String ? Texts.Plain(e) : "").Where(x => x != z?.Kind).ToList();
             foreach (var i in l) { i.Route.RemoveAll(drop.Contains); foreach (var x in drop) i.Done.Remove(x); await Save(a, i); }
             a.Args["dropped"] = Names(drop.Select(x => a.Stages.Find(y => y.Key == x)?.Name));
         }
-        if (a.Flag("confirm")) foreach (var i in l) if (i.Kind is { } k && i.Route.Contains(k) && i.Done.TryAdd(k, DateTime.UtcNow)) { a.Args["confirmed"] = k; await Save(a, i); }
+        if (a.Flag("confirm"))
+        {
+            var here = l.Where(i => i.Kind is { } k && i.Route.Contains(k)).ToList();
+            await PartsOf(a, [.. here.Where(i => i.Kind is "cut" or "saw" && !i.Done.ContainsKey(i.Kind)).Select(i => (i, i.Kind!))]);   // the same as confirming it there
+            foreach (var i in here) if (i.Done.TryAdd(i.Kind!, DateTime.UtcNow)) { a.Args["confirmed"] = i.Kind; await Save(a, i); }
+        }
         // assembled here or not: said now, or decided by taking it to the assembly
         var decide = a.Text("delivery") is not null ? a.OneOf("delivery", "asm", "weld") : z?.Kind == "post" && l[0].Delivery == "open" ? "asm" : null;
         if (decide is not null) { await SetDelivery(a, l[0].OrdId, decide); l = await Read(a, [.. l.Select(i => i.Id)]); }
@@ -419,7 +430,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         var on = there >= 0 ? there > at : k is null || i.Done.ContainsKey(k) || Nr(to) > Nr(k);
         if (!on)
         {
-            if (there < 0) { Insert(i.Route, to, a.Stages); if (i.Route.IndexOf(to) > i.Route.IndexOf(k!)) { i.Route.Remove(to); i.Route.Insert(i.Route.IndexOf(k!), to); } }
+            if (there < 0) { Insert(i.Route, to, a.Stages); if (at >= 0 && i.Route.IndexOf(to) > i.Route.IndexOf(k!)) { i.Route.Remove(to); i.Route.Insert(i.Route.IndexOf(k!), to); } }
             return;
         }
         if (k is not null && at >= 0 && Free(k)) i.Done.TryAdd(k, DateTime.UtcNow);
@@ -436,7 +447,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
     /// <summary>Taken or not, for some drawings at once.</summary>
     private static async Task AdviceUse(Act a, bool take)
     {
-        var ids = a.List("ids", e => e.TryGetInt64(out var v) ? v : 0).Distinct().ToArray();
+        var ids = a.Ids("ids");
         var l = await a.C.Rows("SELECT v.id, d.item_id, v.add_, v.remove_ FROM advice v JOIN drawing d ON d.id = v.drawing_id WHERE v.source = 'ai' AND v.state = 'new' AND d.id = ANY($1)",
             r => (Id: r.GetInt64(0), Item: r.GetInt64(1), Add: r.GetFieldValue<string[]>(2), Remove: r.GetFieldValue<string[]>(3)), ids);
         if (l.Count == 0) throw new Refused("notFound", null, 404);
@@ -513,7 +524,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
     private static async Task ItemRoute(Act a)
     {
         var l = await GetItems(a);
-        var r = a.List("route", e => e.ValueKind == JsonValueKind.String ? e.GetString()! : "").Distinct().ToList();
+        var r = a.List("route", e => e.ValueKind == JsonValueKind.String ? Texts.Plain(e) : "").Distinct().ToList();
         if (r.Count == 0 || r.Any(s => a.Stages.All(x => x.Key != s))) throw new Refused("badRequest", new { field = "route" });
         if (l.Any(i => i.Kind is { } k && !Park(k) && !r.Contains(k))) throw new Refused("routeNeedsCurrent");
         foreach (var i in l)
@@ -582,7 +593,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
 
     private static async Task PartsDone(Act a)
     {
-        var ids = a.List("ids", e => e.TryGetInt64(out var v) ? v : 0).ToArray();
+        var ids = a.Ids("ids");
         var on = a.Flag("done");
         var ds = await a.C.Rows("SELECT DISTINCT drawing_id FROM part WHERE id = ANY($1)", r => r.GetInt64(0), ids);
         if (ds.Count != 1) throw new Refused("notFound", null, 404);
@@ -616,6 +627,17 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         await AfterParts(a, i);
     }
 
+    /// <summary>Cutting and sawing are open again when a part of theirs is, wherever the drawing is now; only in a stage that needs it complete it
+    /// keeps them done, and is shown there as not complete.</summary>
+    public static async Task Reopen(NpgsqlConnection c, long[] items)
+    {
+        foreach (var stage in new[] { "cut", "saw" })
+            await c.Exec("""
+                UPDATE item i SET done = i.done - $2 FROM item j JOIN drawing d ON d.item_id = j.id LEFT JOIN zone z ON z.id = j.zone_id LEFT JOIN stage s ON s.key = z.kind
+                WHERE j.id = i.id AND i.id = ANY($1) AND i.done ? $2 AND NOT coalesce(s.ready, false) AND NOT d.confirmed AND parts_open(d.id, i.route, $2)
+                """, items, stage);
+    }
+
     /// <summary>Cutting and sawing are done when their parts are; they open again when a part is taken back, until the drawing is
     /// somewhere that needs it complete.</summary>
     private static async Task AfterParts(Act a, Item i)
@@ -626,7 +648,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
             if (!i.Route.Contains(s)) continue;
             var ok = await a.C.One<bool>("SELECT bool_and(d.confirmed OR (d.has_bom AND NOT parts_open(d.id, $2, $3))) FROM drawing d WHERE d.item_id = $1", i.Id, i.Route.ToArray(), s);
             if (ok) { changed |= i.Done.TryAdd(s, DateTime.UtcNow); if (s == "cut" && i.Route.Contains("nest")) changed |= i.Done.TryAdd("nest", DateTime.UtcNow); }
-            else if (i.Kind is null || a.Stages.Find(x => x.Key == i.Kind) is { Ready: false }) changed |= i.Done.Remove(s);
+            else if (a.Stages.Find(x => x.Key == i.Kind) is not { Ready: true }) changed |= i.Done.Remove(s);
         }
         if (changed) await Save(a, i);
     }

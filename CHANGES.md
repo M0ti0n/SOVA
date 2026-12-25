@@ -2,7 +2,23 @@
 
 ## Next build
 
-- For developers: a test harness for the whole app with one command and a report (`tests/all.py`, see `tests/README.md`). The app is unchanged
+Fixes after an audit of the whole app:
+
+- **Refresh from KOS keeps the work.** When a sklop is renamed in KOS, a drawing is put into another sklop, or its artikel is made anew, the drawing
+  stays in its zone with its done stages and parts. Before, it came back as new and the work was lost
+- Sub-assemblies come in to any depth; before, everything below the ninth level was left out without a word. A BOM that never ends is refused
+- When KOS answers with something that is no order, or with a number that cannot be true, SOVA says what and at which drawing
+- A part taken back opens cutting or sawing again also when the drawing is in storage or outside, and when it leaves a stage that needs it complete
+- "Confirm and move" cannot confirm cutting while parts are open, also not through the API
+- Taking back "remove from the floor" after the order was added again is refused with the reason, not with "the database does not answer"
+- A zone that is deleted no longer leaves drawings of removed orders "in work" nowhere; moving a drawing back whose stage is not on its route works
+- Search in the order list: without č, š, ž, and several words in any order. The AI access does the same
+- The AI access no longer lists drawings as standing still in a zone that is stopped
+- On a phone or a tablet everything is large enough for a finger, also without the large buttons
+- In the view of all buildings the names of the zones are readable, upright when the zone is narrow. In Potek each place is on one line; long
+  numbers stay inside their warning
+- Nonsense sent to the server is refused instead of ending in an error; passwords with characters nobody can type are refused
+- For developers: a test harness for the whole app with one command and a report (`tests/all.py`, see `tests/README.md`)
 
 ## SOVA 0.1.4 · 2026-12-24
 

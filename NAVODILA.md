@@ -43,13 +43,14 @@ Vidijo jo samo skrbniki.
   podsestavi in dele. V KOS nikoli ničesar ne spremeni.
 * Klik na naročilo pokaže vse njegove sklope in kje so.
 * Iskanje najde naročilo, sklop ali risbo. Številko risbe lahko vpišeš po delih; presledki, pike in vezaji niso pomembni.
+  Pišeš lahko brez č, š in ž ter več besed v poljubnem vrstnem redu (»stroj 0668«).
 * Gumb **…** ob naročilu odpre njegove nastavitve:
   * **Prioriteta** od 1 do 5 (5 je prva). Po njej so razvrščena naročila in kartice v conah.
   * **Ko bo zvarjeno:** sestavi tukaj, odpremi kot varjene dele ali še ni odločeno. Velja za celo naročilo in jo lahko
     kadarkoli spremeniš.
   * **Opozarjaj na vijake in opremo**, če se naročilo sestavlja tukaj. To je samo opomnik.
   * **Osveži iz KOS**, ko se naročilo v KOS spremeni. Kar je potrjeno, ostane potrjeno. Če je kosov dela več kot prej, je
-    del spet odprt.
+    del spet odprt. Če v KOS preimenuješ sklop ali risbo prestaviš v drug sklop, risba ostane v svoji coni z vsem, kar je narejeno.
   * **Odstrani iz hale**, ko je naročilo končano. V bazi ostane.
 
 ## Hala
@@ -200,7 +201,7 @@ Pomočnik AI zgoraj dela sam v ozadju. **AI dostop** je za drugo smer: AI progra
 ali program za lokalne modele), se poveže na SOVO in odgovarja na vprašanja: »Kaj danes stoji?«, »Kje je risba 1606-10-02?«,
 »Kaj lahko začne na varjenju?«. Deluje enako kot v KOS, zato lahko isti program vidi oba.
 
-**AI samo bere.** Ima 8 orodij: naročila, naročilo, risba, iskanje, vsa hala, cona, opozorila in zgodovina. Ničesar ne premakne,
+**AI samo bere.** Ima 9 orodij: naročila, naročilo, risba, iskanje, kateri del je to, vsa hala, cona, opozorila in zgodovina. Ničesar ne premakne,
 ne začne in ne potrdi. Če skrbnik obkljuka **AI sme predlagati korake**, dobi še eno: predlog korakov za risbo, ki ga nekdo
 sprejme ali zavrne (Predlogi AI).
 

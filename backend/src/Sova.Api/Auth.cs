@@ -81,7 +81,7 @@ public static class Auth
     ], Scheme)), new AuthenticationProperties { IsPersistent = true });
 
     private static async Task<U?> Find(NpgsqlConnection c, int id) => (await c.Rows($"SELECT {Cols} FROM app_user WHERE id = $1", Map, id)).FirstOrDefault();
-    private static string Clean(string? n) => n?.Trim() is { Length: > 0 and <= 60 } t ? t : throw new Refused("nameNeeded");
+    private static string Clean(string? n) => Texts.Plain(n ?? "").Trim() is { Length: > 0 and <= 60 } t ? t : throw new Refused("nameNeeded");
     private static string Role(string? r) => Roles.Contains(r) ? r! : throw new Refused("badRole");
 
     public record SignInRequest(string? Name, string? Password);
@@ -194,6 +194,7 @@ public static class Passwords
 
     public static string Hash(string password)
     {
+        if (password.Any(char.IsControl)) throw new Refused("badPassword");   // nobody could type it again
         var salt = RandomNumberGenerator.GetBytes(16);
         return $"pbkdf2-sha256${Iterations}${Convert.ToBase64String(salt)}${Convert.ToBase64String(Rfc2898DeriveBytes.Pbkdf2(password, salt, Iterations, HashAlgorithmName.SHA256, 32))}";
     }

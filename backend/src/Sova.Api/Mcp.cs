@@ -163,7 +163,7 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, ILogger<Mcp> log)
                 if (l.Where(i => Skipped(i).Count > 0).ToList() is { Count: > 0 } sk) Add(0, "required stage left out", string.Join(", ", sk.SelectMany(Skipped).Distinct().Select(Name)), z, sk);
                 if (st.Whole && st.Key != "ship" && Sklop(l[0]).Where(i => i.ZoneId != z.Id && !i.Done.ContainsKey(z.Kind)).ToList() is { Count: > 0 } rest)
                     Add(1, "sklop not together", $"in {Where(z)}; these drawings are still elsewhere", z, rest);
-                if (l.Where(i => !i.Done.ContainsKey(z.Kind) && i.State == "wait" && (DateTime.UtcNow - i.Since.ToUniversalTime()).TotalDays >= 4).ToList() is { Count: > 0 } still)
+                if (z.Stop is null && l.Where(i => !i.Done.ContainsKey(z.Kind) && i.State == "wait" && (DateTime.UtcNow - i.Since.ToUniversalTime()).TotalDays >= 4).ToList() is { Count: > 0 } still)
                     Add(1, "standing still", $"waiting {(int)still.Max(i => (DateTime.UtcNow - i.Since.ToUniversalTime()).TotalDays)} days, nobody started", z, still);
                 if (z.Kind != "ship" && l.Where(i => i.Done.ContainsKey(z.Kind)).ToList() is { Count: > 0 } ready)
                     Add(2, "ready to move on", $"done here; next: {(Next(ready[0]) is { } n ? Name(n) : "nothing")}", z, ready);
@@ -203,9 +203,10 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, ILogger<Mcp> log)
         "Leaves a proposal to add or remove stages on a drawing's route, with a reason. Nothing changes until a person accepts it in SOVA. Only stages each drawing goes through on its own, and not nesting, cutting or the saw (those follow the parts). Give stages by name. Propose only what the data clearly speaks for, and tell the user what you proposed.",
         """{"order":{"type":"string"},"drawing_no":{"type":"string"},"add":{"type":"array","items":{"type":"string"}},"remove":{"type":"array","items":{"type":"string"}},"reason":{"type":"string","description":"one short sentence in Slovenian: what you saw"}}""", ["order", "drawing_no", "reason"], reads: false);
 
-    private static string Str(JsonElement p, string n) => p.ValueKind == JsonValueKind.Object && p.TryGetProperty(n, out var v) ? v.ValueKind switch { JsonValueKind.String => v.GetString()!.Trim(), JsonValueKind.Number => v.GetRawText(), _ => "" } : "";
+    private static string Str(JsonElement p, string n) => p.ValueKind == JsonValueKind.Object && p.TryGetProperty(n, out var v) ? v.ValueKind switch { JsonValueKind.String => Texts.Plain(v).Trim(), JsonValueKind.Number => v.GetRawText(), _ => "" } : "";
     private static int Int(JsonElement p, string n, int d, int max) => int.TryParse(Str(p, n), out var v) ? Math.Clamp(v, 1, max) : d;
-    private static string Norm(string s) => new([.. s.Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant)]);
+    /// <summary>As people type it: without the spaces and signs, and č, š, ž the same as c, s, z.</summary>
+    private static string Norm(string s) => new([.. s.Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant).Select(ch => ch switch { 'Č' or 'Ć' => 'C', 'Š' => 'S', 'Ž' => 'Z', 'Đ' => 'D', _ => ch })]);
 
     private static Order_ OrderOf(View v, string number) =>
         v.F.Orders.Find(o => Norm(o.Number) == Norm(number)) ?? throw new ToolError($"No order '{number}' on the floor. Orders: {string.Join(", ", v.F.Orders.Take(40).Select(o => o.Number))}");
@@ -264,7 +265,7 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, ILogger<Mcp> log)
             {
                 decimal? Num(string n) => decimal.TryParse(Str(p, n), System.Globalization.CultureInfo.InvariantCulture, out var x) && x > 0 ? x : null;
                 string? Txt(string n) => Str(p, n) is { Length: > 0 } x ? x : null;
-                var sizes = p.TryGetProperty("sizes_mm", out var sz) && sz.ValueKind == JsonValueKind.Array ? sz.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Number).Select(e => e.GetDecimal()).ToArray() : [];
+                var sizes = p.TryGetProperty("sizes_mm", out var sz) && sz.ValueKind == JsonValueKind.Array ? sz.EnumerateArray().Select(e => e.ValueKind == JsonValueKind.Number && e.TryGetDecimal(out var x) ? x : 0).Where(x => x > 0).ToArray() : [];
                 var ask = new Find.Ask(Txt("number"), Txt("shape"), Num("thickness_mm"), Txt("material"), sizes, Txt("zone"), Txt("order") is { } on ? OrderOf(v, on).Number : null, null, Int(p, "limit", 20, 100));
                 if (ask is { Number: null, Shape: null, Thickness: null, Material: null, Zone: null, Order: null } && sizes.Length == 0) throw new ToolError("Give at least one thing that is known: number, shape, thickness_mm, material, sizes_mm, zone or order.");
                 var r = await Find.Run(c, ask);
@@ -321,7 +322,7 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, ILogger<Mcp> log)
     {
         var i = DrawingsOf(v, Str(p, "drawing_no"), Str(p, "order"))[0];
         var free = v.F.Stages.Where(s => !s.Whole && s.Key is not ("nest" or "cut" or "saw")).ToList();
-        string[] L(string n) => p.TryGetProperty(n, out var a) && a.ValueKind == JsonValueKind.Array ? [.. a.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!)
+        string[] L(string n) => p.TryGetProperty(n, out var a) && a.ValueKind == JsonValueKind.Array ? [.. a.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(Texts.Plain)
             .Select(x => free.Find(s => s.Key == x || Norm(s.Name) == Norm(x))?.Key ?? throw new ToolError($"'{x}' cannot be proposed. Stages: {string.Join(", ", free.Select(s => s.Name))}")).Distinct()] : [];
         string[] add = [.. L("add").Where(k => !i.Route.Contains(k))], remove = [.. L("remove").Where(k => i.Route.Contains(k) && !i.Done.ContainsKey(k) && v.Zone(i)?.Kind != k)];
         var why = Str(p, "reason");

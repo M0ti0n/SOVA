@@ -17,7 +17,7 @@ public static partial class Find
     public sealed record Answer(int Total, int Drawings, List<Hit> Parts, Question? Next);
 
     [GeneratedRegex(@"\d+(?:[.,]\d+)?")] private static partial Regex Numbers();
-    private static decimal[] Nums(string s) => [.. Numbers().Matches(s).Select(m => decimal.Parse(m.Value.Replace(',', '.'), CultureInfo.InvariantCulture)).Where(n => n > 0)];
+    private static decimal[] Nums(string s) => [.. Numbers().Matches(s).Select(m => decimal.TryParse(m.Value.Replace(',', '.'), CultureInfo.InvariantCulture, out var n) && n < 1_000_000 ? n : 0).Where(n => n > 0)];
 
     /// <summary>"PL 0,5, ST37" without the steel, which also has numbers in it.</summary>
     private static string Bare(string name) => name.Split(", ")[0];
@@ -90,7 +90,7 @@ public static partial class Find
         }
         static bool Same(string? want, string have) => string.IsNullOrWhiteSpace(want) || string.Equals(want.Trim(), have, StringComparison.OrdinalIgnoreCase);
         l = [.. l.Where(h => Same(a.Shape, h.Shape) && Same(a.Material, h.Material) && Same(a.Zone, h.Zone) && Same(a.Order, h.Order) && (a.Thickness is not { } t || (h.Thickness is { } x && Math.Abs(x - t) <= Math.Max(0.3m, t * 0.06m))))];
-        decimal[] sizes = [.. (a.Sizes ?? []).Where(s => s > 0).Take(3)];
+        decimal[] sizes = [.. (a.Sizes ?? []).Where(s => s is > 0 and < 1_000_000).Take(3)];
         if (sizes.Length > 0) l = [.. l.Where(h => { var m = MissOf(sizes, h.Dims); h.Miss = m ?? 0; return m is not null; })];
         l = [.. l.OrderBy(h => h.Off).ThenBy(h => h.Miss).ThenBy(h => h.Order, StringComparer.Ordinal).ThenBy(h => h.No, StringComparer.Ordinal).ThenBy(h => h.PartId)];
         return new Answer(l.Count, l.Select(h => h.DrawingId).Distinct().Count(), [.. l.Take(Math.Clamp(a.Limit, 1, 100))], Next(l, a));

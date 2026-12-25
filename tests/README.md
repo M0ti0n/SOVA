@@ -51,9 +51,8 @@ and GNEZDO, and whether the app is pleasant to use. Look at those by hand.
 
 1. **Do not change the app.** Report only. Fixes come after the owner has read the report.
 2. Run everything once, then run each failed suite again alone. Say which failures come back every time and which do not.
-3. **A failed check is a suspicion, not yet a bug.** `import` and `static` have been run once; `data`, `rights`, `search`, `numbers`, `robot`
-   and `speed` were written from the source code and never run, so a check itself can be wrong. When a suite stops early or fails everywhere, look
-   at the test first. Correct mistakes in `tests/` as you find them, and list them apart from the bugs of the app. Never make a check weaker only
+3. **A failed check is a suspicion, not yet a bug.** A check itself can be wrong: when a suite stops early or fails everywhere, look
+   at the test first. Try `data` and `robot` with other seeds too (`SEED=7`): their work is random, and another order of steps finds other bugs. Correct mistakes in `tests/` as you find them, and list them apart from the bugs of the app. Never make a check weaker only
    to get it to pass.
 4. Read the source for each failure and try it by hand, in the browser or with `curl`.
 5. Look at the pictures in the report too. The robot does not see an ugly or confusing screen.
