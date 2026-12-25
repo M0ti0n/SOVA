@@ -48,7 +48,8 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, ILogger<Mcp> log)
     private sealed record Hall_(long Id, string Name);
     private sealed record Zone_(long Id, long HallId, string Kind, string Name, string? Stop, string? Note, int? Capacity);
     private sealed record Person_(string Name, long? ZoneId, string? AbsKind, string? AbsFrom, string? AbsTo);
-    private sealed record Order_(long Id, string Number, string Name, string Customer, int Priority, string Delivery);
+    private sealed record Order_(long Id, string Number, string Name, string Customer, int Priority, string Delivery, Changed_? KosChange);
+    private sealed record Changed_(int Added, int Removed, int Changed);
     private sealed record Past_(string No, string Order, double Alike);
     private sealed record Ai_(string[] Add, string[] Remove, string Reason);
     private sealed record Drawing_(long Id, string No, string Name, decimal Qty, string Parent, bool Bom, bool Confirmed, int N, int D, int S, int Sd, int Hw, int Hwd, bool Ok, Past_? Past, Ai_? Ai);
@@ -233,7 +234,7 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, ILogger<Mcp> log)
             case "list_orders":
                 return new { orders = v.F.Orders.Select(o => { var l = v.Of(o); return new
                 {
-                    number = o.Number, name = o.Name, customer = o.Customer, priority = o.Priority, delivery = Delivery(o), progress_percent = View.Percent(l.Count == 0 ? 0 : l.Average(v.Progress)),
+                    number = o.Number, name = o.Name, customer = o.Customer, priority = o.Priority, delivery = Delivery(o), changed_in_kos = o.KosChange is null ? (bool?)null : true, progress_percent = View.Percent(l.Count == 0 ? 0 : l.Average(v.Progress)),
                     drawings = l.Count, complete_drawings = l.Count(i => i.D.Ok), parts_done = $"{l.Sum(i => i.D.D)}/{l.Sum(i => i.D.N)}", sklopi = l.Select(i => i.Sklop).Distinct(),
                     drawings_by_place = l.GroupBy(i => v.Zone(i) is { } z ? v.Name(z.Kind) : "not in a zone").ToDictionary(g => g.Key, g => g.Count()),
                 }; }) };
@@ -242,7 +243,7 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, ILogger<Mcp> log)
                 var o = OrderOf(v, Str(p, "number")); var l = v.Of(o); var only = Str(p, "sklop");
                 var sk = l.GroupBy(i => i.Sklop).Where(g => only.Length == 0 || Norm(g.Key).Contains(Norm(only), StringComparison.Ordinal)).ToList();
                 if (sk.Count == 0) throw new ToolError($"No sklop '{only}'. Sklopi: {string.Join(", ", l.Select(i => i.Sklop).Distinct())}");
-                return new { number = o.Number, name = o.Name, customer = o.Customer, priority = o.Priority, delivery = Delivery(o), progress_percent = View.Percent(l.Average(v.Progress)),
+                return new { number = o.Number, name = o.Name, customer = o.Customer, priority = o.Priority, delivery = Delivery(o), changed_in_kos = o.KosChange is null ? (bool?)null : true, progress_percent = View.Percent(l.Average(v.Progress)),
                     sklopi = sk.Select(g => new { sklop = g.Key, progress_percent = View.Percent(g.Average(v.Progress)), drawings = g.Select(i => v.Line(i)) }) };
             }
             case "get_drawing":

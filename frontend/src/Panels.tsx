@@ -32,6 +32,7 @@ export function OrdersPanel() {
               <button className="more" aria-label={t("orderSettings", { o: o.number })} onClick={() => open(<OrderDialog o={o} />)}>…</button></div>
             <Progress x={orderProgress(s, o)} color={o.color} />
             <div className="cn"><span>{t("parts")} <b>{c.d}/{c.n}</b></span><span>{t("complete2")} <b>{c.ok}/{c.all}</b></span>{c.owns > 0 && <span>{c.last!.name} <b>{c.own}/{c.owns}</b></span>}</div>
+            {o.kosChange && <button className="kch" onClick={() => open(<OrderDialog o={o} />)}>{t("kosChanged")}</button>}
             {all.some((i) => i.drawings.some((d) => d.ai)) && <button className="lnk aib" onClick={() => open(<ProposalsDialog o={o} />)}>{t("aiN", { n: all.filter((i) => i.drawings.some((d) => d.ai)).length })}</button>}
             <div className="list">{groups(is ? hit : all.filter((i) => !i.zoneId)).map((g) => <Card key={g.ids[0]} g={g} list />)}</div>
           </section>);

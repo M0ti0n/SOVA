@@ -52,6 +52,8 @@ Vidijo jo samo skrbniki.
   * **Osveži iz KOS**, ko se naročilo v KOS spremeni. Kar je potrjeno, ostane potrjeno. Če je kosov dela več kot prej, je
     del spet odprt. Če v KOS preimenuješ sklop ali risbo prestaviš v drug sklop, risba ostane v svoji coni z vsem, kar je narejeno.
   * **Odstrani iz hale**, ko je naročilo končano. V bazi ostane.
+* **Spremenjeno v KOS:** oznaka pri naročilu pove, da je bilo v KOS spremenjeno, odkar ga je SOVA prebrala. Klik pokaže, koliko risb je novih,
+  odstranjenih in spremenjenih. SOVA pogleda vsaki 2 minuti, kosovnice risb pa vsake pol ure. Sama ne spremeni ničesar: naročilo osvežiš, ko ti ustreza.
 
 ## Hala
 

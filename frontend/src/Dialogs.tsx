@@ -98,6 +98,7 @@ export function OrderDialog({ o: o0 }: { o: Order }) {
       <label>{t("due")}<input type="date" disabled={!can} defaultValue={o.due ?? ""} onBlur={(e) => { if (e.target.value !== (o.due ?? "")) set({ due: e.target.value }); }} /></label>
       <div className="grp">{t("filesTitle")}</div>
       <Files ord={o.id} />
+      {o.kosChange && <p className="info"><b>{t("kosChanged")}.</b> {t(o.kosChange.added + o.kosChange.removed + o.kosChange.changed ? "kosWhat" : "kosHead", o.kosChange)}{o.kosChange.removed > 0 && <> <b>{t("kosGone")}</b></>}</p>}
       <p className="sm">{t("synced", { t: when(o.syncedAt) })}{link(o.url) && <> · <a href={link(o.url)} target="_blank" rel="noreferrer">{t("openKos")}</a></>}</p>
       <div className="row"><button className="btn main" onClick={close}>{t("close")}</button>
         {can && <><button className="btn" disabled={busy} onClick={() => void refresh()}>{t(busy ? "reading" : "refreshKos")}</button>

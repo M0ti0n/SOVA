@@ -27,7 +27,7 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
         return (await c.Setting("kos.url") ?? throw new Refused("kosNotSet"), await c.Setting("kos.key") ?? "");
     }
 
-    public async Task<JsonElement> Call((string Url, string Key) k, string tool, object args, CancellationToken ct)
+    public async Task<JsonElement> Call((string Url, string Key) k, string tool, object args, CancellationToken ct, bool quiet = false)
     {
         using var req = new HttpRequestMessage(HttpMethod.Post, k.Url + "/mcp")
         {
@@ -52,12 +52,12 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
         }
         catch (HttpRequestException e) when (e.HttpRequestError == HttpRequestError.SecureConnectionError)
         {
-            log.LogWarning(e, "The certificate of KOS at {Url} is not accepted", k.Url);
+            if (!quiet) log.LogWarning(e, "The certificate of KOS at {Url} is not accepted", k.Url);
             throw new Refused("kosCertificate", new { url = k.Url });
         }
         catch (HttpRequestException e)
         {
-            log.LogWarning(e, "KOS does not answer at {Url}", k.Url);
+            if (!quiet) log.LogWarning(e, "KOS does not answer at {Url}", k.Url);
             throw new Refused("kosUnreachable", new { url = k.Url });
         }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested) { throw new Refused("kosUnreachable", new { url = k.Url }); }
@@ -94,11 +94,12 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
         return new Part(S(l, "pos"), kind, name, size, D(l, "qty", drawing) ?? 1);
     }
 
-    private async Task<Order> Read(long kosId, CancellationToken ct)
+    /// <param name="known">BOMs that were read before; the new ones are added. Without it, all are asked for.</param>
+    private async Task<Order> Read(long kosId, CancellationToken ct, Dictionary<long, JsonElement>? known = null)
     {
         var k = await Connection();
-        var o = await Call(k, "get_order", new { id = kosId }, ct);
-        var boms = new Dictionary<long, JsonElement>();
+        var o = await Call(k, "get_order", new { id = kosId }, ct, known is not null);
+        var boms = known ?? [];
         var sklopi = new List<(string, List<Drawing>)>();
         foreach (var name in List(o, "sklopi").Where(s => s.ValueKind == JsonValueKind.String).Select(s => Texts.Of(s).Trim())) sklopi.Add((name, []));
         var steps = 0;
@@ -126,7 +127,7 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
             if (d is null) to.Add(d = new Drawing { KosId = id, No = no, Name = name, Url = "", Parent = parent });
             d.Qty += qty;
             if (id is null) return;
-            if (!boms.TryGetValue(id.Value, out var b)) boms[id.Value] = b = await Call(k, "get_artikel", new { id = id.Value }, ct);
+            if (!boms.TryGetValue(id.Value, out var b)) boms[id.Value] = b = await Call(k, "get_artikel", new { id = id.Value }, ct, known is not null);
             d.Url = S(b, "url");
             if (d.Name.Length == 0) d.Name = S(b, "name");
             var lines = Lines(b, "lines");
@@ -184,6 +185,80 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
 
     private sealed record OldPart(long Id, long Drawing, string Pos, string Name, string Size, decimal Qty);
 
+    private sealed record OldDrawing(long Id, string Sklop, long? Kos, string No, long Item, string Name, decimal Qty, string Parent, bool HasBom);
+
+    private static async Task<(List<OldDrawing> Drawings, ILookup<long, OldPart> Parts)> Here(NpgsqlConnection c, long ordId) => (
+        await c.Rows("SELECT d.id, i.sklop, d.kos_id, d.no, i.id, d.name, d.qty, d.parent, d.has_bom FROM drawing d JOIN item i ON i.id = d.item_id WHERE i.ord_id = $1 ORDER BY i.sort, i.id",
+            r => new OldDrawing(r.GetInt64(0), r.GetString(1), r.Long(2), r.GetString(3), r.GetInt64(4), r.GetString(5), r.GetDecimal(6), r.GetString(7), r.GetBoolean(8)), ordId),
+        (await c.Rows("SELECT p.id, p.drawing_id, p.pos, p.name, p.size, p.qty FROM part p JOIN drawing d ON d.id = p.drawing_id JOIN item i ON i.id = d.item_id WHERE i.ord_id = $1 ORDER BY p.sort, p.id",
+            r => new OldPart(r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetDecimal(5)), ordId)).ToLookup(p => p.Drawing));
+
+    /// <summary>Which drawing here is which one in KOS. First those in the same sklop; then those KOS moved to another sklop, or whose sklop has another
+    /// name now: they stay where they are on the floor, with all that is done. A number counts when the artikel was made anew in KOS.</summary>
+    private static Dictionary<Drawing, OldDrawing> Match(Order o, List<OldDrawing> old)
+    {
+        var kept = new HashSet<long>();
+        var known = new Dictionary<Drawing, OldDrawing>();
+        foreach (var (same, byNo) in new[] { (true, false), (false, false), (true, true), (false, true) })
+            foreach (var (sklop, drawings) in o.Sklopi)
+                foreach (var d in drawings.Where(d => !known.ContainsKey(d)))
+                    if (old.Find(x => !kept.Contains(x.Id) && (!same || x.Sklop == sklop) && (byNo || d.KosId is null ? x.No == d.No : x.Kos == d.KosId)) is { } x) { known[d] = x; kept.Add(x.Id); }
+        return known;
+    }
+
+    /// <summary>The same drawing, but not the same as before: in another sklop, with another name, number of pieces or parent.</summary>
+    private static bool Other(OldDrawing was, string sklop, Drawing d) =>
+        was.Sklop != Texts.NoZero(sklop) || was.No != Texts.NoZero(d.No) || was.Name != Texts.NoZero(d.Name) || was.Qty != d.Qty || was.Parent != Texts.NoZero(d.Parent) || was.HasBom != d.HasBom;
+
+    // ---- the note "changed in KOS" -------------------------------------------------------------------------------
+    private sealed record Change(int Added, int Removed, int Changed);
+
+    /// <summary>Notes whether a refresh of this order would change something; nothing else is written. True when the note is new, another one or gone.</summary>
+    /// <param name="boms">BOMs that were read some time ago. A difference is believed only after they are read again.</param>
+    public async Task<bool> Check(long ordId, long kosId, Dictionary<long, JsonElement> boms, CancellationToken ct)
+    {
+        var (now, was) = await Compare(ordId, await Read(kosId, ct, boms), ct);
+        if (now == was) return false;
+        if (now is not null)
+        {
+            var fresh = new Dictionary<long, JsonElement>();
+            var o = await Read(kosId, ct, fresh);
+            foreach (var (id, b) in fresh) boms[id] = b;
+            (now, was) = await Compare(ordId, o, ct);
+            if (now == was) return false;
+        }
+        await using var c = await ds.OpenConnectionAsync(ct);
+        return now is null
+            ? await c.Exec("DELETE FROM kos_change WHERE ord_id = $1", ordId) > 0
+            : await c.Exec("""
+                INSERT INTO kos_change (ord_id, added, removed, changed) SELECT id, $2, $3, $4 FROM ord WHERE id = $1 AND NOT archived
+                ON CONFLICT (ord_id) DO UPDATE SET added = $2, removed = $3, changed = $4
+                """, ordId, now.Added, now.Removed, now.Changed) > 0;
+    }
+
+    private async Task<(Change? Now, Change? Was)> Compare(long ordId, Order o, CancellationToken ct)
+    {
+        await using var c = await ds.OpenConnectionAsync(ct);
+        await using var tx = await c.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);   // all as at one moment
+        var was = (await c.Rows("SELECT added, removed, changed FROM kos_change WHERE ord_id = $1", r => new Change(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2)), ordId)).FirstOrDefault();
+        var head = (await c.Rows("SELECT number, name, customer FROM ord WHERE id = $1", r => (r.GetString(0), r.GetString(1), r.GetString(2)), ordId)).FirstOrDefault();
+        var (old, parts) = await Here(c, ordId);
+        var known = Match(o, old);
+        var changed = 0;
+        foreach (var (sklop, drawings) in o.Sklopi)
+            foreach (var d in drawings)
+                if (known.TryGetValue(d, out var x) && (Other(x, sklop, d) || !SameParts(d, parts[x.Id]))) changed++;
+        var now = new Change(o.Sklopi.Sum(s => s.Drawings.Count) - known.Count, old.Count - known.Count, changed);
+        return (now is { Added: 0, Removed: 0, Changed: 0 } && head == (Texts.NoZero(o.Number), Texts.NoZero(o.Name), Texts.NoZero(o.Customer)) ? null : now, was);
+    }
+
+    /// <summary>The order of the parts does not matter.</summary>
+    private static bool SameParts(Drawing d, IEnumerable<OldPart> old)
+    {
+        var left = old.Select(p => (p.Pos, p.Name, p.Size, p.Qty)).ToList();
+        return d.Parts.All(p => left.Remove((Texts.NoZero(p.Pos), Texts.NoZero(p.Name), Texts.NoZero(p.Size), p.Qty * d.Qty))) && left.Count == 0;
+    }
+
     /// <summary>Reads the order again. What is done stays done; a part whose material, size or number of pieces changed is open again.</summary>
     public async Task<object> Refresh(Floor.Who who, long ordId, CancellationToken ct)
     {
@@ -201,18 +276,9 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
         var delivery = await c.One<string>("SELECT delivery FROM ord WHERE id = $1", ordId) ?? "open";
         await c.Exec("UPDATE ord SET number = $2, name = $3, customer = $4, url = $5, synced_at = now() WHERE id = $1", ordId, o.Number, o.Name, o.Customer, o.Url);
         var stages = await Floor.StagesAsync(c);
-        var old = await c.Rows("SELECT d.id, i.sklop, d.kos_id, d.no, i.id FROM drawing d JOIN item i ON i.id = d.item_id WHERE i.ord_id = $1 ORDER BY i.sort, i.id",
-            r => (Id: r.GetInt64(0), Sklop: r.GetString(1), Kos: r.Long(2), No: r.GetString(3), Item: r.GetInt64(4)), ordId);
-        var oldParts = (await c.Rows("SELECT p.id, p.drawing_id, p.pos, p.name, p.size, p.qty FROM part p JOIN drawing d ON d.id = p.drawing_id JOIN item i ON i.id = d.item_id WHERE i.ord_id = $1 ORDER BY p.sort, p.id",
-            r => new OldPart(r.GetInt64(0), r.GetInt64(1), r.GetString(2), r.GetString(3), r.GetString(4), r.GetDecimal(5)), ordId)).ToLookup(p => p.Drawing);
-        // Which drawing here is which one in KOS. First those in the same sklop; then those KOS moved to another sklop, or whose sklop has another
-        // name now: they stay where they are on the floor, with all that is done. A number counts when the artikel was made anew in KOS.
-        var kept = new HashSet<long>();
-        var known = new Dictionary<Drawing, (long Id, string Sklop, long? Kos, string No, long Item)>();
-        foreach (var (same, byNo) in new[] { (true, false), (false, false), (true, true), (false, true) })
-            foreach (var (sklop, drawings) in o.Sklopi)
-                foreach (var d in drawings.Where(d => !known.ContainsKey(d)))
-                    if (old.Find(x => !kept.Contains(x.Id) && (!same || x.Sklop == sklop) && (byNo || d.KosId is null ? x.No == d.No : x.Kos == d.KosId)) is { Id: > 0 } x) { known[d] = x; kept.Add(x.Id); }
+        var (old, oldParts) = await Here(c, ordId);
+        var known = Match(o, old);
+        var kept = known.Values.Select(x => x.Id).ToHashSet();
         var sort = 0;
         foreach (var (sklop, drawings) in o.Sklopi)
         {
@@ -223,7 +289,7 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
                 await c.Exec("UPDATE drawing SET no = $2, name = $3, qty = $4, parent = $5, has_bom = $6, url = $7, sort = $8, single = $9, kos_id = $10 WHERE id = $1", was.Id, d.No, d.Name, d.Qty, d.Parent, d.HasBom, d.Url, n, Single(d), d.KosId);
                 await c.Exec("UPDATE item SET sort = $2, sklop = $3 WHERE id = $1", was.Item, sort++, sklop);
                 var parts = await Parts(was.Id, d);
-                if (parts || was.Sklop != sklop) changed++;
+                if (parts || Other(was, sklop, d)) changed++;
                 if (!parts) continue;
                 // made of something else now: what was suggested for it no longer counts
                 await c.Exec("UPDATE drawing SET sign = sign_of(id) WHERE id = $1", was.Id);
@@ -241,6 +307,7 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
         }
         await c.Exec("DELETE FROM item i WHERE ord_id = $1 AND NOT EXISTS (SELECT 1 FROM drawing d WHERE d.item_id = i.id)", ordId);
         await Floor.Reopen(c, [.. await c.Rows("SELECT id FROM item WHERE ord_id = $1", r => r.GetInt64(0), ordId)]);
+        await c.Exec("DELETE FROM kos_change WHERE ord_id = $1", ordId);
         await Log(c, who, "order.refresh", ordId, new { order = o.Number, added, removed, changed });
         await tx.CommitAsync(ct);
         live.Bump();

@@ -23,7 +23,8 @@ public static class State
           'zones', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'hallId', hall_id, 'kind', kind, 'name', name, 'x', x, 'y', y, 'w', w, 'h', h, 'stop', stop, 'note', note, 'capacity', capacity) ORDER BY id), '[]') FROM zone),
           'people', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'zoneId', zone_id, 'absKind', abs_kind, 'absFrom', abs_from, 'absTo', abs_to) ORDER BY name, id), '[]') FROM person),
           'orders', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', id, 'number', number, 'name', name, 'customer', customer, 'color', color, 'priority', priority,
-                       'delivery', delivery, 'hwReminder', hw_reminder, 'due', due, 'url', {{Link("url")}}, 'syncedAt', synced_at) ORDER BY priority DESC, id), '[]') FROM ord WHERE NOT archived),
+                       'delivery', delivery, 'hwReminder', hw_reminder, 'due', due, 'url', {{Link("url")}}, 'syncedAt', synced_at,
+                       'kosChange', (SELECT jsonb_build_object('added', k.added, 'removed', k.removed, 'changed', k.changed) FROM kos_change k WHERE k.ord_id = ord.id)) ORDER BY priority DESC, id), '[]') FROM ord WHERE NOT archived),
           'items', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'ordId', i.ord_id, 'sklop', i.sklop, 'route', i.route, 'done', i.done, 'zoneId', i.zone_id,
                        'location', i.location, 'state', i.state, 'since', i.since, 'drawings', coalesce(x.list, '[]')) ORDER BY i.sort, i.id), '[]')
                      FROM item i JOIN ord o ON o.id = i.ord_id AND NOT o.archived

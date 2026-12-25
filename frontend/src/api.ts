@@ -7,7 +7,7 @@ export interface Hall { id: number; name: string; x: number; y: number; w: numbe
 export interface Zone { id: number; hallId: number; kind: string; name: string; x: number; y: number; w: number; h: number; stop: string | null; note: string; capacity: number | null }
 export interface Person { id: number; name: string; zoneId: number | null; absKind: string | null; absFrom: string | null; absTo: string | null }
 export type Delivery = "open" | "asm" | "weld";
-export interface Order { id: number; number: string; name: string; customer: string; color: string; priority: number; delivery: Delivery; hwReminder: boolean; due: string | null; url: string; syncedAt: string }
+export interface Order { id: number; number: string; name: string; customer: string; color: string; priority: number; delivery: Delivery; hwReminder: boolean; due: string | null; url: string; syncedAt: string; kosChange: { added: number; removed: number; changed: number } | null }
 /** what the AI helper proposes for a drawing: stages to add and to leave out, and why */
 export interface Proposal { add: string[]; remove: string[]; reason: string }
 /** n parts to cut or saw, d of them done; s of the n are sawn (pipes, bars), sd of them done; hw pieces of hardware, hwd of them here */

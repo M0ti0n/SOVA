@@ -25,6 +25,7 @@ public static class Program
         b.Services.AddSingleton<Live>();
         b.Services.AddSingleton<Floor>();
         b.Services.AddSingleton<Kos>();
+        b.Services.AddHostedService<KosWatch>();
         b.Services.AddSingleton<Detel>();
         b.Services.AddHostedService(s => s.GetRequiredService<Detel>());
         b.Services.AddHttpClient("detel", h => h.Timeout = TimeSpan.FromSeconds(20)).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false });

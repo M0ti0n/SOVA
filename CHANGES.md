@@ -4,6 +4,13 @@
 
 Nothing yet.
 
+## SOVA 0.1.8 · 2026-12-25
+
+- **"Spremenjeno v KOS" at an order.** SOVA looks every two minutes whether an order was changed in KOS (its BOMs every half an hour) and puts a small
+  note at it. A click says how many drawings are new, gone or changed, and warns when some would go together with their progress. The note is there
+  only when a refresh would really change something; nothing changes until somebody clicks "Osveži iz KOS". A connected AI sees it too
+- A refresh also counts drawings with another name, number of pieces or parent as changed
+
 ## SOVA 0.1.7 · 2026-12-25
 
 - **Inventor drawings with several views are shown right.** Inventor puts all views of a sheet in the same place of the model; each window now shows only its own view,

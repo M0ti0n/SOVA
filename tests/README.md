@@ -36,6 +36,7 @@ Do not run it on the computer people work on: a full run keeps the processor and
 |---|---|
 | `static` | texts, icons and names that are used but do not exist; texts nobody uses |
 | `import` | orders and BOMs from KOS: odd, broken, renamed, changed, huge, missing; KOS that is slow or answers nonsense |
+| `koschange` | the note "Spremenjeno v KOS": there when a refresh would change something, and only then |
 | `data` | random work with checks after every step, undo back to the start, many people at once |
 | `rights` | every call of the server as nobody, viewer, dispatcher and admin; nonsense in every field; sign-in; keys for AI programs |
 | `search` | the list beside the floor, orders in KOS, "Kateri del je to?", the AI access, the history, each against an independent calculation |

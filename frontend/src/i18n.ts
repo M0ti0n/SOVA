@@ -38,7 +38,7 @@ const sl = {
  
   priority: "Prioriteta", priorityOf: "Prioriteta {n} od 5", first: "prva",
   whenWelded: "Ko bo zvarjeno", "dl.open": "Še ni odločeno", "dl.asm": "Sestavi tukaj", "dl.weld": "Odpremi kot varjene dele", hwRemind: "Opozarjaj na vijake in opremo", due: "Rok",
-  refreshKos: "Osveži iz KOS", refreshed: "Osveženo. Novih risb: {added}, odstranjenih: {removed}, spremenjenih: {changed}.", openKos: "Odpri v KOS", synced: "Prebrano iz KOS {t}",
+  refreshKos: "Osveži iz KOS", refreshed: "Osveženo. Novih risb: {added}, odstranjenih: {removed}, spremenjenih: {changed}.", openKos: "Odpri v KOS", synced: "Prebrano iz KOS {t}", kosChanged: "Spremenjeno v KOS", kosWhat: "Novih risb: {added}, odstranjenih: {removed}, spremenjenih: {changed}. SOVA kaže še staro stanje, dokler naročila ne osvežiš.", kosHead: "Spremenjen je podatek naročila (številka, naziv ali kupec). SOVA kaže še starega, dokler naročila ne osvežiš.", kosGone: "Risbe, ki jih v KOS ni več, bodo po osvežitvi izginile skupaj z napredkom.",
   archive: "Odstrani iz hale", archiveQ: "Odstranim naročilo {o} iz hale?", archiveT: "Naročilo in zgodovina ostaneta v bazi. Dejanje lahko razveljaviš.",
   peopleHint: "Povleci osebo v cono. Klikni jo za dopust ali odsotnost.", newPerson: "Ime nove osebe", free: "Nerazporejeni", nobody: "nihče",
   absence: "Odsotnost", vacation: "Dopust", absent: "Odsoten", from: "Od", to: "Do (prazno: ni znano)", until: "do {d}", fromD: "od {d}", away: "odsoten",

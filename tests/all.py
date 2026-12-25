@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE);
 SUITES = [
     ("static", "static_test.py", "Texts, icons and names: nothing used that does not exist", 120),
     ("import", "import_test.py", "Orders and BOMs from KOS: odd, broken, changed, huge, missing", 600),
+    ("koschange", "koschange_test.py", "The note at an order that was changed in KOS", 300),
     ("data", "data_test.py", "Random work with checks after each step, undo, many people at once", 1500),
     ("rights", "rights_test.py", "Every call of the server: who may, and what it does with nonsense", 600),
     ("search", "search_test.py", "Every search, compared with an independent calculation", 600),
@@ -47,7 +48,7 @@ class Run:
             pg(f"createdb -O {s.role} -E UTF8 -T template0 {db}")
             exe = [os.path.join(s.app, "Sova.Api")] if os.access(os.path.join(s.app, "Sova.Api"), os.X_OK) else ["dotnet", os.path.join(s.app, "Sova.Api.dll")]
             own = {k: v for k, v in env.items() if k != "SOVA_CONFIG"}
-            procs.append(subprocess.Popen(exe, cwd=tmp, stdout=open(env["SOVA_LOG"], "w"), stderr=subprocess.STDOUT, start_new_session=True, env={**own, "ConnectionStrings__Sova": f"Host=127.0.0.1;Database={db};Username={s.role};Password={s.pw}", "Urls": env["SOVA_URL"], "Sova__DataDir": env["SOVA_DATA"], "Sova__DrawingReader": os.path.join(ROOT, "risbe", "risba.py"), "Sova__Python": os.environ.get("SOVA_PYTHON") or sys.executable}))
+            procs.append(subprocess.Popen(exe, cwd=tmp, stdout=open(env["SOVA_LOG"], "w"), stderr=subprocess.STDOUT, start_new_session=True, env={**own, "ConnectionStrings__Sova": f"Host=127.0.0.1;Database={db};Username={s.role};Password={s.pw}", "Urls": env["SOVA_URL"], "Sova__DataDir": env["SOVA_DATA"], "Sova__KosCheck": "0.3" if s.name == "koschange" else "0", "Sova__DrawingReader": os.path.join(ROOT, "risbe", "risba.py"), "Sova__Python": os.environ.get("SOVA_PYTHON") or sys.executable}))
             for _ in range(120):
                 try: urllib.request.urlopen(env["SOVA_URL"] + "/api/health", timeout=2); break
                 except OSError:
