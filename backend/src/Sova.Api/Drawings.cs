@@ -131,7 +131,7 @@ public sealed partial class Drawings(NpgsqlDataSource ds, IConfiguration cfg, IL
     private async Task<string> Prepared(string path, DrawingFile f, CancellationToken ct)
     {
         Directory.CreateDirectory(_cache);
-        var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"3|{Program.Version}|{path}|{f.Size}|{f.At.Ticks}")))[..32];
+        var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"4|{Program.Version}|{path}|{f.Size}|{f.At.Ticks}")))[..32];
         var res = Path.Combine(_cache, key + ".json");
         if (File.Exists(res)) { File.SetLastWriteTimeUtc(res, DateTime.UtcNow); return res; }
         await _two.WaitAsync(ct);

@@ -28,6 +28,8 @@ export type Measure =
   | { kind: "radius"; c: Pt; to: Pt; r: number }
   | { kind: "diameter"; a: Pt; b: Pt; d: number }
   | { kind: "angle"; at: Pt; u1: Pt; u2: Pt; deg: number; ext: [Pt, Pt][] }
+  /** along X or Y only, as DIMLINEAR in AutoCAD */
+  | { kind: "linear"; a: Pt; b: Pt; axis: "x" | "y"; value: number }
   /** length along an arc: counter-clockwise from start to end (degrees), end after start */
   | { kind: "arclen"; c: Pt; r: number; start: number; end: number; len: number };
 
@@ -130,6 +132,19 @@ const pointOf = (p: Pick): Pt | null => (p.kind === "point" ? p.p : p.kind === "
 function pointToLine(q: Pt, l: { a: Pt; b: Pt }): Measure {
   const f = foot(q, l.a, l.b);
   return { kind: "distance", from: q, to: f, value: dist(q, f), ext: extension(f, l.a, l.b) };
+}
+
+/** The distance of two points along X or along Y; of a line the spot that was tapped counts, of an arc or a circle its center. */
+export function linearOf(p1: Pick, p2: Pick, axis: "x" | "y"): MeasureResult {
+  const at = (p: Pick) => pointOf(p) ?? (p as Pick & { kind: "line" }).at, a = at(p1), b = at(p2), value = Math.abs(a[axis] - b[axis]);
+  return value < 1e-6 ? { ok: false, message: "m.zeroAxis" } : { ok: true, m: { kind: "linear", a, b, axis, value } };
+}
+/** Which way a dimension placed at p measures, as in AutoCAD: above or below the points along X, beside them along Y. */
+export function axisAt(p1: Pick, p2: Pick, p: Pt): "x" | "y" {
+  const at = (q: Pick) => pointOf(q) ?? (q as Pick & { kind: "line" }).at, a = at(p1), b = at(p2);
+  if (Math.abs(a.x - b.x) < 1e-6 || Math.abs(a.y - b.y) < 1e-6) return Math.abs(a.x - b.x) < Math.abs(a.y - b.y) ? "y" : "x";   // straight above or beside each other: only one way measures anything
+  const out = (k: "x" | "y") => Math.max(Math.min(a[k], b[k]) - p[k], p[k] - Math.max(a[k], b[k]));
+  return out("y") >= out("x") ? "x" : "y";
 }
 
 /**

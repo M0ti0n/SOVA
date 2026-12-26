@@ -226,13 +226,18 @@ ustrezajo nobeni risbi.
 | Orodje | |
 |---|---|
 | **Izberi** | premikaš list ali izbereš oznako |
-| **Mera** | razdalja med točkama, črtama ali krožnicama |
+| **Mera** | najkrajša razdalja med točkama, črtama ali krožnicama, tudi poševno |
+| **Mera X/Y** | izbereš dve točki in pokažeš, kam gre mera: nad ali pod njima meri vodoravno (X), levo ali desno navpično (Y) |
 | **Ø in R** | premer kroga ali polmer loka |
 | **Lok** | dolžina po loku, spodaj še polmer in kot; za cel krog napiše obseg |
 | **Kot** | kot med dvema črtama |
 | **Pomožna črta** | ravna črta čez cel list; nanjo se lovijo tudi mere |
 | **Opomba** | puščica z besedilom |
 | **Merilo** | izbereš dve točki znane mere in vpišeš pravo vrednost |
+| **Briši** | tapneš mero, črto ali opombo, da jo izbrišeš. Pri shranjeni tapneš dvakrat, ker izgine vsem. **Razveljavi** vrne zadnjo neshranjeno |
+
+**Lovljenje** (spodaj, ko je orodje izbrano) vklopi ali izklopi, na kaj se točka lovi: konci, sredine, središča, presečišča, na črto, pomožne črte in
+kotirne črte. Na kotirne črte se na začetku ne lovi. Velja za to napravo.
 
 * **Vedno velja mera, zapisana na risbi.** Mere iz SOVE so vijolične. Na skenih so približne in imajo znak **≈**.
 * **Merilo:** pri DWG in DXF ga SOVA prebere sama, za vsak pogled posebej. Primerjaj ga z glavo risbe. Pri PDF in skenu ga

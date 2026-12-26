@@ -668,6 +668,7 @@ def _picture():
         def __init__(self):
             super().__init__()
             self.stack, self.texts, self.at = [], [], None
+            self.tips = []   # arrowheads: point and middle of the short side
 
         def enter_entity(self, entity, properties):
             super().enter_entity(entity, properties)
@@ -693,6 +694,19 @@ def _picture():
                 for p in pts:
                     a[0], a[1], a[2], a[3] = min(a[0], p.x), min(a[1], p.y), max(a[2], p.x), max(a[3], p.y)
 
+        def _tip(self, pts):
+            """A filled, slim triangle is an arrowhead. Those of real dimensions do not matter: their lines are left out anyway."""
+            p = list(dict.fromkeys((round(q.x, 5), round(q.y, 5)) for q in pts))
+            if len(p) != 3 or len(self.tips) >= 20000 or any(x.dxftype() in ("DIMENSION", "ARC_DIMENSION", "LEADER", "MULTILEADER", "MLEADER") for x in self.stack):
+                return
+            far = lambda i: math.dist(p[(i + 1) % 3], p[(i + 2) % 3])
+            i = min(range(3), key=far)
+            a, b = p[(i + 1) % 3], p[(i + 2) % 3]
+            m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+            long = math.dist(p[i], m)
+            if far(i) < 0.9 * long and abs(math.dist(p[i], a) - math.dist(p[i], b)) < 0.1 * long:
+                self.tips.append([*p[i], *m])
+
         def draw_line(self, start, end, properties):
             self._see((start, end))
             super().draw_line(start, end, properties)
@@ -709,11 +723,16 @@ def _picture():
 
         def draw_filled_paths(self, paths, properties):
             paths = list(paths)
+            if self.at is None:
+                for q in paths:
+                    self._tip(q.control_vertices())
             if self.at is not None:
                 self._see(p for q in paths for p in q.control_vertices())
             super().draw_filled_paths(paths, properties)
 
         def draw_filled_polygon(self, points, properties):
+            if self.at is None:
+                self._tip(points.vertices())
             if self.at is not None:
                 self._see(points.vertices())
             super().draw_filled_polygon(points, properties)
@@ -879,6 +898,7 @@ def sheets(dxf):
                 moved.append([e[0], *(r4(v - (x0 if i % 2 == 0 else y0)) for i, v in enumerate(e[1:]))])
         out.append({"name": "Model" if model else lay.name, "w": round(w, 2), "h": round(h, 2), "scale": base, "sure": sure, "views": [[r4(v[0] - x0), r4(v[1] - y0), r4(v[2] - x0), r4(v[3] - y0), v[4], *([v[5]] if v[5] else [])] for v in views], "ents": moved, "svg": svg,
                     "texts": [[t[0], *(r4(v - (x0 if n % 2 == 0 else y0)) for n, v in enumerate(t[1:5])), t[5]] for t in be.texts],
+                    "tips": [[r4(v - (x0 if n % 2 == 0 else y0)) for n, v in enumerate(t)] for t in be.tips],
                     "areas": [[r4(q[0] - x0), r4(q[1] - y0), r4(q[2] - x0), r4(q[3] - y0)] for q in areas(get, w, h, any(v in own for v, _, _ in get.windows))]})
     if not out:
         raise Problem("emptyDrawing")

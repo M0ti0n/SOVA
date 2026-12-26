@@ -1,5 +1,6 @@
 // A sheet of a drawing file: its picture, its lines (mm on the sheet, y up) and its scale.
 import { api } from "../api";
+import { dimLines, type Tip } from "./dims";
 import { cross, dist, sub, unit, type Entity, type Pt } from "./geo";
 
 /** Where the sheet lies on the screen: a point x, y (mm) is at ox + x * s, oy - y * s (pixels). */
@@ -14,6 +15,8 @@ export interface Sheet {
   /** false: nothing in the drawing confirms the scale */
   sure?: boolean;
   ents: Entity[];
+  /** the lines that belong to dimensions and leaders (ids) */
+  dims: ReadonlySet<string>;
   /** decimals its values deserve: DWG and DXF 2, a PDF 1, a scan 0 */
   exact: 0 | 1 | 2;
   /** draws the visible part; stops when the signal says so */
@@ -36,13 +39,13 @@ const paintPicture = (img: HTMLImageElement, w: number, h: number): Sheet["paint
 };
 
 type Raw = [string, ...number[]];
-interface RawSheet { name: string; w: number; h: number; scale: number | null; sure?: boolean; views: [number, number, number, number, number | null, number?][]; ents: Raw[]; svg: string }
+interface RawSheet { name: string; w: number; h: number; scale: number | null; sure?: boolean; views: [number, number, number, number, number | null, number?][]; ents: Raw[]; svg: string; tips?: [number, number, number, number][] }
 
 export async function loadSheets(ord: number, f: FileInfo): Promise<{ sheets: Sheet[]; close: () => void } | { error: string }> {
   if (f.kind === "pdf") return (await import("./pdf")).loadPdf(fileUrl(ord, f.name));
   if (f.kind === "image") {
     const img = await picture(fileUrl(ord, f.name)), k = 420 / Math.max(img.naturalWidth, img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
-    return { sheets: [{ name: "", w, h, scale: null, views: [], ents: [], exact: 0, paint: paintPicture(img, w, h) }], close: () => {} };
+    return { sheets: [{ name: "", w, h, scale: null, views: [], ents: [], dims: new Set<string>(), exact: 0, paint: paintPicture(img, w, h) }], close: () => {} };
   }
   if (f.kind !== "cad") return { error: "cannotDraw" };
   const r = await api<{ sheets?: RawSheet[]; error?: string }>("GET", at(ord, "sheets", f.name));
@@ -52,7 +55,8 @@ export async function loadSheets(ord: number, f: FileInfo): Promise<{ sheets: Sh
     const u = URL.createObjectURL(new Blob([s.svg], { type: "image/svg+xml" }));
     urls.push(u);
     const img = await picture(u);
-    return { name: s.name, w: s.w, h: s.h, scale: s.scale, sure: s.sure ?? true, views: s.views.map(([a, b, c, d, k, how]) => ({ box: [a, b, c, d] as Box, k, ...(how ? { how: (["distorted", "others", "broken"] as const)[how - 1] } : {}) })), ents: s.ents.map(entity), exact: 2 as const, paint: paintPicture(img, s.w, s.h) };
+    const ents = s.ents.map(entity), tips = (s.tips ?? []).map(([a, b, c, d]): Tip => ({ p: { x: a, y: b }, b: { x: c, y: d } }));
+    return { name: s.name, w: s.w, h: s.h, scale: s.scale, sure: s.sure ?? true, views: s.views.map(([a, b, c, d, k, how]) => ({ box: [a, b, c, d] as Box, k, ...(how ? { how: (["distorted", "others", "broken"] as const)[how - 1] } : {}) })), ents, dims: dimLines(tips, nearby(ents), Math.max(s.w, s.h) * 0.03), exact: 2 as const, paint: paintPicture(img, s.w, s.h) };
   }));
   return { sheets, close: () => urls.forEach((u) => URL.revokeObjectURL(u)) };
 }

@@ -8,6 +8,11 @@
 - Models in inches and feet are shown in mm, also when the parts of one file have different units. Names with č, š and ž are right
 - In an assembly whose parts are all the same gray, each part gets a color of its own; an edge behind a thin sheet does not show through it
 - Cones, balls, pipe bends and freeform faces are shown round. Models with thousands of parts are drawn biggest parts first while they move
+- Drawings: **Mera X/Y** measures along X or Y only, as DIMLINEAR in AutoCAD: two points, then the place of the dimension (above or below: X, beside: Y).
+  **Mera** stays the shortest distance
+- Drawings: **Lovljenje** chooses what a point snaps to: ends, middles, centers, crossings, onto a line, aid lines, dimension lines. Dimension lines are off at first.
+  In drawings of other programs and in PDFs they are recognized by their arrowheads
+- Drawings: **Briši** deletes a measurement, an aid line or a note with a tap; a saved one, which everybody sees, with two. *Razveljavi* brings the last unsaved one back
 - Drawings: **Lok** measures the length along an arc, as *Arc L* in GNEZDO's Import 2D, in the scale of its view. For a full circle it says the circumference
 
 ## SOVA 0.1.8 · 2026-12-25

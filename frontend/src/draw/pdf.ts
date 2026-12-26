@@ -2,7 +2,8 @@
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import worker from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { dist, type Entity, type Pt } from "./geo";
-import { roundOf, type Sheet } from "./sheet";
+import { dimLines, tipOf, type Tip } from "./dims";
+import { nearby, roundOf, type Sheet } from "./sheet";
 
 pdfjs.GlobalWorkerOptions.workerSrc = worker;
 const MM = 25.4 / 72, MAX = 60000;
@@ -16,9 +17,9 @@ export async function loadPdf(url: string): Promise<{ sheets: Sheet[]; close: ()
   const sheets: Sheet[] = [];
   for (let n = 1; n <= Math.min(doc.numPages, 60); n++) {
     const page = await doc.getPage(n), base = page.getViewport({ scale: 1 }), w = base.width * MM, h = base.height * MM;
-    const ents = await lines(page, base.transform as M, h).catch(() => []);
+    const { ents, tips } = await lines(page, base.transform as M, h).catch(() => ({ ents: [] as Entity[], tips: [] as Tip[] }));
     sheets.push({
-      name: String(n), w, h, scale: null, views: [], ents, exact: ents.length > 3 ? 1 : 0,
+      name: String(n), w, h, scale: null, views: [], ents, dims: dimLines(tips, nearby(ents), Math.max(w, h) * 0.03), exact: ents.length > 3 ? 1 : 0,
       paint: async (c, v, stop) => {
         const g = c.getContext("2d")!;
         const r = page.render({ canvas: c, canvasContext: g, background: "rgba(0,0,0,0)", viewport: page.getViewport({ scale: v.s * MM, offsetX: v.ox, offsetY: v.oy - h * v.s }) });
@@ -31,10 +32,11 @@ export async function loadPdf(url: string): Promise<{ sheets: Sheet[]; close: ()
   return { sheets, close: () => void task.destroy() };
 }
 
-/** The drawn lines of a page, in mm on the sheet. */
-async function lines(page: pdfjs.PDFPageProxy, top: M, h: number): Promise<Entity[]> {
-  const list = await page.getOperatorList(), O = pdfjs.OPS, out: Entity[] = [], stack: M[] = [];
+/** The drawn lines of a page, in mm on the sheet, and its arrowheads. */
+async function lines(page: pdfjs.PDFPageProxy, top: M, h: number): Promise<{ ents: Entity[]; tips: Tip[] }> {
+  const list = await page.getOperatorList(), O = pdfjs.OPS, out: Entity[] = [], tips: Tip[] = [], stack: M[] = [];
   const strokes = new Set<number>([O.stroke, O.closeStroke, O.fillStroke, O.eoFillStroke, O.closeFillStroke, O.closeEOFillStroke]);
+  const fills = new Set<number>([O.fill, O.eoFill, O.fillStroke, O.eoFillStroke, O.closeFillStroke, O.closeEOFillStroke]);
   let m = top;
   const pt = (x: number, y: number): Pt => ({ x: (m[0] * x + m[2] * y + m[4]) * MM, y: h - (m[1] * x + m[3] * y + m[5]) * MM });
   const line = (a: Pt, b: Pt) => { if (dist(a, b) > 1e-4) out.push({ id: String(out.length), kind: "line", a, b }); };
@@ -52,9 +54,16 @@ async function lines(page: pdfjs.PDFPageProxy, top: M, h: number): Promise<Entit
     else if (f === O.transform) m = mul(m, a as unknown as M);
     else if (f === O.paintFormXObjectBegin) { stack.push(m); if (a?.[0]) m = mul(m, a[0] as M); }
     else if (f === O.paintFormXObjectEnd) m = stack.pop() ?? top;
-    else if (f === O.constructPath && strokes.has(a[0] as number)) {
+    else if (f === O.constructPath) {
       const d = (a[1] as (Float32Array | null)[])[0];
       if (!d) continue;
+      if (fills.has(a[0] as number) && d.length < 4000) {   // filled: arrowheads, each a triangle of its own
+        let l: Pt[] | null = null;
+        const end = () => { const t = l && l.length < 6 ? tipOf(l) : null; if (t && tips.length < 20000) tips.push(t); l = null; };
+        for (let k = 0; k < d.length;) { const op = d[k++]; if (op === 0) { end(); l = [pt(d[k], d[k + 1])]; k += 2; } else if (op === 1) { l?.push(pt(d[k], d[k + 1])); k += 2; } else if (op === 2 || op === 3) { l = null; k += op === 2 ? 6 : 4; } else if (op !== 4) break; }
+        end();
+      }
+      if (!strokes.has(a[0] as number)) continue;
       let first: Pt = { x: 0, y: 0 }, here = first, straight: Pt[] = [], curve: Pt[] = [];
       const endS = () => { if (straight.length > 1) run(straight, false); straight = []; };
       const endC = () => { if (curve.length > 1) run(curve, true); curve = []; };
@@ -78,5 +87,5 @@ async function lines(page: pdfjs.PDFPageProxy, top: M, h: number): Promise<Entit
       endS(); endC();
     }
   }
-  return out;
+  return { ents: out, tips };
 }

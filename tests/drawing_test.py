@@ -34,6 +34,7 @@ for name in ("Inventor.dxf", "Inventor AutoCAD.dxf"):   # all views lie in one p
     os.remove(next(os.path.join(x, name) for x, _, l in os.walk(DIR) if name in l))
 ok("an Inventor drawing: its views are separate, its symbols are symbols, a view with a piece left out is known")
 
+sample_drawings.inventor(os.path.join(DIR, "N26-0668 HOPPER", "RISBE", "Inventor.dxf"))   # for snapping, below
 errors = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("CHROME") or None, args=["--no-sandbox"])
@@ -57,12 +58,16 @@ with sync_playwright() as p:
 
     c, g = page("Admin")
     openfile(g, "Hopper body", "1606-10-01", "1606-10-01.pdf"); pick(V(g, 420, 297), "1606-10-01 Plosca.dxf"); v = V(g, 420, 297); expect(v.d.locator(".sc")).to_have_text("Merilo: 1:5, 1:2")
+    snaps = lambda x, y, n: (g.mouse.move(*v.at(x, y)), expect(v.d.locator(".now text")).to_have_text(n) if n else expect(v.d.locator(".now text")).to_have_count(0))
+    pick(v, "Inventor.dxf"); v.fit(); v.tool("Mera"); snaps(60, 130.5, None); snaps(60, 140.5, "na črti"); v.btn("Lovljenje").click(); g.screenshot(path=f"{OUT}/20-snap.png"); v.btn("Kotirne črte").click(); v.btn("Zapri").click(); snaps(60, 130.5, "na črti"); v.btn("Lovljenje").click(); v.btn("Kotirne črte").click(); v.btn("Zapri").click(); snaps(60, 130.5, None); pick(v, "1606-10-01 Plosca.dxf"); v.fit(); os.remove(os.path.join(DIR, "N26-0668 HOPPER", "RISBE", "Inventor.dxf")); ok("snaps to dimension lines only when that is switched on")
     # the plate is 850 x 400 at 1:5: its corners lie at 45,160 and 215,240 on the sheet; the pointer is a few pixels off
     v.tool("Mera"); v.click(45, 160, 5, 4); v.click(215, 160, -4, 5); v.want("850"); v.click(45, 200, 0, 0) ; v.d.locator("footer").get_by_role("button", name="Prekliči").click()
     v.click(100, 160, 0, 3); v.click(120, 240, 0, 4); v.want("850", "400"); ok("snaps to corners and lines, reads the 1:5 of the view")
     v.tool("Ø in R"); v.click(57, 172, 2.2 * v.s + 2, 0); v.want("850", "400", "Ø 22"); v.click(295 + 25 + 8, 0, 0, 0); v.want("850", "400", "Ø 22")
     v.tool("Lok"); v.click(57, 172, 2.2 * v.s, 0); expect(v.d.get_by_role("status")).to_have_text("Cel krog nima koncev. Njegov obseg je 69,12 mm."); v.click(161, 200); expect(v.d.get_by_role("status")).to_have_text("Dolžina loka je 94,25 mm (R 30, 180°)."); v.want("850", "400", "Ø 22", "94,25"); g.screenshot(path=f"{OUT}/20-arc.png")
     v.d.locator("footer").get_by_role("button", name="Razveljavi").click(); v.want("850", "400", "Ø 22"); ok("the length along an arc; a full circle says its circumference")
+    v.tool("Mera X/Y"); v.click(45, 160); v.click(215, 240); g.mouse.move(*v.at(130, 268)); expect(v.d.locator(".now .mk span")).to_have_text("850"); v.click(235, 200); v.want("850", "400", "Ø 22", "400"); v.click(45, 160); v.click(215, 240); v.click(130, 268); v.want("850", "400", "Ø 22", "400", "850")
+    v.tool("Briši"); v.click(235, 170); v.click(80, 268); v.want("850", "400", "Ø 22"); v.btn("Razveljavi").click(); v.want("850", "400", "Ø 22", "850"); v.click(80, 268); v.want("850", "400", "Ø 22"); ok("a dimension along X or Y, by its place; deleted with a tap, and brought back")
     v.tool("Mera"); v.click(45, 160); v.click(320, 200); expect(v.d.get_by_role("status")).to_have_text("Točki sta v različnih pogledih risbe."); v.want("850", "400", "Ø 22"); ok("circles; refuses to measure from one view to another")
     v.tool("Kot"); v.click(130, 160, 0, 2); v.click(215, 200, 2, 0); assert "90°" in v.labels()
     v.tool("Pomožna črta"); v.click(57, 172, 3, 3); v.click(57, 228, 3, 3); expect(v.d.locator(".mk.aid line")).to_have_count(1)
