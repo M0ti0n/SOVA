@@ -20,14 +20,16 @@ export interface Snap { p: Pt; kind: SnapKind }
 export type Pick =
   | { kind: "point"; p: Pt }
   | { kind: "line"; id: string; a: Pt; b: Pt; at: Pt }
-  | { kind: "round"; id: string; c: Pt; r: number; full: boolean; at: Pt };
+  | { kind: "round"; id: string; c: Pt; r: number; full: boolean; at: Pt; start?: number; end?: number };
 
 /** A drawn measurement, in mm (drawing coordinates). */
 export type Measure =
   | { kind: "distance"; from: Pt; to: Pt; value: number; ext: [Pt, Pt][] }
   | { kind: "radius"; c: Pt; to: Pt; r: number }
   | { kind: "diameter"; a: Pt; b: Pt; d: number }
-  | { kind: "angle"; at: Pt; u1: Pt; u2: Pt; deg: number; ext: [Pt, Pt][] };
+  | { kind: "angle"; at: Pt; u1: Pt; u2: Pt; deg: number; ext: [Pt, Pt][] }
+  /** length along an arc: counter-clockwise from start to end (degrees), end after start */
+  | { kind: "arclen"; c: Pt; r: number; start: number; end: number; len: number };
 
 export type MeasureResult = { ok: true; m: Measure } | { ok: false; message: Key };
 
@@ -43,7 +45,7 @@ export const unit = (a: Pt): Pt => { const l = len(a) || 1; return { x: a.x / l,
 const rad = (d: number) => (d * Math.PI) / 180;
 const deg = (r: number) => (r * 180) / Math.PI;
 const norm360 = (d: number) => ((d % 360) + 360) % 360;
-const on = (c: Pt, r: number, d: number): Pt => ({ x: c.x + r * cos(rad(d)), y: c.y + r * sin(rad(d)) });
+export const on = (c: Pt, r: number, d: number): Pt => ({ x: c.x + r * cos(rad(d)), y: c.y + r * sin(rad(d)) });
 /** Is the angle (degrees) on the arc from start counter-clockwise to end? */
 export const onArc = (a: number, start: number, end: number) => norm360(a - start) <= norm360(end - start) + 1e-9;
 
@@ -69,7 +71,7 @@ function extension(q: Pt, a: Pt, b: Pt): [Pt, Pt][] {
 /** The pick for an entity clicked at `at` (a point on or near it). Splines cannot be measured. */
 export function pickEntity(e: Entity, at: Pt): Pick | null {
   if (e.kind === "line") return { kind: "line", id: e.id, a: e.a, b: e.b, at: foot(at, e.a, e.b) };
-  if (e.kind === "arc") return { kind: "round", id: e.id, c: e.c, r: e.r, full: false, at };
+  if (e.kind === "arc") return { kind: "round", id: e.id, c: e.c, r: e.r, full: false, at, start: e.start, end: e.end };
   if (e.kind === "circle") return { kind: "round", id: e.id, c: e.c, r: e.r, full: true, at };
   return null;
 }
@@ -89,6 +91,13 @@ export function diameterOf(p: Pick | null): MeasureResult {
   if (!p || p.kind !== "round") return { ok: false, message: "m.round" };
   const b = onCircle(p.c, p.r, p.at);
   return { ok: true, m: { kind: "diameter", a: add(p.c, sub(p.c, b)), b, d: 2 * p.r } };
+}
+
+/** Length along an arc, as "Arc L" in GNEZDO's Import 2D. A full circle has no ends to measure between. */
+export function arcLengthOf(p: Pick | null): MeasureResult {
+  if (!p || p.kind !== "round" || p.full || p.start === undefined || p.end === undefined) return { ok: false, message: "m.arc" };
+  const sweep = norm360(p.end - p.start) || 360;
+  return { ok: true, m: { kind: "arclen", c: p.c, r: p.r, start: p.start, end: p.start + sweep, len: p.r * rad(sweep) } };
 }
 
 /**

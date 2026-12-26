@@ -61,6 +61,8 @@ with sync_playwright() as p:
     v.tool("Mera"); v.click(45, 160, 5, 4); v.click(215, 160, -4, 5); v.want("850"); v.click(45, 200, 0, 0) ; v.d.locator("footer").get_by_role("button", name="Prekliči").click()
     v.click(100, 160, 0, 3); v.click(120, 240, 0, 4); v.want("850", "400"); ok("snaps to corners and lines, reads the 1:5 of the view")
     v.tool("Ø in R"); v.click(57, 172, 2.2 * v.s + 2, 0); v.want("850", "400", "Ø 22"); v.click(295 + 25 + 8, 0, 0, 0); v.want("850", "400", "Ø 22")
+    v.tool("Lok"); v.click(57, 172, 2.2 * v.s, 0); expect(v.d.get_by_role("status")).to_have_text("Cel krog nima koncev. Njegov obseg je 69,12 mm."); v.click(161, 200); expect(v.d.get_by_role("status")).to_have_text("Dolžina loka je 94,25 mm (R 30, 180°)."); v.want("850", "400", "Ø 22", "94,25"); g.screenshot(path=f"{OUT}/20-arc.png")
+    v.d.locator("footer").get_by_role("button", name="Razveljavi").click(); v.want("850", "400", "Ø 22"); ok("the length along an arc; a full circle says its circumference")
     v.tool("Mera"); v.click(45, 160); v.click(320, 200); expect(v.d.get_by_role("status")).to_have_text("Točki sta v različnih pogledih risbe."); v.want("850", "400", "Ø 22"); ok("circles; refuses to measure from one view to another")
     v.tool("Kot"); v.click(130, 160, 0, 2); v.click(215, 200, 2, 0); assert "90°" in v.labels()
     v.tool("Pomožna črta"); v.click(57, 172, 3, 3); v.click(57, 228, 3, 3); expect(v.d.locator(".mk.aid line")).to_have_count(1)

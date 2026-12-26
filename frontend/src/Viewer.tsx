@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { api } from "./api";
 import { errorText, useSova } from "./ctx";
 import { kindOf, device } from "./device";
-import { add, clipLine, dist, findSnap, foot, mul, orthoSnap, pickEntity, sub, unit, type Aid, type Pick, type Pt, type SnapKind } from "./draw/geo";
-import { across, labelAt, measure, moveLabel, pickPoint, anchor, scaleAt, scaleText, valueText, viewAt, type Mark, type MarkData, type Tool } from "./draw/marks";
+import { add, clipLine, dist, findSnap, foot, mul, orthoSnap, pickEntity, sub, unit, on as onRound, type Aid, type Pick, type Pt, type SnapKind } from "./draw/geo";
+import { across, labelAt, measure, moveLabel, pickPoint, plain, anchor, scaleAt, scaleText, valueText, viewAt, type Mark, type MarkData, type Tool } from "./draw/marks";
 import { fileUrl, isStep, loadSheets, nearby, type FileInfo, type Sheet, type View } from "./draw/sheet";
 import type { Key } from "./i18n";
 import { when } from "./logic";
@@ -28,12 +28,13 @@ const ICON: Record<Tool, ReactNode> = {
   hand: <path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11m0-6.5a1.5 1.5 0 0 1 3 0V11m0-5a1.5 1.5 0 0 1 3 0v6m0-3.500a1.5 1.5 0 0 1 3 0V15c0 4-2.500 6-6 6-3.500 0-4.800-1.500-6.500-4.500L5.300 14c-1-1.800 1-3 2.200-1.600L8 13" />,
   dim: <path d="M4 5v14M20 5v14M4 12h16M7.500 9 4 12l3.500 3M16.500 9l3.500 3-3.500 3" />,
   round: <><circle cx="12" cy="12" r="7" /><path d="M5 19 19 5" /></>,
+  arc: <><path d="M9 21a10 10 0 0 1 12-12" strokeWidth="2.6" /><path d="M4 21.300A15 15 0 0 1 21.300 4M20.800 7.200 21.700 2M7.200 20.800 2 21.700M18.700 1.900 21.300 4l-3.200 1M1.900 18.700 4 21.300l1-3.200" /></>,
   ang: <path d="M5 19 17 5M5 19h15M13.500 19a8.500 8.500 0 0 0-3-6.500" />,
   aid: <path d="M3 20 21 4" strokeDasharray="4 2.500" />,
   note: <path d="M9 4h11v9h-8l-3 0zM9 13l-5 7M4 20l.500-4M4 20l3.500-1.500" />,
   scale: <path d="M3 9h18v7H3zM7 9v3M11 9v4M15 9v3M19 9v0" />,
 };
-const TOOLS: Tool[] = ["hand", "dim", "round", "ang", "aid", "note", "scale"];
+const TOOLS: Tool[] = ["hand", "dim", "round", "arc", "ang", "aid", "note", "scale"];
 
 /** One open drawing. It stays as it is while another tab is shown (`on` false), with what is drawn and not saved yet. */
 export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: { ord: number; first: string; on: boolean; busy: boolean; closing: number; close: () => void; named: (file: string) => void; dirty: (n: number) => void }) {
@@ -125,12 +126,12 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
       let best: Pick | null = null, d = tol;
       for (const e of ents) {
         const s = findSnap(p, tol, [e], [], new Set(["nearest"]));
-        if (s && dist(s.p, p) <= d) { const x = pickEntity(e, s.p); if (x && (use !== "round" || x.kind === "round") && (use !== "ang" || x.kind === "line")) { d = dist(s.p, p); best = x; } }
+        if (s && dist(s.p, p) <= d) { const x = pickEntity(e, s.p); if (x && ((use !== "round" && use !== "arc") || x.kind === "round") && (use !== "ang" || x.kind === "line")) { d = dist(s.p, p); best = x; } }
       }
-      if (use !== "round") for (const a of aids) { const b = add(a.p, a.d), f = foot(p, a.p, b); if (dist(f, p) < d) { d = dist(f, p); best = { kind: "line", id: a.id, a: a.p, b, at: f }; } }
+      if (use !== "round" && use !== "arc") for (const a of aids) { const b = add(a.p, a.d), f = foot(p, a.p, b); if (dist(f, p) < d) { d = dist(f, p); best = { kind: "line", id: a.id, a: a.p, b, at: f }; } }
       return best;
     };
-    if (use === "round" || use === "ang") { const x = line(); return x && { p: pickPoint(x), snap: "nearest", pick: x }; }
+    if (use === "round" || use === "arc" || use === "ang") { const x = line(); return x && { p: pickPoint(x), snap: "nearest", pick: x }; }
     // a hole smaller than the reach is meant as a whole: its center, not one of the points around it
     const hole = ents.flatMap((e) => (e.kind === "circle" && e.r < tol && dist(e.c, p) <= tol ? [e.c] : [])).sort((x, y) => dist(x, p) - dist(y, p))[0];
     const s = hole ? { p: hole, kind: "center" as SnapKind } : findSnap(p, tol, ents, aids, ALL, from);
@@ -146,7 +147,7 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
   const choose = (x: Tool) => {
     reset(); setSel(null); setMsg("");
     const scaled = sheet && (sheet.scale !== null || sheet.views.some((w) => w.k !== null || w.how === "distorted") || marks.some((m) => m.t === "scale"));
-    if ((x === "dim" || x === "round") && !scaled) { setTool("scale"); say("scaleFirst"); return; }
+    if ((x === "dim" || x === "round" || x === "arc") && !scaled) { setTool("scale"); say("scaleFirst"); return; }
     setTool(x); if (x !== "hand") say(`t.${x}Hint`);
   };
   const place = (h: Hit) => {
@@ -159,10 +160,15 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
       if (dist(got[0].p, h.p) < 1e-6) return;
       put({ t: "aid", a: got[0].p, b: h.p }); reset(); return;
     }
-    if (got.length < (tool === "round" ? 1 : 2)) { setPicks(got); return; }
+    if (got.length < (tool === "round" || tool === "arc" ? 1 : 2)) { setPicks(got); return; }
     const at = anchor(sheet, got.map((x) => x.pick));
     if (!at && tool !== "ang") { say("m.views"); reset(); return; }
-    const use = tool === "scale" ? "dim" : (tool as "dim" | "round" | "ang"), r = measure(use, got.map((x) => x.pick));
+    const use = tool === "scale" ? "dim" : (tool as "dim" | "round" | "arc" | "ang"), one = got[0].pick;
+    if (tool === "arc" && one.kind === "round" && one.full) {   // no ends to measure between: its circumference is said instead
+      const k = at && scaleAt(sheet, marks, at), w = at && viewAt(sheet, at);
+      reset(); if (w && w.how === "distorted") say("m.distorted"); else if (!k) { setTool("scale"); say("m.noScale"); } else say("m.circle", { n: plain((2 * Math.PI * one.r) / k, sheet.exact) }); return;
+    }
+    const r = measure(use, got.map((x) => x.pick));
     if (!r.ok) { say(r.message); reset(); return; }
     if (tool === "scale") { if (r.m.kind === "distance") { setText(""); setForm({ kind: "scale", mm: r.m.value, at: at! }); } return; }
     const w = at && viewAt(sheet, at), known = at && scaleAt(sheet, marks, at), sized = use !== "ang";
@@ -170,13 +176,14 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
     if (sized && known === null) { reset(); setTool("scale"); say("m.noScale"); return; }   // never a size in a scale that is only guessed
     if (use === "dim" && w?.how === "broken") say("m.broken");
     else if (sized && !marks.some((m) => m.t === "scale") && (w ? w.how === "others" : sheet.sure === false)) say("m.unsure");
+    else if (r.m.kind === "arclen") say("m.arcIs", { n: plain(r.m.len / known!, sheet.exact), r: plain(r.m.r / known!, sheet.exact), a: plain(r.m.end - r.m.start, sheet.exact) });
     const k = known ?? 1, away = 26 / v!.s;
-    put({ t: use, picks: got.map((x) => x.pick), m: r.m, k, ...(use === "dim" && w?.how === "broken" ? { least: true } : {}), off: r.m.kind === "distance" ? away : r.m.kind === "angle" ? away * 2 : r.m.kind === "radius" ? r.m.r + away : r.m.d / 2 + away }); reset();
+    put({ t: use, picks: got.map((x) => x.pick), m: r.m, k, ...(use === "dim" && w?.how === "broken" ? { least: true } : {}), off: r.m.kind === "distance" ? away : r.m.kind === "angle" ? away * 2 : r.m.kind === "radius" ? r.m.r + away : r.m.kind === "arclen" ? away * 1.6 : r.m.d / 2 + away }); reset();
   };
   const setScale = (value: number) => {
     if (form?.kind !== "scale" || !sheet) return;
     const w = viewAt(sheet, form.at), k = form.mm / value, b = w?.box ?? null;
-    setOwn((x) => [...x.filter((m) => !(m.t === "scale" && m.page === page && String(m.box) === String(b))).map((m) => ((m.t === "dim" || m.t === "round") && m.page === page && viewAt(sheet, anchor(sheet, m.picks)!) === w ? { ...m, k } : m)), { t: "scale", box: b, k, id: next.current--, page }]);
+    setOwn((x) => [...x.filter((m) => !(m.t === "scale" && m.page === page && String(m.box) === String(b))).map((m) => ((m.t === "dim" || m.t === "round" || m.t === "arc") && m.page === page && viewAt(sheet, anchor(sheet, m.picks)!) === w ? { ...m, k } : m)), { t: "scale", box: b, k, id: next.current--, page }]);
     setForm(null); reset(); setTool("dim"); setMsg(t("scaleSet", { s: scaleText(k) }));
   };
   const save = async () => {
@@ -206,7 +213,7 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
   const from = () => (picks.length && (tool === "aid" || tool === "dim" || tool === "scale") ? picks[picks.length - 1].p : undefined);
   const aim = (q: Pt, k: Kind, g?: Grab) => {
     const m = g && own.find((x) => x.id === g.id);
-    const h = find(q, k, m ? (m.t === "round" || m.t === "ang" || m.t === "dim" ? m.t : "aid") : tool, m ? undefined : from());
+    const h = find(q, k, m ? (m.t === "round" || m.t === "arc" || m.t === "ang" || m.t === "dim" ? m.t : "aid") : tool, m ? undefined : from());
     setHit(h); setLens(k === "touch" ? q : null);
     if (m && h) change(m.id, (x) => {
       if (x.t === "aid") return g!.i ? { ...x, b: h.p } : { ...x, a: h.p };
@@ -289,7 +296,7 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
     if (e.type === "pointercancel" || !g || !sheet || !v) { setHit(null); return; }
     if (g.g === "aim") { const h = aim(q, k, g.grab); setLens(null); setHit(null); if (!g.grab) { if (h) place(h); else say("m.nothing"); } return; }
     if (g.g !== "press") return;
-    if (tool !== "hand" && !(k === "touch" && fingersMove)) { const h = find(q, k, tool, from()); setHit(null); if (h) place(h); else say(tool === "round" ? "m.round" : "m.lines"); return; }
+    if (tool !== "hand" && !(k === "touch" && fingersMove)) { const h = find(q, k, tool, from()); setHit(null); if (h) place(h); else say(tool === "round" ? "m.round" : tool === "arc" ? "m.arc" : "m.lines"); return; }
     setSel(markAt(q, k)?.id ?? null);
   };
   useEffect(() => {
@@ -390,7 +397,11 @@ function MarkView({ m, exact, px, endless, on, handles }: { m: Mark; exact: 0 | 
     body = <>{m.m.ext.map(([p, q], i) => <g key={i}>{L(p, q, "thin")}</g>)}{L(m.m.from, a, "thin")}{L(m.m.to, b, "thin")}{L(a, b)}{arrow(a, b)}{arrow(b, a)}</>;
   } else if (m.m.kind === "radius") body = <>{L(m.m.c, m.m.to)}{L(m.m.to, l!)}{arrow(m.m.to, m.m.c)}</>;
   else if (m.m.kind === "diameter") body = <>{L(m.m.a, m.m.b)}{L(m.m.b, l!)}{arrow(m.m.a, m.m.b)}{arrow(m.m.b, m.m.a)}</>;
-  else {
+  else if (m.m.kind === "arclen") {
+    // beside the arc, with extension lines from its ends
+    const { c, r, start, end } = m.m, R = r + m.off, a = onRound(c, R, start), b = onRound(c, R, end), p = px(a), q = px(b), s = R * (px({ x: 1, y: 0 }).x - px({ x: 0, y: 0 }).x), step = Math.min((end - start) / 3, (11 / s) * (180 / Math.PI));
+    body = <>{L(onRound(c, r, start), a, "thin")}{L(onRound(c, r, end), b, "thin")}<path d={`M${p.x} ${p.y}A${s} ${s} 0 ${end - start > 180 ? 1 : 0} 0 ${q.x} ${q.y}`} />{arrow(a, onRound(c, R, start + step))}{arrow(b, onRound(c, R, end - step))}</>;
+  } else {
     const c = px(m.m.at), r = m.off * (px({ x: 1, y: 0 }).x - px({ x: 0, y: 0 }).x), a = { x: c.x + m.m.u1.x * r, y: c.y - m.m.u1.y * r }, b = { x: c.x + m.m.u2.x * r, y: c.y - m.m.u2.y * r }, side = m.m.u1.x * m.m.u2.y - m.m.u1.y * m.m.u2.x > 0 ? 0 : 1;
     body = <>{m.m.ext.map(([p, q], i) => <g key={i}>{L(p, q, "thin")}</g>)}<line className="thin" x1={c.x} y1={c.y} x2={a.x} y2={a.y} /><line className="thin" x1={c.x} y1={c.y} x2={b.x} y2={b.y} /><path d={`M${a.x} ${a.y}A${r} ${r} 0 0 ${side} ${b.x} ${b.y}`} /></>;
   }

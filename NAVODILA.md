@@ -228,6 +228,7 @@ ustrezajo nobeni risbi.
 | **Izberi** | premikaš list ali izbereš oznako |
 | **Mera** | razdalja med točkama, črtama ali krožnicama |
 | **Ø in R** | premer kroga ali polmer loka |
+| **Lok** | dolžina po loku, spodaj še polmer in kot; za cel krog napiše obseg |
 | **Kot** | kot med dvema črtama |
 | **Pomožna črta** | ravna črta čez cel list; nanjo se lovijo tudi mere |
 | **Opomba** | puščica z besedilom |

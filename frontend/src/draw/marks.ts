@@ -1,12 +1,12 @@
 // What is drawn on a drawing in SOVA: dimensions, aid lines, notes and a scale. Positions in mm on the sheet, y up.
-import { add, angleOf, diameterOf, dimensionOf, dist, dot, mul, radiusOf, sub, unit, type Measure, type MeasureResult, type Pick, type Pt } from "./geo";
+import { add, angleOf, arcLengthOf, diameterOf, dimensionOf, dist, dot, mul, on, radiusOf, sub, unit, type Measure, type MeasureResult, type Pick, type Pt } from "./geo";
 import type { Box, Sheet } from "./sheet";
 
-export type Tool = "hand" | "dim" | "round" | "ang" | "aid" | "note" | "scale";
+export type Tool = "hand" | "dim" | "round" | "arc" | "ang" | "aid" | "note" | "scale";
 export type MarkData =
   /** k: mm on the sheet for 1 mm of the part when it was measured; off: how far the dimension line stands off;
       least: measured in a view with a piece left out, so the part is this long or longer */
-  | { t: "dim" | "round" | "ang"; picks: Pick[]; m: Measure; k: number; off: number; least?: boolean }
+  | { t: "dim" | "round" | "arc" | "ang"; picks: Pick[]; m: Measure; k: number; off: number; least?: boolean }
   | { t: "aid"; a: Pt; b: Pt }
   | { t: "note"; at: Pt; to: Pt; text: string }
   /** the scale set by hand: of one view, or (box null) of the sheet */
@@ -33,18 +33,21 @@ export function anchor(s: Sheet, picks: Pick[]): Pt | null {
   if (!on.length) return pickPoint(picks[0]);
   return on.every((p) => viewAt(s, p) === viewAt(s, on[0])) ? on[0] : null;
 }
-export function measure(t: "dim" | "round" | "ang", p: Pick[]): MeasureResult {
+export function measure(t: "dim" | "round" | "arc" | "ang", p: Pick[]): MeasureResult {
+  if (t === "arc") return arcLengthOf(p[0]);
   if (t === "ang") return angleOf(p[0], p[1]);
   if (t === "dim") return dimensionOf(p[0], p[1]);
   return p[0].kind === "round" && p[0].full ? diameterOf(p[0]) : radiusOf(p[0]);
 }
 
 export const scaleText = (k: number) => { const f = (x: number) => String(+x.toFixed(x < 10 ? 2 : 0)).replace(".", ","); return k <= 1 ? `1:${f(1 / k)}` : `${f(k)}:1`; };
+/** a measured number as it is written on the drawing */
+export const plain = (x: number, k: number) => String(+x.toFixed(k)).replace(".", ",");
 export function valueText(d: MarkData, exact: 0 | 1 | 2): string {
-  if (d.t !== "dim" && d.t !== "round" && d.t !== "ang") return "";
-  const n = (x: number, k: number) => String(+x.toFixed(k)).replace(".", ","), about = exact ? "" : "≈ ", m = d.m;
+  if (d.t !== "dim" && d.t !== "round" && d.t !== "arc" && d.t !== "ang") return "";
+  const n = plain, about = exact ? "" : "≈ ", m = d.m;
   if (m.kind === "angle") return `${about}${n(m.deg, exact)}°`;
-  const mm = (m.kind === "distance" ? m.value : m.kind === "radius" ? m.r : m.d) / d.k;
+  const mm = (m.kind === "distance" ? m.value : m.kind === "radius" ? m.r : m.kind === "arclen" ? m.len : m.d) / d.k;
   return `${d.least ? "≥ " : about}${m.kind === "radius" ? "R " : m.kind === "diameter" ? "Ø " : ""}${n(mm, exact)}`;
 }
 
@@ -58,6 +61,7 @@ export function labelAt(d: MarkData): Pt | null {
   if (m.kind === "distance") return add(mul(add(m.from, m.to), 0.5), mul(across(m), d.off));
   if (m.kind === "radius") return add(m.c, mul(unit(sub(m.to, m.c)), Math.max(m.r / 2, d.off)));
   if (m.kind === "diameter") return add(mul(add(m.a, m.b), 0.5), mul(unit(sub(m.b, m.a)), d.off));
+  if (m.kind === "arclen") return on(m.c, m.r + d.off, (m.start + m.end) / 2);
   return add(m.at, mul(unit(add(m.u1, m.u2)), d.off));
 }
 /** The label was dragged to p. */
@@ -68,5 +72,6 @@ export function moveLabel(d: MarkData, p: Pt): MarkData {
   if (m.kind === "distance") return { ...d, off: dot(sub(p, m.from), across(m)) };
   if (m.kind === "radius") return { ...d, off: Math.max(0, dot(sub(p, m.c), unit(sub(m.to, m.c)))) };
   if (m.kind === "diameter") return { ...d, off: dot(sub(p, mul(add(m.a, m.b), 0.5)), unit(sub(m.b, m.a))) };
+  if (m.kind === "arclen") return { ...d, off: Math.max(-0.9 * m.r, dist(p, m.c) - m.r) };   // inside the arc too
   return { ...d, off: Math.max(1, dist(p, m.at)) };
 }
