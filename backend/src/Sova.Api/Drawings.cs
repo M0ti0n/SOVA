@@ -14,6 +14,7 @@ public sealed partial class Drawings(NpgsqlDataSource ds, IConfiguration cfg, IL
     private static readonly Dictionary<string, string> Kinds = new(StringComparer.OrdinalIgnoreCase)
     {
         [".dwg"] = "cad", [".dxf"] = "cad", [".pdf"] = "pdf", [".png"] = "image", [".jpg"] = "image", [".jpeg"] = "image", [".tif"] = "other", [".tiff"] = "other",
+        [".step"] = "step", [".stp"] = "step",   // a 3D model: read by the browser (frontend/src/step)
     };
     private static readonly EnumerationOptions Deep = new() { RecurseSubdirectories = true, MaxRecursionDepth = 5, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
     private static readonly EnumerationOptions Flat = new() { IgnoreInaccessible = true, AttributesToSkip = 0 };
@@ -204,19 +205,22 @@ public sealed partial class Drawings(NpgsqlDataSource ds, IConfiguration cfg, IL
             await using var c = await ds.OpenConnectionAsync(ct);
             var nos = await c.Rows("SELECT DISTINCT d.no FROM drawing d JOIN item i ON i.id = d.item_id WHERE i.ord_id = $1 ORDER BY 1", r => r.GetString(0), id);
             var marks = (await c.Rows("SELECT file, count(*)::int FROM mark WHERE ord_id = $1 GROUP BY 1", r => (r.GetString(0), r.GetInt32(1)), id)).ToDictionary();
-            var of = nos.ToDictionary(n => n, n => FilesFor(n, files).Select(f => f.Name).ToList());
-            var used = of.Values.SelectMany(x => x).ToHashSet();
+            // a 3D model does not stand in for a drawing that is missing
+            Dictionary<string, List<string>> Match(IReadOnlyCollection<DrawingFile> l) => nos.ToDictionary(n => n, n => FilesFor(n, l).Select(f => f.Name).ToList());
+            var of = Match(files.Where(f => f.Kind != "step").ToList());
+            var models = Match(files.Where(f => f.Kind == "step").ToList()).Where(x => x.Value.Count > 0).ToDictionary();
+            var used = of.Values.Concat(models.Values).SelectMany(x => x).ToHashSet();
             return Results.Ok(new
             {
                 folder = dir is not null,
                 files = files.Select(f => new { name = f.Name, kind = f.Kind, size = f.Size, at = f.At, marks = marks.GetValueOrDefault(f.Name) }),
-                of, missing = nos.Where(n => of[n].Count == 0), other = files.Where(f => !used.Contains(f.Name)).Select(f => f.Name),
+                of, models, missing = nos.Where(n => of[n].Count == 0), other = files.Where(f => !used.Contains(f.Name)).Select(f => f.Name),
             });
         });
         app.MapGet("/api/orders/{id:long}/file", async (long id, string? name, Drawings d, HttpContext x, CancellationToken ct) =>
         {
             var (path, f) = await d.Open(id, name, ct);
-            var type = Path.GetExtension(path).ToLowerInvariant() switch { ".pdf" => "application/pdf", ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", _ => "application/octet-stream" };
+            var type = Path.GetExtension(path).ToLowerInvariant() switch { ".pdf" => "application/pdf", ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".step" or ".stp" => "model/step", _ => "application/octet-stream" };
             x.Response.Headers.CacheControl = "private, no-cache";
             return Results.File(path, type, x.Request.Query.ContainsKey("save") || type == "application/octet-stream" ? Path.GetFileName(path) : null, f.At, enableRangeProcessing: true);
         });

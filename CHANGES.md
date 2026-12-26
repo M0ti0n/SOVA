@@ -2,7 +2,11 @@
 
 ## Next build
 
-Nothing yet.
+- **3D models.** STEP files in the RISBE folder open in SOVA: turn, zoom, look straight at a face, measure (corners, edges, holes, faces, between two of them),
+  take an assembly apart, show one part alone and open its drawing. A model is listed at its drawing, that of the whole machine in the order's settings.
+  It is read and measured as in GNEZDO's 3D Extractor. A model never counts as the drawing: a drawing without its own file stays "Brez datoteke"
+- Models in inches and feet are shown in mm, also when the parts of one file have different units. Names with č, š and ž are right
+- Cones, balls, pipe bends and freeform faces are shown round. Models with thousands of parts are drawn biggest parts first while they move
 
 ## SOVA 0.1.8 · 2026-12-25
 

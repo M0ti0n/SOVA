@@ -35,6 +35,9 @@
   program, and the agent works as that user. All tools read. The only one that writes, `propose_stages`, needs its own switch and
   leaves a proposal a person decides on. Agents never move, start or confirm anything: one person runs the floor. An agent
   connected to KOS and SOVA sees an order from its bill of materials to where each drawing stands.
+- **3D models (STEP) are read in the browser,** as the drawings from the orders folder: nothing is made on the server. The reader (`frontend/src/step`) is that of
+  GNEZDO's 3D Extractor, and measuring must give the same numbers; what is different is written at the top of each file. A model never counts as a drawing.
+  Thickness and bends are left to DETEL.
 - **Rules first, AI later.** Rules find bottlenecks, missing parts and work standing still. An AI agent then reads the
   same facts to explain them and suggest a fix.
 - **It follows orders, not people.** Zones show who is assigned, but there are no performance figures per person.

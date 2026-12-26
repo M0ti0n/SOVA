@@ -19,7 +19,10 @@ export interface Sheet {
   /** draws the visible part; stops when the signal says so */
   paint: (c: HTMLCanvasElement, v: View, stop: AbortSignal) => Promise<void>;
 }
-export interface FileInfo { name: string; kind: "cad" | "pdf" | "image" | "other"; size: number; at: string; marks: number }
+export interface FileInfo { name: string; kind: "cad" | "pdf" | "image" | "step" | "other"; size: number; at: string; marks: number }
+
+/** a 3D model: opened in View3d */
+export const isStep = (name: string) => /\.(step|stp)$/i.test(name);
 
 const at = (ord: number, what: string, name: string) => `/orders/${ord}/${what}?name=${encodeURIComponent(name)}`;
 export const fileUrl = (ord: number, name: string, save = false) => "/api" + at(ord, "file", name) + (save ? "&save" : "");

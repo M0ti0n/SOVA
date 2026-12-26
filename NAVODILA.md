@@ -245,6 +245,27 @@ ustrezajo nobeni risbi.
 njim se pokaže povečevalo; zapelji na pravo mesto in spusti. Drugi prst prekliče. **Pisalo:** riše takoj, prsti pa potem
 samo še premikajo list.
 
+## 3D modeli
+
+Datoteke **STEP** (`.step`, `.stp`) v mapi RISBE SOVA pokaže v 3D. Model s številko risbe je pri tej risbi (**3D: …** pod Odpri risbo), model
+celega stroja ali sklopa pa v nastavitvah naročila (…). Model ne nadomesti risbe: risba brez svoje datoteke ostane »brez datoteke«.
+
+| Orodje | |
+|---|---|
+| **Vrti** | vlečenje vrti model; klik na del ga označi |
+| **Mera** | izbereš eno ali dve stvari: oglišče, rob, luknjo ali ploskev |
+| **Naravnost** | klik na ploskev obrne pogled naravnost nanjo |
+| **Pogled** | spredaj, zadaj, z leve, z desne, od zgoraj, od spodaj, prostorsko |
+| **Razstavi** | dele sestava razmakne; še en klik jih sestavi nazaj |
+
+* **Mera** pove dolžino roba, premer luknje ali polmer loka, pri dveh izbranih pa razdaljo ali kot med njima. Pri dveh luknjah je to razdalja
+  med osema in stena med njima. Luknjo izbereš tudi s klikom vanjo. Mere so iste kot v GNEZDU.
+* **Sestav:** ob modelu je seznam delov s številom kosov. Klik na del ga označi, tudi če je skrit za drugimi. **Samo ta del** pokaže le njega,
+  **Odpri risbo** pa odpre njegovo risbo, če se ime dela začne s številko risbe.
+* Zelo velik model med vrtenjem pokaže najprej največje dele. Ko se ustavi, dopolni vse ostale.
+
+**Miška:** vlečenje vrti, desni gumb premika, kolešček poveča. **Prst:** en prst vrti, dva premikata in povečata. **Pisalo** dela kot miška.
+
 ## Ta naprava
 
 **Nastavitve → Ta naprava** velja za to napravo, ne za uporabnika:

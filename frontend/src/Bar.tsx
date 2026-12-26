@@ -1,3 +1,4 @@
+import { isStep } from "./draw/sheet";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useSova } from "./ctx";
 import { Icon, Owl } from "./icons";
@@ -33,7 +34,7 @@ export function Bar({ view, go, tabs, closeTab, settings, setTab, version, signO
         <span className={`tab${view === "tree" ? " on" : ""}`}><button aria-pressed={view === "tree"} onClick={() => go("tree")}><i><Icon n="tree" /></i>{t("tree")}</button></span>
         {tabs.map((x) => { const short = x.name.split("/").at(-1)!, name = short.replace(/\.[^.]+$/, ""); return (
           <span key={x.id} className={`tab file${view === x.id ? " on" : ""}`} title={`${s.orders.find((o) => o.id === x.ord)?.number ?? ""} · ${x.name}`}>
-            <button aria-pressed={view === x.id} onClick={() => go(x.id)} onAuxClick={(e) => { if (e.button === 1) closeTab(x.id); }}><i>R</i><span>{name}</span>{x.dirty > 0 && <em title={t("notSaved")}>●</em>}</button>
+            <button aria-pressed={view === x.id} onClick={() => go(x.id)} onAuxClick={(e) => { if (e.button === 1) closeTab(x.id); }}><i>{isStep(x.name) ? "3D" : "R"}</i><span>{name}</span>{x.dirty > 0 && <em title={t("notSaved")}>●</em>}</button>
             <button className="tx" aria-label={t("closeTab", { n: name })} onClick={() => closeTab(x.id)}>×</button>
           </span>); })}
       </nav>

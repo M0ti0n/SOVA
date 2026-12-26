@@ -15,7 +15,7 @@ The report is `tests/report/index.html`: every check, the reason when it failed,
 
 - Linux with PostgreSQL running, and the right to use it as `postgres` (root, or `sudo` without a password)
 - .NET 10 SDK and Node 22 or newer, for `--build`; the suite `numbers` always needs `frontend/node_modules` (`npm ci` in `frontend`)
-- Python 3.11 or newer with `playwright` (and `ezdxf` for the suite `drawing`), and Chrome or Chromium. `CHROME=/path` when it is not found
+- Python 3.11 or newer with `playwright` (and `ezdxf` for the suites `drawing` and `model`), and Chrome or Chromium. `CHROME=/path` when it is not found
 
 Do not run it on the computer people work on: a full run keeps the processor and PostgreSQL busy.
 
@@ -43,6 +43,7 @@ Do not run it on the computer people work on: a full run keeps the processor and
 | `numbers` | the same percent, parts, drawings and warnings in Hala, Potek, Stroj, the AI access and the database |
 | `robot` | opens every screen on a phone, a tablet and a PC, light and dark, and presses at random: errors, broken or cut text, contrast, small buttons |
 | `speed` | 12 machines, about 1,900 drawings |
+| `model` | 3D models (STEP): sizes and measures that are known, inches, feet, assemblies, broken files, a phone |
 | `api` `ui` `touch` `scan` `drawing` | the older tests: a day of work step by step. They stop at their first failure |
 
 What no suite can tell: real drawings and photos of real marked parts, a real tablet and pen, a real AI model, SOVA together with a real KOS

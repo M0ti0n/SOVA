@@ -30,6 +30,7 @@ SUITES = [
     ("touch", "touch_test.py", "The floor with fingers and a pen", 300),
     ("scan", "scan_test.py", "The camera", 600),
     ("drawing", "drawing_test.py", "Drawings from the orders folder", 600),
+    ("model", "model_test.py", "3D models from the orders folder", 600),
 ]
 def port():
     with socket.socket() as s: s.bind(("127.0.0.1", 0)); return s.getsockname()[1]
@@ -54,7 +55,7 @@ class Run:
                 except OSError:
                     if procs[0].poll() is not None: raise RuntimeError("SOVA does not start")
                     time.sleep(.5)
-            if s.name in ("api", "ui", "touch", "scan", "drawing"):
+            if s.name in ("api", "ui", "touch", "scan", "drawing", "model"):
                 K = port(); procs.append(subprocess.Popen([sys.executable, "fake_kos.py", str(K)], cwd=HERE, start_new_session=True)); env |= {"KOS_URL": f"http://127.0.0.1:{K}", "KOS_KEY": "kos_test", "DRAWINGS": os.path.join(tmp, "orders")}; time.sleep(.7)
             r = subprocess.run([sys.executable, s.file], cwd=HERE, env=env, capture_output=True, text=True, timeout=s.limit * (3 if s.long else 1)); s.out = r.stdout + r.stderr; s.code = r.returncode
         except subprocess.TimeoutExpired as e: s.out = "".join(x.decode() if isinstance(x, bytes) else x or "" for x in (e.stdout, e.stderr)); s.code = 124; s.out += f"\nFAIL the suite ends in time | more than {s.limit} s"

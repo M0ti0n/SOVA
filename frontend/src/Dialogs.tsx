@@ -3,6 +3,7 @@ import { api, ApiError, type DrawingFull, type Item, type KosOrder, type Order, 
 import { Proposals } from "./Bits";
 import { errorText, useSova } from "./ctx";
 import { facts, isBuilt, itemName, itemsOf, nr, orderOf, pName, stageOf, when } from "./logic";
+import { isStep } from "./draw/sheet";
 
 export const link = (u: string) => (/^https?:\/\//.test(u) ? u : undefined);
 
@@ -66,7 +67,7 @@ export function RouteDialog({ items: l, now }: { items: Item[]; now?: string }) 
   );
 }
 
-interface OrderFiles { folder: boolean; files: { name: string; kind: string; marks: number }[]; of: Record<string, string[]>; missing: string[]; other: string[] }
+interface OrderFiles { folder: boolean; files: { name: string; kind: string; marks: number }[]; of: Record<string, string[]>; /** 3D models by the number of their drawing */ models: Record<string, string[]>; missing: string[]; other: string[] }
 /** The drawing files of an order; of one drawing when its number is given. */
 export function Files({ ord, no }: { ord: number; no?: string }) {
   const { t, me, view } = useSova(), [r, setR] = useState<OrderFiles | string | null>(null);
@@ -76,8 +77,10 @@ export function Files({ ord, no }: { ord: number; no?: string }) {
   if (!r.folder) return <p className="sm">{t("noFolder")}</p>;
   const marks = (n: string) => r.files.find((f) => f.name === n)?.marks ?? 0;
   const list = (names: string[], main: boolean) => <div className="row">{names.slice(0, 30).map((n, i) => <button key={n} type="button" className={`btn${main && !i ? " main" : ""}`} onClick={() => view(ord, n)}>{main && !i ? t("openDrawing") + ": " : ""}{n}{marks(n) > 0 && ` · ${t("nMarks", { n: marks(n) })}`}</button>)}</div>;
-  if (no !== undefined) return r.of[no]?.length ? list(r.of[no], true) : <p className="bad">{t("noFile")}</p>;
-  return <>{r.missing.length > 0 && <p className="bad">{t("filesMissing", { l: r.missing.join(", ") })}</p>}{r.other.length > 0 && <><p className="sm">{t("filesOther")}</p>{list(r.other, false)}</>}{!r.missing.length && <p className="good">{t("filesAll")}</p>}</>;
+  const models = (names: string[]) => names.length > 0 && <div className="row">{names.slice(0, 30).map((n) => <button key={n} type="button" className="btn" onClick={() => view(ord, n)}>3D: {n}</button>)}</div>;
+  if (no !== undefined) return <>{r.of[no]?.length ? list(r.of[no], true) : <p className="bad">{t("noFile")}</p>}{models(r.models[no] ?? [])}</>;
+  const loose = r.other.filter(isStep), other = r.other.filter((n) => !isStep(n));
+  return <>{r.missing.length > 0 && <p className="bad">{t("filesMissing", { l: r.missing.join(", ") })}</p>}{loose.length > 0 && <><p className="sm">{t("models3d")}</p>{models(loose)}</>}{other.length > 0 && <><p className="sm">{t("filesOther")}</p>{list(other, false)}</>}{!r.missing.length && <p className="good">{t("filesAll")}</p>}</>;
 }
 
 export function OrderDialog({ o: o0 }: { o: Order }) {

@@ -17,9 +17,11 @@ import { Settings, type SetTab } from "./Settings";
 import { useDrag } from "./useDrag";
 import { Tree } from "./Tree";
 import { Viewer } from "./Viewer";
+import { isStep } from "./draw/sheet";
 import "./styles.css";
 
 setDevice({});
+const View3d = lazy(() => import("./View3d").then((m) => ({ default: m.View3d })));
 const Scan = lazy(() => import("./scan/Scan").then((m) => ({ default: m.Scan })));
 interface AuthState { user: User | null; fresh: boolean; version: string }
 
@@ -177,7 +179,7 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
             <main id="main" className={view === "floor" ? "fl" : undefined}>{view === "floor" ? <Floor edit={edit && can} hot={hot} /> : view === "tree" ? <Tree ord={ord} setOrd={setOrd} /> : <Flow />}</main>
             {card && <aside id="det" className="side"><Detail key={`${card.ordId}|${card.sklop}|${card.zoneId}`} g={card} /></aside>}
           </div>)}
-        {tabs.filter((x) => x.seen).map((x) => <Viewer key={x.id} ord={x.ord} first={x.name} on={view === x.id} busy={!!dlg} closing={x.closing} close={() => closeTab(x.id)} named={(n) => tab(x.id, { name: n })} dirty={(n) => tab(x.id, { dirty: n })} />)}
+        {tabs.filter((x) => x.seen).map((x) => isStep(x.name) ? <Suspense key={x.id} fallback={null}><View3d ord={x.ord} name={x.name} on={view === x.id} busy={!!dlg} closing={x.closing} close={() => closeTab(x.id)} named={(n) => tab(x.id, { name: n })} /></Suspense> : <Viewer key={x.id} ord={x.ord} first={x.name} on={view === x.id} busy={!!dlg} closing={x.closing} close={() => closeTab(x.id)} named={(n) => tab(x.id, { name: n })} dirty={(n) => tab(x.id, { dirty: n })} />)}
       </div>
       {scan && <Suspense fallback={null}><Scan close={endScan} undo={can && s.undo ? () => void undo() : null} /></Suspense>}
       <dialog ref={dref} className={dlg?.wide ? "wide" : ""} onClose={() => { if (!dref.current?.open) close(); /* else the next question is already in it */ }} onClick={(e) => { if (e.target === dref.current) close(); }}>{dlg && <><button className="x" aria-label={t("close")} onClick={close}>✕</button>{dlg.n}<div className="toast" role="status">{toast}</div></>}</dialog>

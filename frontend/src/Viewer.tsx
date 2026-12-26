@@ -4,7 +4,7 @@ import { errorText, useSova } from "./ctx";
 import { kindOf, device } from "./device";
 import { add, clipLine, dist, findSnap, foot, mul, orthoSnap, pickEntity, sub, unit, type Aid, type Pick, type Pt, type SnapKind } from "./draw/geo";
 import { across, labelAt, measure, moveLabel, pickPoint, anchor, scaleAt, scaleText, valueText, viewAt, type Mark, type MarkData, type Tool } from "./draw/marks";
-import { fileUrl, loadSheets, nearby, type FileInfo, type Sheet, type View } from "./draw/sheet";
+import { fileUrl, isStep, loadSheets, nearby, type FileInfo, type Sheet, type View } from "./draw/sheet";
 import type { Key } from "./i18n";
 import { when } from "./logic";
 
@@ -336,7 +336,7 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
     <section className="view" hidden={!on} aria-label={name}>
       <header>
         <b>{o?.number}</b>
-        <select aria-label={t("file")} value={name} onChange={(e) => { const n = e.target.value; leave(() => setName(n)); }}>{files.map((f) => <option key={f.name} value={f.name}>{f.name}{f.marks ? ` (${t("nMarks", { n: f.marks })})` : ""}</option>)}</select>
+        <select aria-label={t("file")} value={name} onChange={(e) => { const n = e.target.value; leave(() => { if (isStep(n)) { dirty(0); named(n); } else setName(n); }); }}>{files.map((f) => <option key={f.name} value={f.name}>{f.name}{f.marks ? ` (${t("nMarks", { n: f.marks })})` : ""}</option>)}</select>
         {sheets && sheets.length > 1 && <select className="pg_" aria-label={t("sheet")} value={page} onChange={(e) => { setPage(+e.target.value); setV(null); setSel(null); reset(); }}>{sheets.map((x, i) => <option key={i} value={i}>{t("sheetN", { n: x.name })}</option>)}</select>}
         {sheet && <span className="sc">{t("t.scale")}: {scales.length ? scales.slice(0, 4).join(", ") : t("notSet")}</span>}
         <span className="sp" />
