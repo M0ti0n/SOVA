@@ -4,7 +4,7 @@ import { errorText, useSova } from "./ctx";
 import { kindOf } from "./device";
 import { fileUrl, isStep, type FileInfo } from "./draw/sheet";
 import type { Key } from "./i18n";
-import { at, dirOf, HOME, type B3, type Mat } from "./step/bodies";
+import { at, dirOf, HOME, type B3, type E3, type Mat } from "./step/bodies";
 import { delta, refPoint, relate, type MPick, type Val } from "./step/measure3d";
 import { add3 as add, dot3 as dot, len3 as len, mul3 as mul, sub3 as sub, type V3 } from "./step/step";
 import { fillPiece, newZView, seenAt, traceSeen, type SP, type ZView } from "./step/zbuf";
@@ -21,7 +21,7 @@ interface Picked { q: number; id: string; face?: number; edges?: number[]; m: MP
 type Gesture = { g: "tap" | "turn" | "pan"; at: P; hold?: { p: V3; at: P } } | { g: "two"; at: P; d: number };
 
 const REACH = { mouse: 9, pen: 12, touch: 22 };
-const TINT: V3[] = [[176, 200, 214], [190, 208, 178], [214, 200, 170], [200, 188, 214], [176, 210, 204], [216, 188, 186], [186, 190, 200], [206, 212, 176]];
+const TINT: V3[] = [[176, 200, 214], [190, 208, 178], [214, 200, 170], [200, 188, 214], [176, 210, 204], [216, 188, 186], [186, 190, 200], [206, 212, 176], [226, 176, 150], [150, 180, 222], [168, 196, 150], [222, 190, 222]];
 const Q = Math.PI / 2, VIEWS: [Key, number, number][] = [["v.iso", -0.7, 0.5], ["v.front", 0, 0], ["v.rear", 2 * Q, 0], ["v.left", Q, 0], ["v.right", -Q, 0], ["v.top", 0, Q], ["v.bottom", 0, -Q]];
 const ISO: Cam = { yaw: -0.7, pitch: 0.5, zoom: 1, ox: 0, oy: 0 };
 const ICON: Record<Tool | "view" | "apart", ReactNode> = {
@@ -29,6 +29,8 @@ const ICON: Record<Tool | "view" | "apart", ReactNode> = {
   look: <path d="M4 5h9v14H4zM21 12h-5M18.500 9.500 16 12l2.500 2.500" />, view: <><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z" /><path d="M4 7.500l8 4.500 8-4.500M12 12v9" /></>,
   apart: <path d="M9 9L4 4M4 8V4h4M15 9l5-5M16 4h4v4M9 15l-5 5M4 16v4h4M15 15l5 5M20 16v4h-4" />,
 };
+/** Many programs write every part in the same steel gray: in an assembly that says nothing, the parts get colors of their own to tell them apart. */
+const gray = (c?: V3) => !c || Math.max(...c) - Math.min(...c) < 25;
 const far = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const grow = (lo: V3, hi: V3, p: V3) => { for (let i = 0; i < 3; i++) { if (p[i] < lo[i]) lo[i] = p[i]; if (p[i] > hi[i]) hi[i] = p[i]; } };
 const corners = (lo: V3, hi: V3): V3[] => Array.from({ length: 8 }, (_, i) => [0, 1, 2].map((k) => ((i >> k) & 1 ? hi[k] : lo[k])) as V3);
@@ -68,6 +70,8 @@ function sceneOf(bodies: B3[], only: number | null): Scene {
 
 /** the axes of the screen in the model: right, down, away from the eye */
 const axes = (c: Cam): [V3, V3, V3] => { const cy = Math.cos(c.yaw), sy = Math.sin(c.yaw), cp = Math.cos(c.pitch), sp = Math.sin(c.pitch); return [[cy, -sy, 0], [-sp * sy, -sp * cy, -cp], [cp * sy, cp * cy, -sp]]; };
+/** is a drawn piece one of the edge's own faces */
+const ownOf = (l: [number, number, number][], i: number, e: E3) => (piece: number) => { const x = l[piece]; return x[0] === i && e.faces.includes(x[1]); };
 const LIGHT: V3 = [-0.29, -0.48, -0.83];
 
 /** A 3D model (STEP) of an order: turned, zoomed, measured, taken apart. Read and drawn in the browser as in GNEZDO's 3D Extractor. */
@@ -133,10 +137,10 @@ export function View3d({ ord, name, on, busy, closing, close, named }: { ord: nu
     // the biggest pieces first. While the model moves, only what is ready in time; at rest all of it, in short turns so that the page never stands still
     const list = sc.items.map((_, i): [number, number] => [i, sizeOf(i)]).filter((x) => x[1]).sort((x, y) => y[1] - x[1]).map((x) => x[0]);
     const spare = quick ? null : zNext.current, z = newZView(W, H, quick ? 1 : Math.max(1.5, dpr), quick ? zv.current : spare), l: [number, number, number][] = [], [r, d, a] = axes(cam);
-    const chosen = sc.whole && sel !== null ? sc.items[sel].g : null, path = new Path2D(), hidden = new Path2D(), none = new Path2D();
+    const chosen = sc.whole && sel !== null ? sc.items[sel].g : null, path = new Path2D(), hidden = new Path2D();
     let n = 0, m = 0, later = 0, seen = performance.now();
     const face = (i: number) => {
-      const q = sc.items[i], f = pr.of[i], dim = chosen !== null && chosen !== q.g, col: V3 = chosen === q.g ? [242, 190, 48] : dim ? [205, 212, 214] : q.b.color ?? (sc.whole ? TINT[q.g % TINT.length] : [190, 203, 209]);
+      const q = sc.items[i], f = pr.of[i], dim = chosen !== null && chosen !== q.g, col: V3 = chosen === q.g ? [242, 190, 48] : dim ? [205, 212, 214] : (sc.whole && gray(q.b.color) ? undefined : q.b.color) ?? (sc.whole ? TINT[q.g % TINT.length] : [190, 203, 209]);
       q.b.faces.forEach((x, fi) => x.cells.forEach((cell, ci) => {
         const w = dirOf(q.m, cell.n), away = dot(a, w);
         if (quick && q.b.solid && away > 0.05) return;
@@ -144,7 +148,7 @@ export function View3d({ ord, name, on, busy, closing, close, named }: { ord: nu
         fillPiece(z, cell.loops.map((p) => p.map(f)), l.length, [col[0] * k, col[1] * k, col[2] * k]); l.push([i, fi, ci]);
       }));
     };
-    const edges = (i: number) => { const f = pr.of[i], mine = chosen !== null && sc.items[i].g === chosen; for (const e of sc.items[i].b.edges) { const p = e.pts.map(f); traceSeen(z, p, eps, path, null); if (mine) traceSeen(z, p, eps, none, hidden); } };
+    const edges = (i: number) => { const f = pr.of[i], mine = chosen !== null && sc.items[i].g === chosen; for (const e of sc.items[i].b.edges) traceSeen(z, e.pts.map(f), eps, path, mine ? hidden : null, ownOf(l, i, e)); };
     const show = () => {
       if (zv.current !== z) { if (!quick) zNext.current = zv.current?.k === z.k ? zv.current : null; zv.current = z; }
       ready.current = n === list.length; ids.current = l;
@@ -196,7 +200,7 @@ export function View3d({ ord, name, on, busy, closing, close, named }: { ord: nu
         for (const b of s) {
           if (a) {
             const dx = b[0] - a[0], dy = b[1] - a[1], u = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))), x = a[0] + dx * u, y = a[1] + dy * u, w = a[2] + (b[2] - a[2]) * u, d = far(q, [x, y]);
-            if (d < reach && (!best || d < best.d - 0.5 || (d < best.d + 0.5 && w < best.z - eps)) && seenAt(z, x, y, w, eps)) best = { d, z: w, i, e: ei };
+            if (d < reach && (!best || d < best.d - 0.5 || (d < best.d + 0.5 && w < best.z - eps)) && seenAt(z, x, y, w, eps, ownOf(ids.current, i, e))) best = { d, z: w, i, e: ei };
           }
           a = b;
         }
@@ -209,7 +213,7 @@ export function View3d({ ord, name, on, busy, closing, close, named }: { ord: nu
         for (const j of ring) { const l = it.b.edges[j].pts.map(f); for (let k = 1; k < l.length; k++) { const [xi, yi] = l[k], [xj, yj] = l[k - 1]; if (yi > q[1] !== yj > q[1] && q[0] < ((xj - xi) * (q[1] - yi)) / (yj - yi) + xi) odd = !odd; } }
         if (!odd) return;
         const ax = axes(cam), nw = dirOf(it.m, arc.z), plane = c[2] - ((q[0] - c[0]) * dot(ax[0], nw) + (q[1] - c[1]) * dot(ax[1], nw)) / pr.k / nz;
-        if (deep > plane + Math.max(eps * 2, arc.r * 0.02) && s.some((p) => seenAt(z, p[0], p[1], p[2], eps))) hole = { r: arc.r, i, e: ei };
+        if (deep > plane + Math.max(eps * 2, arc.r * 0.02) && s.some((p) => seenAt(z, p[0], p[1], p[2], eps, ownOf(ids.current, i, e)))) hole = { r: arc.r, i, e: ei };
       });
     });
     const edge = (i: number, ei: number): Picked => {

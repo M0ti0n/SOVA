@@ -107,18 +107,20 @@ export function fillPiece(v: ZView, loops: SP[][], id: number, rgb: [number, num
 /** Is a point at this depth (a screen point) seen? Hidden where the face seen at that pixel, and at each pixel
  *  around it, is nearer by more than the depth it changes over a pixel and a half there (the face an edge
  *  bounds is not in front of it). An edge on the outline, a pixel or less from the face in front (a sheet's
- *  thickness seen nearly edge-on: its far edge), is seen: it lies on the outline, not behind the face. */
-export function seenAt(v: ZView, x: number, y: number, z: number, eps: number): boolean {
+ *  thickness seen nearly edge-on: its far edge), is seen: it lies on the outline, not behind the face.
+ *  own (not in the Extractor): is a piece one of the edge's own faces. With it, an edge is seen where one of its own faces is, so that
+ *  an edge behind a thin sheet does not show through it when the sheet is small on the screen and seen at a slant. */
+export function seenAt(v: ZView, x: number, y: number, z: number, eps: number, own?: (piece: number) => boolean): boolean {
   const c = Math.floor(x * v.k), r = Math.floor(y * v.k);
   const W = v.w, H = v.h, Z = v.z, ID = v.id, G = v.grad;
   if (r < 1 || c < 1 || r >= H - 1 || c >= W - 1) return true;
   const z0 = z - eps;
   let at = r * W + c, id = ID[at];
-  if (id < 0 || Z[at] >= z0 - 1.5 * G[id]) return true;
+  if (id < 0 || Z[at] >= z0 - (own && !own(id) ? 0 : 1.5 * G[id])) return true;
   for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
     if (!dr && !dc) continue;
     at = (r + dr) * W + c + dc; id = ID[at];
-    if (id < 0 || Z[at] >= z0 - 1.5 * G[id]) return true;
+    if (own ? id >= 0 && own(id) && Z[at] >= z0 - 1.5 * G[id] : id < 0 || Z[at] >= z0 - 1.5 * G[id]) return true;
   }
   return false;
 }
@@ -135,7 +137,7 @@ let sx = new Float64Array(1024), sy = new Float64Array(1024), ss = new Uint8Arra
  * where a face is seen nearly edge-on (a sheet's thickness), its far edge is a pixel or less from its near
  * one and came out every other pixel (dotted); and an edge is not left with a gap where it meets a face.
  */
-export function traceSeen(v: ZView, pts: SP[], eps: number, seen: Pen | null, hidden: Pen | null): void {
+export function traceSeen(v: ZView, pts: SP[], eps: number, seen: Pen | null, hidden: Pen | null, own?: (piece: number) => boolean): void {
   if (pts.length < 2) return;
   // the checks: the points along it (the polyline's own points among them, marked 2|seen)
   let m = 0;
@@ -147,14 +149,14 @@ export function traceSeen(v: ZView, pts: SP[], eps: number, seen: Pen | null, hi
     sx[m] = x; sy[m] = y; ss[m++] = st;
   };
   const a0 = pts[0];
-  put(a0[0], a0[1], 2 | (seenAt(v, a0[0], a0[1], a0[2], eps) ? 1 : 0));
+  put(a0[0], a0[1], 2 | (seenAt(v, a0[0], a0[1], a0[2], eps, own) ? 1 : 0));
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i];
     const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
     const n = Math.max(1, Math.ceil((Math.hypot(dx, dy) * v.k) / 1.5));
     for (let j = 1; j <= n; j++) {
       const t = j / n, x = a[0] + dx * t, y = a[1] + dy * t;
-      put(x, y, (j === n ? 2 : 0) | (seenAt(v, x, y, a[2] + dz * t, eps) ? 1 : 0));
+      put(x, y, (j === n ? 2 : 0) | (seenAt(v, x, y, a[2] + dz * t, eps, own) ? 1 : 0));
     }
   }
   // short runs: their neighbors' side (the one before; the first: the one after)

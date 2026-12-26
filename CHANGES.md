@@ -6,6 +6,7 @@
   take an assembly apart, show one part alone and open its drawing. A model is listed at its drawing, that of the whole machine in the order's settings.
   It is read and measured as in GNEZDO's 3D Extractor. A model never counts as the drawing: a drawing without its own file stays "Brez datoteke"
 - Models in inches and feet are shown in mm, also when the parts of one file have different units. Names with č, š and ž are right
+- In an assembly whose parts are all the same gray, each part gets a color of its own; an edge behind a thin sheet does not show through it
 - Cones, balls, pipe bends and freeform faces are shown round. Models with thousands of parts are drawn biggest parts first while they move
 - Drawings: **Lok** measures the length along an arc, as *Arc L* in GNEZDO's Import 2D, in the scale of its view. For a full circle it says the circumference
 

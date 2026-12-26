@@ -97,7 +97,7 @@ function placesOf(E: Map<number, Entity>): Map<number, Mat[]> {
 
 export interface F3 { cells: Cell[]; kind: "plane" | "cyl" | "other"; /** a point of the plane, the middle of the cylinder's axis */ o?: V3; /** its normal, the axis */ n?: V3; r?: number }
 /** ring: the edges that make a whole circle with it (a hole's edge is often two arcs) */
-export interface E3 { pts: V3[]; line: boolean; arc?: { c: V3; z: V3; r: number }; ring?: number[] }
+export interface E3 { pts: V3[]; line: boolean; /** the faces it bounds (their numbers in the body) */ faces: number[]; arc?: { c: V3; z: V3; r: number }; ring?: number[] }
 export interface B3 { name: string; /** closed: its faces that look away are never seen */ solid: boolean; faces: F3[]; edges: E3[]; places: Mat[]; color?: V3; material?: string }
 
 /** fewer points on a curve (the reader keeps one each 0.4 mm, for cutting): the same ones from both ends */
@@ -108,11 +108,16 @@ export function load(text: string): { bodies: B3[]; failed: string[] } {
   let where = new Map<number, Mat[]>();
   try { where = placesOf(E); } catch (e) { failed.push(String(e)); }
   const bodies = readStep(E).bodies.map((b): B3 => {
-    const s = b.solid, edges: E3[] = [], seen = new Set<number>();
+    const s = b.solid, edges: E3[] = [], seen = new Map<number, E3>();
     failed.push(...s.problems.map((p) => `${b.name}: ${p}`));
-    const faces = s.faces.map((f0): F3 => {
+    const faces = s.faces.map((f0, fi): F3 => {
       const f: Face = { ...f0, loops: f0.loops.map((l) => ({ ...l, edges: l.edges.map((e) => ({ ...e, pts: thin(e.pts, e.line) })) })) };
-      for (const l of f.loops) for (const e of l.edges) if (!seen.has(e.id)) { seen.add(e.id); edges.push({ pts: e.pts, line: !!e.line, ...(e.arc ? { arc: { c: e.arc.c, z: unit3(e.arc.z), r: e.arc.r } } : {}) }); }
+      for (const l of f.loops) for (const e of l.edges) {
+        const had = seen.get(e.id);
+        if (had) { if (!had.faces.includes(fi)) had.faces.push(fi); continue; }
+        const x: E3 = { pts: e.pts, line: !!e.line, faces: [fi], ...(e.arc ? { arc: { c: e.arc.c, z: unit3(e.arc.z), r: e.arc.r } } : {}) };
+        seen.set(e.id, x); edges.push(x);
+      }
       const loops = f.loops.map((l) => l.edges.flatMap((e) => e.pts)).filter((l) => l.length > 1), pts = loops.flat();
       let c: Cell[] | null = null;
       if (f.surf.kind !== "plane") try { c = cells(f); } catch { /* as one flat piece */ }
@@ -132,10 +137,10 @@ export function load(text: string): { bodies: B3[]; failed: string[] } {
       if (Math.abs(long / (2 * Math.PI * r) - 1) < 0.03) for (const i of l) edges[i].ring = l;
     }
     const m = where.get(b.id);
-    return { name: b.name, solid: b.kind === "solid", faces: faces.filter((f) => f.cells.length), edges, places: m?.length ? m : [HOME], ...(s.color ? { color: mul3(s.color, 255) } : {}), ...(b.material ? { material: b.material } : {}) };
+    return { name: b.name, solid: b.kind === "solid", faces, edges, places: m?.length ? m : [HOME], ...(s.color ? { color: mul3(s.color, 255) } : {}), ...(b.material ? { material: b.material } : {}) };
   });
   // the same name twice (bodies named "Body 1" in different parts): numbered, as in the Extractor
   const twice = new Map<string, number>();
   for (const b of bodies) { const n = (twice.get(b.name) ?? 0) + 1; twice.set(b.name, n); if (n > 1) b.name += ` (${n})`; }
-  return { bodies: bodies.filter((b) => b.faces.length), failed };
+  return { bodies: bodies.filter((b) => b.faces.some((f) => f.cells.length)), failed };
 }
