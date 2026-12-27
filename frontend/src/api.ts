@@ -1,3 +1,5 @@
+import { diag, diagHeaders } from "./diag";
+
 /** a stage of work, set by the user; whole: the sklop goes together; ready: needs complete drawings; must: never left out silently; rule: which new drawings have it in their route */
 export type Rule = "all" | "sheet" | "sawn" | "never";
 export const RULES: Rule[] = ["all", "sheet", "sawn", "never"];
@@ -31,11 +33,12 @@ export class ApiError extends Error {
 export async function api<R = void>(method: string, path: string, body?: unknown): Promise<R> {
   let r: Response;
   try {
-    r = await fetch("/api" + path, { method, headers: body === undefined ? {} : { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
-  } catch { throw new ApiError(0, "network"); }
+    r = await fetch("/api" + path, { method, headers: { ...diagHeaders, ...(body === undefined ? {} : { "Content-Type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch { diag("error", `Server not reached: ${method} ${path}`); throw new ApiError(0, "network"); }
   if (r.status === 204) return undefined as R;
   const j = await r.json().catch(() => null) as unknown;
   if (r.ok) return j as R;
   const e = j as { code?: string; args?: Record<string, unknown> } | null;
+  diag(r.status >= 500 ? "error" : "api", `${method} ${path}: ${r.status} ${e?.code ?? ""}`);
   throw new ApiError(r.status, e?.code ?? "other", { ...e?.args, status: r.status });
 }

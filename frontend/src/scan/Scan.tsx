@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as PE } from "react";
+import { diag, diagError } from "../diag";
 import { api, type Drawing, type DrawingFull, type Item } from "../api";
 import { itemState, NextButtons, Prio, SawnButton, SendTo, StepButtons } from "../Bits";
 import { useSova } from "../ctx";
@@ -37,7 +38,7 @@ export function Scan({ close, undo }: { close: () => void; undo: (() => void) | 
         k.onended = () => { if (!off) { setLive("off"); setWhy(t("camStopped")); } };
         v.srcObject = stream; await v.play().catch(() => {});
         if (!off) setLive("on");
-      } catch (e) { if (!off) { setLive("off"); setWhy(t(e instanceof DOMException && e.name === "NotAllowedError" ? "camDenied" : "camNone")); } }
+      } catch (e) { if (!off) { diag("scan", `No camera: ${(e as Error).name}: ${(e as Error).message}`); setLive("off"); setWhy(t(e instanceof DOMException && e.name === "NotAllowedError" ? "camDenied" : "camNone")); } }
     };
     void start();
     return () => { off = true; track.current = null; stream?.getTracks().forEach((x) => { x.onended = null; x.stop(); }); };
@@ -87,12 +88,12 @@ export function Scan({ close, undo }: { close: () => void; undo: (() => void) | 
       setMaybe(votes.maybe()); setOrders([...seenOrders].filter((x) => x[1] > 1).map((x) => x[0]));
       const sure = votes.sure();
       if (!sure) return false;
-      navigator.vibrate?.(60);
+      navigator.vibrate?.(60); diag("scan", `Read ${sure.no}`, { photo: !!photo });
       setFound({ ...sure, order: [...seenOrders].sort((x, y) => y[1] - x[1])[0]?.[0], seen: picture(photo ?? video.current!, b) });
       return true;
     };
     const run = async () => {
-      try { await reader(); } catch (e) { console.error(e); if (!off) setWhy(t("camReader")); return; }
+      try { await reader(); } catch (e) { console.error(e); diagError("Scanner", e); if (!off) setWhy(t("camReader")); return; }
       if (off) return;
       setLoaded(true);
       if (photo) for (const way of FAR) for await (const r of look(photo, { x: 0, y: 0, w: photo.width, h: photo.height }, way, true)) {   // first the whole photo
@@ -107,7 +108,7 @@ export function Scan({ close, undo }: { close: () => void; undo: (() => void) | 
         await pause(photo ? 250 : 40);
       }
     };
-    void run().catch((e: unknown) => { console.error(e); if (!off) setWhy(t("camReader")); });
+    void run().catch((e: unknown) => { console.error(e); diagError("Scanner", e); if (!off) setWhy(t("camReader")); });
     return () => { off = true; };
   }, [found, help, live, photo, names, t]);
   useEffect(() => rest, []);
@@ -126,7 +127,7 @@ export function Scan({ close, undo }: { close: () => void; undo: (() => void) | 
   };
   const turn = () => { if (!photo) return; const c = document.createElement("canvas"), g = c.getContext("2d")!; c.width = photo.height; c.height = photo.width; g.translate(c.width, 0); g.rotate(Math.PI / 2); g.drawImage(photo, 0, 0); setPhoto(c); };
   const digits = typed.toLowerCase().replace(/[\s_.\-/]/g, ""), hits = digits.length < 3 ? [] : names().d.filter((n) => n.toLowerCase().replace(/[\s_.\-/]/g, "").includes(digits)).slice(0, 6);
-  const pick = (no: string) => { const b = { x: 0, y: 0, w: size.current.w, h: size.current.h }, el = photo ?? video.current; setTyped(""); setFound({ no, seen: el && size.current.w > 1 && (photo || live === "on") ? picture(el, b) : "" }); };
+  const pick = (no: string) => { diag("scan", `Typed ${typed}: ${no}`); const b = { x: 0, y: 0, w: size.current.w, h: size.current.h }, el = photo ?? video.current; setTyped(""); setFound({ no, seen: el && size.current.w > 1 && (photo || live === "on") ? picture(el, b) : "" }); };
   const { tree } = useSova(), looking = !!photo || live === "on";
   return (
     <section id="scan" role="dialog" aria-modal="true" aria-label={t("scan")}>

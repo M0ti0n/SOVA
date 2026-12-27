@@ -1,23 +1,24 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, RULES, type Role, type Rule, type Stage, type User } from "./api";
+import { api, ApiError, RULES, type Role, type Rule, type Stage, type User } from "./api";
 import { useSova } from "./ctx";
 import { History } from "./Detail";
+import { diag, diagHeaders, flush, logIs, type LogState } from "./diag";
 import { device, INPUTS, setDevice, SIZES } from "./device";
 import { Form } from "./Dialogs";
 import { Icon, Owl, STAGE_ICONS } from "./icons";
 import { when } from "./logic";
 import { isKey, type Key } from "./i18n";
 
-export type SetTab = "personal" | "thisDevice" | "stages" | "administration" | "kosConnection" | "detelConnection" | "drawingsFolder" | "aiHelper" | "history" | "about";
+export type SetTab = "personal" | "thisDevice" | "stages" | "administration" | "kosConnection" | "detelConnection" | "drawingsFolder" | "aiHelper" | "history" | "diagLog" | "about";
 /** Settings as in KOSOVNICE: sections on the left, each saying whom it is for; what everybody shares only admins see. */
 export function Settings({ version, tab: want, setTab, reload }: { version: string; tab: SetTab; setTab: (k: SetTab) => void; reload: () => Promise<void> }) {
   const { t, me, can } = useSova(), admin = me.role === "admin";
-  const tabs: [SetTab, Key][] = [["personal", "s.you"], ["thisDevice", "s.device"], ...(can ? [["stages", "s.shared"]] as [SetTab, Key][] : []), ...(admin ? [["kosConnection", "s.shared"], ["detelConnection", "s.shared"], ["drawingsFolder", "s.shared"], ["aiHelper", "s.shared"], ["administration", "s.admins"]] as [SetTab, Key][] : []), ["history", "s.floor"], ["about", "s.version"]];
+  const tabs: [SetTab, Key][] = [["personal", "s.you"], ["thisDevice", "s.device"], ...(can ? [["stages", "s.shared"]] as [SetTab, Key][] : []), ...(admin ? [["kosConnection", "s.shared"], ["detelConnection", "s.shared"], ["drawingsFolder", "s.shared"], ["aiHelper", "s.shared"], ["administration", "s.admins"]] as [SetTab, Key][] : []), ["history", "s.floor"], ["diagLog", "s.faults"], ["about", "s.version"]];
   const tab = tabs.some(([k]) => k === want) ? want : "personal";
   return (
     <div className="set">
       <nav aria-label={t("settings")}>{tabs.map(([k, sub]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(k)}<small>{t(sub, { v: version })}</small></button>)}</nav>
-      <main>{tab === "administration" ? <Administration reload={reload} /> : <section className="cardx">{tab === "personal" ? <Personal reload={reload} /> : tab === "thisDevice" ? <Device /> : tab === "drawingsFolder" ? <DrawingsSet /> : tab === "kosConnection" ? <KosSet /> : tab === "detelConnection" ? <DetelSet /> : tab === "stages" ? <Stages /> : tab === "aiHelper" ? <AiSet /> : tab === "history" ? <><h2>{t("history")}</h2><History path="" /></>
+      <main>{tab === "administration" ? <Administration reload={reload} /> : <section className="cardx">{tab === "personal" ? <Personal reload={reload} /> : tab === "thisDevice" ? <Device /> : tab === "drawingsFolder" ? <DrawingsSet /> : tab === "kosConnection" ? <KosSet /> : tab === "detelConnection" ? <DetelSet /> : tab === "stages" ? <Stages /> : tab === "aiHelper" ? <AiSet /> : tab === "diagLog" ? <DiagLog /> : tab === "history" ? <><h2>{t("history")}</h2><History path="" /></>
         : <><Owl size={72} /><h2>SOVA</h2><p>{t("version", { v: version })}</p><p>{t("aboutT")}</p></>}</section>}</main>
     </div>
   );
@@ -221,6 +222,54 @@ function McpAccess() {
       </form>
       <p className="sm">{t("mcpHelp")}</p>
     </section>
+  );
+}
+
+/** What the server and the browsers did, to find out afterwards what went wrong: as in GNEZDO and KOS. Everybody can report and download, an admin switches it. */
+function DiagLog() {
+  const { t, me, say, fail } = useSova(), [r, setR] = useState<LogState | null>(null), [text, setText] = useState(""), [days, setDays] = useState(3), [busy, setBusy] = useState(false);
+  const got = (x: LogState) => { setR(x); logIs(x.enabled); };
+  useEffect(() => { api<LogState>("GET", "/logs/settings").then(got).catch(fail); }, [fail]);
+  if (!r) return null;
+  const turn = async (enabled: boolean) => { setBusy(true); if (!enabled) await flush(); try { got(await api<LogState>("PUT", "/logs/settings", { enabled })); say(t(enabled ? "logOnOk" : "logOffOk")); } catch (e) { fail(e); } setBusy(false); };
+  const report = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true);
+    try {
+      await flush();   // what was done just before comes before the report
+      await api("POST", "/logs/report", { text, context: { screen: `${innerWidth}x${innerHeight}`, browser: navigator.userAgent, ...device } });
+      setText(""); say(t("reported")); got(await api<LogState>("GET", "/logs/settings"));
+    } catch (x) { fail(x); }
+    setBusy(false);
+  };
+  const download = async () => {
+    setBusy(true);
+    try {
+      await flush();   // the last things done here are in it
+      const x = await fetch(`/api/logs/download?days=${days}`, { headers: diagHeaders });
+      if (!x.ok) throw new ApiError(x.status, "other", { status: x.status });
+      const a = document.createElement("a"), url = URL.createObjectURL(await x.blob());
+      a.href = url; a.download = /filename="?([^";]+)/.exec(x.headers.get("Content-Disposition") ?? "")?.[1] ?? "sova-dnevnik.zip"; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000); diag("log", `Log downloaded, ${days} days`);
+    } catch (e) { fail(e); }
+    setBusy(false);
+  };
+  return (
+    <div className="dlog">
+      <h2>{t("diagLog")}</h2><p>{t("logIntro", { n: r.keepDays })}</p>
+      <h3>{t("logKeep")}</h3>
+      <label className="chk"><input type="checkbox" checked={r.enabled} disabled={busy || me.role !== "admin"} onChange={(e) => void turn(e.target.checked)} />{t("logOn")}</label>
+      {me.role !== "admin" && <p className="sm">{t("logAdmin")}</p>}
+      <p className="sm">{r.oldest ? t("logSize", { n: r.files, m: r.bytes < 104858 ? "0,1" : (r.bytes / 1048576).toFixed(1).replace(".", ","), d: day(r.oldest), p: r.dir }) : t("logEmpty")}</p>
+      <form onSubmit={(e) => void report(e)}>
+        <h3>{t("logReport")}</h3><p className="sm">{t("logReportHint")}</p>
+        <textarea rows={3} maxLength={3000} value={text} disabled={!r.enabled || busy} placeholder={t("logReportPh")} aria-label={t("logReportL")} onChange={(e) => setText(e.target.value)} />
+        <button className="btn main" disabled={!r.enabled || busy || !text.trim()}>{t("logSend")}</button>
+        {!r.enabled && <p className="sm">{t("e.logOff")}</p>}
+      </form>
+      <h3>{t("logGet")}</h3>
+      <div className="row"><select aria-label={t("logDays")} value={days} onChange={(e) => setDays(+e.target.value)}>{[1, 3, 7, 30].map((n) => <option key={n} value={n}>{n === 1 ? t("logToday") : t("logLast", { n })}</option>)}</select>
+        <button className="btn" disabled={busy || !r.files} onClick={() => void download()}>{t("logZip")}</button></div>
+    </div>
   );
 }
 

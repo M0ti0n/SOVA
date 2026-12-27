@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { api } from "./api";
 import { errorText, useSova } from "./ctx";
 import { kindOf, device, keep, read } from "./device";
+import { diag } from "./diag";
 import { add, clipLine, dist, findSnap, foot, mul, orthoSnap, pickEntity, sub, unit, on as onRound, axisAt, type Aid, type Pick, type Pt, type SnapKind } from "./draw/geo";
 import { across, labelAt, markDist, measure, moveLabel, pickPoint, plain, anchor, scaleAt, scaleText, valueText, viewAt, type Mark, type MarkData, type Tool } from "./draw/marks";
 import { fileUrl, isStep, loadSheets, nearby, type FileInfo, type Sheet, type View } from "./draw/sheet";
@@ -68,7 +69,7 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
     let off = false, end = () => {};
     setSheets(null); setBad(""); setPage(0); setV(null); setOwn([]); setSaved([]); setSel(null); setPicks([]); setHit(null); setMsg("");
     loadSheets(ord, info).then((r) => {
-      if ("error" in r) { if (!off) { const k = `e.${r.error}`; setBad(t(k as Key)); } return; }
+      if ("error" in r) { if (!off) { diag("api", `Drawing ${name} not shown: ${r.error}`); const k = `e.${r.error}`; setBad(t(k as Key)); } return; }
       if (off) { r.close(); return; }
       end = r.close; setSheets(r.sheets);
       if (r.sheets[0]?.exact === 0) setMsg(t("scanNote"));

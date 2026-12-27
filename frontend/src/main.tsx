@@ -18,6 +18,7 @@ import { useDrag } from "./useDrag";
 import { Tree } from "./Tree";
 import { Viewer } from "./Viewer";
 import { isStep } from "./draw/sheet";
+import { diag, flush, startDiag } from "./diag";
 import "./styles.css";
 
 setDevice({});
@@ -75,7 +76,9 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
   const file = typeof view === "number";
   const [dlg, setDlg] = useState<{ n: ReactNode; wide?: boolean } | null>(null), dref = useRef<HTMLDialogElement>(null), th = useRef(0), seq = useRef(0);
 
-  const say = useCallback((x: string) => { setToast(x); clearTimeout(th.current); th.current = window.setTimeout(() => setToast(""), 4500); }, []);
+  useEffect(startDiag, []);
+  // every message shown is in the log too: it is what the user saw
+  const say = useCallback((x: string) => { diag("toast", x); setToast(x); clearTimeout(th.current); th.current = window.setTimeout(() => setToast(""), 4500); }, []);
   const { reloadUser } = p;
   const fail = useCallback((e: unknown) => { if (e instanceof ApiError && e.status === 401) void reloadUser(); else say(errorText(e)); }, [say, reloadUser]);
   const reload = useCallback(async () => {
@@ -83,6 +86,8 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
     try { const x = await api<State>("GET", "/state"); if (n === seq.current) { setS(x); setLost(false); } }
     catch (e) { if (e instanceof ApiError && e.status === 401) await reloadUser(); else setLost(true); }
   }, [reloadUser]);
+  const was = useRef(false);
+  useEffect(() => { if (was.current !== lost) { was.current = lost; diag("live", lost ? "Connection with the server lost" : "Connected again"); } }, [lost]);
 
   // live: the server says when something changed; after a lost connection, and at midnight, everything is read again
   useEffect(() => {
@@ -101,6 +106,7 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
   // open drawings: remembered on this device, read again only when their tab is shown; an order that is gone takes its tabs along
   useEffect(() => keep(tabsKey(me), JSON.stringify(tabs.map(({ ord, name }) => ({ ord, name })))), [tabs, me]);
   const go = useCallback((v: View) => {
+    diag("view", typeof v === "number" ? "Tab with a drawing" : v);
     setView(v);
     if (v === "floor" || v === "flow" || v === "tree") setHome(v);
     if (v !== "floor") setEdit(false);
@@ -121,6 +127,7 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
     return () => window.removeEventListener("beforeunload", f);
   }, [tabs, can]);
   const show = (ord: number, name: string) => {
+    diag("file", `Opened ${name}`, { order: s?.orders.find((o) => o.id === ord)?.number });
     const here = tabs.find((x) => x.ord === ord && x.name === name), id = here?.id ?? Math.max(0, ...tabs.map((x) => x.id)) + 1;
     if (!here) setTabs((x) => [...x, { id, ord, name, seen: true, dirty: 0, closing: 0 }]);
     setDlg(null); go(id);
@@ -167,8 +174,8 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
     <C.Provider value={{ ...base, move, place, goTo }}>
       <div id="app" className={file ? "fix" : undefined}>
         <Bar view={view} go={go} tabs={tabs} closeTab={(id) => { const x = tabs.find((y) => y.id === id); if (x?.dirty && can) { go(id); tab(id, { closing: x.closing + 1 }); } else closeTab(id); }} settings={(k) => { setSetTab(k); go("settings"); }} setTab={view === "settings" ? setTab : null} version={p.version}
-          signOut={() => { api("POST", "/auth/signout").then(reloadUser).catch(fail); }}>
-          <button className="scn" aria-label={t("scan")} title={t("scan")} onClick={() => { setDlg(null); setScan(true); }}><Icon n="camera" /><span>{t("scan")}</span></button>
+          signOut={() => { flush().then(() => api("POST", "/auth/signout")).then(reloadUser).catch(fail); }}>
+          <button className="scn" aria-label={t("scan")} title={t("scan")} onClick={() => { diag("view", "scan"); setDlg(null); setScan(true); }}><Icon n="camera" /><span>{t("scan")}</span></button>
           {can ? !file && <><button disabled={!s.undo} title={s.undo ? eventText(t, s.undo.act, s.undo.args) : undefined} onClick={() => void undo()}>{t("undo")}</button>{view === "floor" && (edit || !place.zone) && <button aria-pressed={edit} onClick={() => setEdit(!edit)}>{t(edit ? "doneEditing" : place.hall ? "editHall" : "editSite")}</button>}</> : <span className="note">{t("viewOnlyNote")}</span>}
         </Bar>
         {lost && <p className="band">{t("offline")}</p>}

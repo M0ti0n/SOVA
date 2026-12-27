@@ -21,6 +21,10 @@ public static class Program
         // dates (who is away today) go by the workshop's clock
         var tz = b.Configuration["Sova:TimeZone"] is { Length: > 0 } t ? t : "Europe/Ljubljana";
         var ds = new NpgsqlDataSourceBuilder(new NpgsqlConnectionStringBuilder(cs) { Timezone = tz, ApplicationName = "SOVA" }.ConnectionString).Build();
+        var data = b.Configuration["Sova:DataDir"] is { Length: > 0 } dd ? dd : Path.Combine(AppContext.BaseDirectory, "data");
+        var diag = new DiagLog(Path.Combine(data, "logs"), tz);
+        b.Services.AddSingleton(diag);
+        b.Logging.AddProvider(new DiagLog.Provider(diag));
         b.Services.AddSingleton(ds);
         b.Services.AddSingleton<Live>();
         b.Services.AddSingleton<Floor>();
@@ -41,10 +45,11 @@ public static class Program
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.Zero, UseProxy = false, AllowAutoRedirect = false });
         b.Services.AddResponseCompression(o => { o.EnableForHttps = true; o.MimeTypes = ["application/json", "text/html", "text/css", "text/javascript", "image/svg+xml", "model/step"]; });
         b.WebHost.ConfigureKestrel(k => { k.AddServerHeader = false; k.Limits.MaxRequestBodySize = 1024 * 1024; });
-        b.AddSovaAuth(b.Configuration["Sova:DataDir"] is { Length: > 0 } d ? d : Path.Combine(AppContext.BaseDirectory, "data"));
+        b.AddSovaAuth(data);
 
         var app = b.Build();
         var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Sova");
+        log.LogInformation("SOVA {Version} started on {System}, .NET {Net}", Version, System.Runtime.InteropServices.RuntimeInformation.OSDescription, Environment.Version);
         await WaitForDatabase(ds, log);
         await Db.MigrateAsync(ds, log);
         await Auth.EnsureAdminAsync(ds);
@@ -54,6 +59,7 @@ public static class Program
         // from here. The scheme is left alone on purpose: http stays usable, and a cookie marked for https only would end that.
         app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.XForwardedFor });
         app.UseResponseCompression();
+        DiagLog.UseDiagLog(app);   // outside of the next one, which turns what was refused into an answer
         app.Use(async (x, next) =>
         {
             x.Response.Headers.XContentTypeOptions = "nosniff";
@@ -93,6 +99,8 @@ public static class Program
         app.MapPost("/api/do", async (JsonElement p, HttpContext x, Floor f) =>
         {
             if (!x.CanRun()) throw new Refused("viewOnly", null, 403);
+            var act = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("act", out var a) && a.ValueKind == JsonValueKind.String ? Texts.Plain(a) : "?";
+            DiagLog.Note(x, DiagLog.Cut(act, 60), act.StartsWith("person", StringComparison.Ordinal) ? null : p.GetRawText());   // why somebody is absent is nobody's business
             await f.Do(x.Who(), p);
             return Results.NoContent();
         });
@@ -109,6 +117,7 @@ public static class Program
         Admin.MapAdmin(app);
         Advice.MapAdvice(app);
         Mcp.MapMcp(app);
+        DiagLog.MapLog(app);
         // a call with something other than JSON ends here too: a form of another site, for example
         app.Map("/api/{**rest}", (HttpContext x) => { throw x.Request.ContentType is not null && !x.Request.HasJsonContentType() ? new Refused("badRequest", null, 415) : new Refused("notFound", null, 404); });
         app.MapFallbackToFile("index.html");
@@ -118,6 +127,7 @@ public static class Program
     private static Task Error(HttpContext x, int status, string code, object? args)
     {
         x.Response.StatusCode = status;
+        x.Items["code"] = code;   // for the diagnostic log
         return x.Response.WriteAsJsonAsync(new { code, args });
     }
 

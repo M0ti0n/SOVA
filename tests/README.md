@@ -42,6 +42,7 @@ Do not run it on the computer people work on: a full run keeps the processor and
 | `search` | the list beside the floor, orders in KOS, "Kateri del je to?", the AI access, the history, each against an independent calculation |
 | `numbers` | the same percent, parts, drawings and warnings in Hala, Potek, Stroj, the AI access and the database |
 | `robot` | opens every screen on a phone, a tablet and a PC, light and dark, and presses at random: errors, broken or cut text, contrast, small buttons |
+| `log` | the diagnostic log: what is written and what never is (passwords, keys), reporting, downloading, the switch |
 | `speed` | 12 machines, about 1,900 drawings |
 | `model` | 3D models (STEP): sizes and measures that are known, inches, feet, assemblies, broken files, a phone |
 | `api` `ui` `touch` `scan` `drawing` | the older tests: a day of work step by step. They stop at their first failure |

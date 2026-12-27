@@ -38,6 +38,8 @@
 - **3D models (STEP) are read in the browser,** as the drawings from the orders folder: nothing is made on the server. The reader (`frontend/src/step`) is that of
   GNEZDO's 3D Extractor, and measuring must give the same numbers; what is different is written at the top of each file. A model never counts as a drawing.
   Thickness and bends are left to DETEL.
+- **The diagnostic log** (`DiagLog.cs`, `diag.ts`) is the same as in GNEZDO and KOS: one JSON line per event in a file per day, everybody reports and downloads,
+  an admin switches it. A new screen or tool writes a line with `diag()`; never a password, a key or a reason for an absence.
 - **Rules first, AI later.** Rules find bottlenecks, missing parts and work standing still. An AI agent then reads the
   same facts to explain them and suggest a fix.
 - **It follows orders, not people.** Zones show who is assigned, but there are no performance figures per person.

@@ -105,12 +105,13 @@ public static class Auth
             var u = (await c.Rows($"SELECT {Cols} FROM app_user WHERE lower(name) = lower($1)", Map, r.Name?.Trim() ?? "")).FirstOrDefault();
             if (u is null || (u.Hash is { } h && !Passwords.Verify(r.Password ?? "", h)))
             {
-                lf.CreateLogger("Sova.Auth").LogWarning("Sign-in refused from {Address}", x.Connection.RemoteIpAddress);
+                lf.CreateLogger("Sova.Auth").LogWarning("Sign-in refused from {Address} for \"{Name}\"", x.Connection.RemoteIpAddress, DiagLog.Cut(r.Name?.Trim(), 60));
                 await Task.Delay(700);   // slows down guessing
                 throw new Refused("wrongSignIn", null, 401);
             }
             await c.Exec("UPDATE app_user SET last_sign_in_at = now() WHERE id = $1", u.Id);
             await SignIn(x, u);
+            DiagLog.Note(x, u.Name);
             return Results.Ok(View(u));
         });
 

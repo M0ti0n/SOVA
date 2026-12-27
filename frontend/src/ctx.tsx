@@ -1,6 +1,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { Place } from "./logic";
 import { ApiError, type State, type User, type Zone } from "./api";
+import { diagError } from "./diag";
 import { isKey, t, type T } from "./i18n";
 
 export type Choice = [label: string, run: () => void];
@@ -27,7 +28,7 @@ export interface Ctx {
 export const C = createContext<Ctx>(null!);
 export const useSova = () => useContext(C);
 export const errorText = (e: unknown) => {
-  if (!(e instanceof ApiError)) { console.error(e); return t("e.other", { status: "?" }); }
+  if (!(e instanceof ApiError)) { console.error(e); diagError("Unexpected", e); return t("e.other", { status: "?" }); }
   const k = `e.${e.code}`;
   return t(isKey(k) ? k : "e.other", e.args);
 };

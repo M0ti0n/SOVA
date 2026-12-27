@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { api, ApiError } from "./api";
 import { errorText, useSova } from "./ctx";
 import { kindOf } from "./device";
+import { diag } from "./diag";
 import { fileUrl, isStep, type FileInfo } from "./draw/sheet";
 import type { Key } from "./i18n";
 import { at, dirOf, HOME, type B3, type E3, type Mat } from "./step/bodies";
@@ -43,14 +44,15 @@ async function modelOf(ord: number, f: FileInfo, stop: AbortSignal): Promise<Mod
   if (old) return old;
   const r = await fetch(fileUrl(ord, f.name), { signal: stop }).catch((e: unknown) => { throw stop.aborted ? e : new ApiError(0, "network"); });
   if (!r.ok) throw new ApiError(r.status, r.status === 404 ? "fileGone" : "unreadable");
-  const src = await r.arrayBuffer(), w = new Worker(new URL("./step/worker.ts", import.meta.url), { type: "module" });
+  const t0 = performance.now(), src = await r.arrayBuffer(), w = new Worker(new URL("./step/worker.ts", import.meta.url), { type: "module" });
   try {
     const m = await new Promise<Model>((ok, no) => {
       stop.addEventListener("abort", () => no(new Error("stopped")));
-      w.onmessage = (e: MessageEvent<Partial<Model> & { error?: string }>) => { if (e.data.bodies?.length) ok(e.data as Model); else { console.warn(e.data.error ?? "no bodies"); no(new ApiError(0, e.data.error ? "badStep" : "emptyStep")); } };
-      w.onerror = (e) => { console.warn(e.message); no(new ApiError(0, "badStep")); };
+      w.onmessage = (e: MessageEvent<Partial<Model> & { error?: string }>) => { if (e.data.bodies?.length) ok(e.data as Model); else { diag("error", `3D model ${f.name} not read: ${e.data.error ?? "no bodies"}`, { bytes: f.size }); no(new ApiError(0, e.data.error ? "badStep" : "emptyStep")); } };
+      w.onerror = (e) => { diag("error", `3D model ${f.name}: the reader stopped: ${e.message}`, { bytes: f.size }); no(new ApiError(0, "badStep")); };
       w.postMessage(src, [src]);
     });
+    diag("3d", `3D model ${f.name} read in ${Math.round(performance.now() - t0)} ms`, { bytes: f.size, bodies: m.bodies.length, pieces: m.bodies.reduce((n, b) => n + b.places.length, 0), ...(m.failed.length ? { failed: m.failed.slice(0, 20) } : {}) });
     had.set(key, m); if (had.size > 4) had.delete(had.keys().next().value!);
     return m;
   } finally { w.terminate(); }

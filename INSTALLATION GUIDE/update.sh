@@ -112,6 +112,8 @@ chmod 755 $APP/program; [ ! -d $APP/risbe ] || chmod 755 $APP/risbe; chmod 644 $
 cp $APP/sova.service /etc/systemd/system/sova.service; systemctl daemon-reload
 if { [ -z "$OLDDB" ] || restore "$OLDDB"; } && starts; then
   rm -rf $APP/program.old $APP/risbe.old
+  # the diagnostic log does not belong into every nightly copy
+  [ ! -f /usr/local/bin/sova-backup ] || grep -q data/logs /usr/local/bin/sova-backup || sed -i 's#--exclude=data/backups#--exclude=data/backups --exclude=data/logs#' /usr/local/bin/sova-backup
   echo; echo; [ $BACK = 1 ] && echo "VRNJENO: $NOW -> $NEW" || echo "POSODOBLJENO: $NOW -> $NEW"
   echo "V brskalnikih osveži SOVO (Ctrl+F5)."
   exit 0

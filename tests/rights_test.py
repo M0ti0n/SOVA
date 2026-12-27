@@ -10,7 +10,8 @@ CALLS = [   # method, path, the least right, a harmless body
     ("GET", "/api/users", ADMIN, None), ("POST", "/api/users", ADMIN, {}), ("PUT", "/api/users/{id:int}", ADMIN, {}), ("DELETE", "/api/users/{id:int}", ADMIN, None), ("GET", "/api/settings/detel", ADMIN, None), ("PUT", "/api/settings/detel", ADMIN, {"url": "ftp://x"}), ("GET", "/api/settings/kos", ADMIN, None), ("PUT", "/api/settings/kos", ADMIN, {"url": "ftp://x"}),
     ("GET", "/api/settings/drawings", ADMIN, None), ("PUT", "/api/settings/drawings", ADMIN, {"path": "x"}), ("GET", "/api/settings/ai", ADMIN, None), ("PUT", "/api/settings/ai", ADMIN, {"url": "ftp://x"}), ("POST", "/api/settings/ai/again", ADMIN, {}),
     ("GET", "/api/settings/mcp", ADMIN, None), ("PUT", "/api/settings/mcp", ADMIN, {}), ("POST", "/api/settings/mcp/keys", ADMIN, {"userId": -1}), ("DELETE", "/api/settings/mcp/keys/{id:long}", ADMIN, None),
-    ("GET", "/api/admin/backups", ADMIN, None), ("POST", "/api/admin/backups", ADMIN, {}), ("GET", "/api/admin/backups/{name}", ADMIN, None), ("POST", "/mcp", NOBODY, {}),
+    ("GET", "/api/admin/backups", ADMIN, None), ("POST", "/api/admin/backups", ADMIN, {}), ("GET", "/api/admin/backups/{name}", ADMIN, None), ("GET", "/api/logs/settings", VIEWER, None), ("PUT", "/api/logs/settings", ADMIN, {"enabled": True}), ("POST", "/api/logs/client", VIEWER, {"events": []}), ("POST", "/api/logs/report", VIEWER, {"text": "x"}), ("GET", "/api/logs/download", VIEWER, None),
+    ("POST", "/mcp", NOBODY, {}),
 ]
 real = lambda p, id=-1: re.sub(r"\{\w+(:\w+)?\}", str(id), p)
 k = Kos(); a = start(k); machine(k, each=3); a("POST", "/api/orders", kosId=1)

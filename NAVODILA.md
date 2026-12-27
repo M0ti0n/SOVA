@@ -296,6 +296,18 @@ celega stroja ali sklopa pa v nastavitvah naročila (…). Model ne nadomesti ri
   tablo ter ostane, dokler kos ni ponovno izrezan. Klik odpre risbo. Če je risba v več naročilih in program ne pove, za katero gre, so našteta vsa.
 * **Napredek:** vsak korak poti šteje enako, gnezdenje in razrez rasteta z vsakim končanim delom.
 
+## Diagnostični dnevnik
+
+**Nastavitve → Diagnostični dnevnik**, enako kot v GNEZDU in KOS. SOVA zapisuje, kaj se dogaja na strežniku in v brskalnikih: premike, potrditve,
+odprte risbe in 3D modele, skeniranje, prijave, klice AI, počasne klice (nad 2 sekundi) in vsako napako, s tem kdo in kdaj.
+
+* **Ko gre kaj narobe:** pod **Prijavi težavo** na kratko napiši, kaj se je zgodilo, in klikni **Prijavi**. Nato pod **Prenesi dnevnik** izberi, koliko dni
+  naj zajame, prenesi datoteko zip in jo pošlji. Tako ni treba opisovati vsakega koraka.
+* **V dnevniku so** imena naročil, risb in uporabnikov. **Ni** gesel, ključev, vsebine datotek in razlogov za odsotnost.
+* Ostane na strežniku, 30 dni in največ 200 MB. Prijavi in prenese ga lahko vsak, vklopi ali izklopi pa samo skrbnik. Vklopljen je od začetka.
+
+**Zgodovina** je nekaj drugega: pove, kdo je na hali kaj naredil, in ostane za vedno.
+
 ## Povezava z DETLOM
 
 V DETLU odpri **Nastavitve → Povezave → Dostop za SOVO in AI** in naredi ključ z imenom SOVA. V SOVI odpri **Nastavitve → Povezava z DETLOM**, vpiši

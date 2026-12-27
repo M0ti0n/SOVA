@@ -24,6 +24,7 @@ SUITES = [
     ("search", "search_test.py", "Every search, compared with an independent calculation", 600),
     ("numbers", "numbers_test.py", "The same numbers in Hala, Potek, Stroj, the AI access and the database", 600),
     ("robot", "robot_test.py", "Opens and presses everything on a phone, a tablet and a PC", 1500),
+    ("log", "log_test.py", "The diagnostic log: what is written, what never is, report, download, switch", 300),
     ("speed", "speed_test.py", "A full floor: 12 machines, about 1,900 drawings", 600),
     ("api", "api_test.py", "The server, step by step", 300),
     ("ui", "ui_test.py", "A day of work, clicked through", 300),
