@@ -34,7 +34,7 @@ for name in ("Inventor.dxf", "Inventor AutoCAD.dxf"):   # all views lie in one p
     os.remove(next(os.path.join(x, name) for x, _, l in os.walk(DIR) if name in l))
 ok("an Inventor drawing: its views are separate, its symbols are symbols, a view with a piece left out is known")
 
-sample_drawings.inventor(os.path.join(DIR, "N26-0668 HOPPER", "RISBE", "Inventor.dxf"))   # for snapping, below
+sample_drawings.assembly(os.path.join(DIR, "N26-0668 HOPPER", "RISBE", "Pozicije.dxf")); sample_drawings.inventor(os.path.join(DIR, "N26-0668 HOPPER", "RISBE", "Inventor.dxf"))   # for snapping, below
 errors = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("CHROME") or None, args=["--no-sandbox"])
@@ -105,6 +105,14 @@ with sync_playwright() as p:
     w.click(60, 100, 4, 3); w.click(230, 100, -3, 4); w.d.get_by_label("Prava mera [mm]").fill("850"); w.btn("V redu").click(); expect(w.d.locator(".sc")).to_have_text("Merilo: 1:5"); w.click(60, 180, 3, 3); w.click(60, 100, 3, 3); w.want("400"); w.tool("Ø in R"); w.click(190, 140, 10 * w.s, 0); w.want("400", "Ø 100"); g2.screenshot(path=f"{OUT}/22-pdf.png"); ok("a PDF: scale from one known dimension, then exact snapping")
     pick(w, "scan001.pdf"); w.h = 297; w.fit(); expect(w.d.get_by_role("status")).to_contain_text("približne"); w.tool("Merilo"); w.click(70.6, 190); w.click(317.3, 190); w.d.get_by_label("Prava mera [mm]").fill("700"); w.btn("V redu").click(); w.click(70.6, 190); w.click(70.6, 85); assert w.labels()[0].startswith("≈ 29") or w.labels()[0].startswith("≈ 30"), w.labels(); g2.screenshot(path=f"{OUT}/23-scan.png"); ok("a scan: measured values are marked as approximate")
     pick(w, "1606-10-02.dxf"); w.w, w.h = 884.2, 574.93; w.fit(); w.tool("Mera"); w.click(17.1, 77.4, 3, 3); w.click(867.1, 77.4, -3, 3); w.want("850"); ok("an old drawing without sheets, 1:1")
+
+    # a position on the drawing, and one view alone
+    pick(w, "Pozicije.dxf"); w.w, w.h = 420, 297; w.fit(); w.d.get_by_role("button", name="Poišči na risbi").click(); F = w.d.locator(".fnd"); fb = lambda n: F.get_by_role("button", name=n, exact=True); expect(F.get_by_role("button")).to_have_text(["P1", "P2", "P4"]); fb("P2").click(); expect(w.d.locator(".hit.on")).to_have_count(1); expect(w.d.locator(".hit")).to_have_count(1); g2.wait_for_timeout(400); g2.screenshot(path=f"{OUT}/28-position.png")
+    c1 = w.d.locator(".hit.on .pt").bounding_box(); s1 = w.sheet.bounding_box(); assert s1["x"] < c1["x"] < s1["x"] + s1["width"] and s1["y"] + 60 < c1["y"] < s1["y"] + s1["height"], (c1, s1); ok("a position is found by its balloon, with the place its line points to")
+    fb("P4").click(); expect(w.d.locator(".hit")).to_have_count(2); fb("1 od 2, naslednje").click(); expect(fb("2 od 2, naslednje")).to_be_visible(); box = F.get_by_role("searchbox"); box.fill("top fr"); box.press("Enter"); expect(w.d.locator(".hit")).to_have_count(1); box.fill("P9"); box.press("Enter"); expect(w.d.get_by_role("status")).to_have_text("Na risbi ni: P9"); expect(w.d.locator(".hit")).to_have_count(0); w.d.get_by_role("button", name="Poišči na risbi").click(); expect(F).to_have_count(0); ok("a position in two places, a text, and one that is not there")
+    w.tool("Izberi"); w.fit(); w.d.get_by_role("button", name="En pogled").click(); expect(w.d.locator(".vw")).to_contain_text(re.compile("Pogled . od 2")); expect(w.d.locator(".veil")).to_have_count(1); g2.wait_for_timeout(300); g2.screenshot(path=f"{OUT}/29-one-view.png"); r = w.sheet.bounding_box(); g2.mouse.dblclick(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2); expect(w.d.locator(".veil")).to_have_count(0)
+    w.fit(); g2.mouse.dblclick(*w.at(350, 178)); expect(w.d.locator(".vw")).to_contain_text("Pogled 2 od 2"); w.d.get_by_role("button", name="Naslednji pogled").click(); expect(w.d.locator(".vw")).to_contain_text("Pogled 1 od 2"); w.tool("Mera"); w.fit(); expect(w.d.locator(".veil")).to_have_count(0); w.tool("Izberi"); ok("one view alone, by the button or a double click, and the next one")
+    g2.set_viewport_size({"width": 390, "height": 844}); g2.wait_for_timeout(400); w.d.get_by_role("button", name="Poišči na risbi").click(); fb("P2").click(); g2.wait_for_timeout(400); g2.screenshot(path=f"{OUT}/30-position-phone.png"); a_, b_ = F.bounding_box(), w.sheet.bounding_box(); assert b_["y"] <= a_["y"] and a_["y"] + a_["height"] < b_["y"] + b_["height"] / 2 and a_["x"] + a_["width"] <= 390, (a_, b_); assert g2.evaluate("document.documentElement.scrollWidth") <= 390; w.d.get_by_role("button", name="Poišči na risbi").click(); g2.set_viewport_size({"width": 1280, "height": 800}); ok("the search fits a phone too")
     g2.reload(); expect(g2.locator(".tab.file")).to_have_count(1); g2.locator(".tab.file > button").first.click(); expect(w.d.locator(".over")).to_be_visible(timeout=30000); ok("open tabs are there again after a reload"); g2.locator(".tab.on .tx").click(); expect(w.d).to_have_count(0)
 
     # settings of the device
@@ -114,5 +122,6 @@ with sync_playwright() as p:
     g2.set_viewport_size({"width": 390, "height": 844}); g2.wait_for_timeout(500); w.fit(); g2.screenshot(path=f"{OUT}/27-phone.png"); assert g2.evaluate("document.documentElement.scrollWidth") <= 390
     b.close()
 assert not errors, errors
+os.remove(os.path.join(DIR, "N26-0668 HOPPER", "RISBE", "Pozicije.dxf"))   # made by this test after it looked at the folder
 assert before == {n: (os.path.getmtime(p), open(p, "rb").read()) for r, _, fs in os.walk(DIR) for n in fs for p in [os.path.join(r, n)]}; ok("nothing in the orders folder was changed")
 print("\ndrawings work")

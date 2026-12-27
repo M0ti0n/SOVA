@@ -14,6 +14,8 @@
   In drawings of other programs and in PDFs they are recognized by their arrowheads
 - Drawings: **Briši** deletes a measurement, an aid line or a note with a tap; a saved one, which everybody sees, with two. *Razveljavi* brings the last unsaved one back
 - Drawings: **Lok** measures the length along an arc, as *Arc L* in GNEZDO's Import 2D, in the scale of its view. For a full circle it says the circumference
+- Drawings: the magnifier **finds a position** by its balloon or title, or any text, and shows the part its line points to; **En pogled** (or a double tap) shows one
+  view alone, with arrows to the next. As in DETEL
 - **Diagnostic log**, as in GNEZDO and KOS (Nastavitve → Diagnostični dnevnik): what the server and the browsers did and every error, with who and when. Report a
   problem in a few words, download the log as a zip and send it. On from the start, kept 30 days and at most 200 MB, only an admin switches it off. Passwords,
   keys, contents of files and why somebody is absent are never in it. The nightly backup leaves it out

@@ -239,6 +239,15 @@ ustrezajo nobeni risbi.
 **Lovljenje** (spodaj, ko je orodje izbrano) vklopi ali izklopi, na kaj se točka lovi: konci, sredine, središča, presečišča, na črto, pomožne črte in
 kotirne črte. Na kotirne črte se na začetku ne lovi. Velja za to napravo.
 
+**Pozicije in pogledi**
+
+* **Lupa** nad risbo pokaže pozicije, ki imajo na risbi balonček ali svoj naslov (*Poz. 2*). Klikni pozicijo: risba se poveča tja, pika pokaže, na kateri del
+  kaže črta balončka. Če je pozicija na več mestih, klikni še enkrat. V polje lahko vpišeš tudi drugo besedilo, na primer mero ali material.
+* **En pogled** (ali dvojni klik na pogled) pokaže samo en pogled, ostalo zatemni. Puščici gresta na sosednjega, **Cel list** nazaj.
+* Lupa deluje, kadar so v datoteki prava besedila (DWG, DXF, večina PDF), En pogled pa pri DWG in DXF. Na skenu ne.
+
+**Merjenje**
+
 * **Vedno velja mera, zapisana na risbi.** Mere iz SOVE so vijolične. Na skenih so približne in imajo znak **≈**.
 * **Merilo:** pri DWG in DXF ga SOVA prebere sama, za vsak pogled posebej. Primerjaj ga z glavo risbe. Pri PDF in skenu ga
   najprej nastavi z orodjem Merilo. Velja tudi za pogled v DWG ali DXF, ki o merilu nima podatka: SOVA to pove in počaka na znano mero.

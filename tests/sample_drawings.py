@@ -52,6 +52,21 @@ def inventor(path, hidden=False):
         else: out += s[i:i + 2]; i += 2
     Path(path).write_text("\n".join(out + s[i:]), encoding="utf-8")
 
+def assembly(path):
+    """As Inventor writes it: each view a block, the balloons a circle with the number of the position and a line to the part."""
+    doc = ezdxf.new("R2018", setup=True); doc.units = 4
+    lay = doc.layout("Layout1"); lay.page_setup(size=(420, 297), margins=(0, 0, 0, 0), units="mm")
+    for v in list(lay.query("VIEWPORT")): lay.delete_entity(v)
+    b = doc.blocks.new("Border A3"); b.add_lwpolyline([(10, 10), (410, 10), (410, 287), (10, 287)], close=True); b.add_lwpolyline([(250, 10), (250, 50), (410, 50)]); b.add_text("1606-10-03  TOP FRAME", height=6).set_placement((255, 20)); lay.add_blockref("Border A3", (0, 0))
+    v1 = doc.blocks.new("VIEW1"); v1.add_lwpolyline([(0, 0), (1200, 0), (1200, 600), (0, 600)], close=True); v1.add_lwpolyline([(100, 100), (1100, 100), (1100, 500), (100, 500)], close=True); v1.add_line((0, 0), (100, 100)); v1.add_circle((1000, 300), 40)
+    v2 = doc.blocks.new("VIEW2"); v2.add_lwpolyline([(0, 0), (150, 0), (150, 90), (0, 90)], close=True); v2.add_circle((75, 45), 12); v2.add_line((0, 45), (150, 45)); v2.add_line((75, 0), (75, 90))
+    lay.add_blockref("VIEW1", (40, 130), dxfattribs={"xscale": .2, "yscale": .2, "zscale": .2}); lay.add_blockref("VIEW2", (320, 160), dxfattribs={"xscale": .4, "yscale": .4, "zscale": .4})
+    n = doc.blocks.new("Balloon"); n.add_circle((0, 0), 5); n.add_attdef("NO", (0, 0), height=3.5)
+    for no, at, to in (("1", (30, 275), (60, 240)), ("2", (300, 275), (240, 190)), ("4", (395, 230), (350, 178))):
+        lay.add_circle(at, 5); lay.add_mtext(no, dxfattribs={"char_height": 3.5, "insert": at, "attachment_point": 5})
+        d = ((to[0] - at[0]) ** 2 + (to[1] - at[1]) ** 2) ** .5; lay.add_line((at[0] + (to[0] - at[0]) * 5 / d, at[1] + (to[1] - at[1]) * 5 / d), to)
+    lay.add_text("POZ. 4  (1:2.5)", height=5).set_placement((325, 205)); lay.add_text("2", height=3).set_placement((300, 42)); doc.saveas(path)
+
 def old(path):
     doc = ezdxf.new("R2000", setup=True); msp = doc.modelspace(); plate(msp)
     for a, b, y in (((0, 0), (850, 0), -60), ((60, 60), (790, 60), -30)): msp.add_linear_dim(base=(0, y), p1=a, p2=b, dimstyle="EZDXF", override={"dimtxt": 20, "dimlfac": 1}).render()
