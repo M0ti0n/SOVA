@@ -1,6 +1,7 @@
 """Shared by the harness (all.py) and its suites: a client for SOVA, a KOS that can be told to misbehave, and checks that go on after a failure.
-A suite prints one line for each check, "ok  what" or "FAIL what | why"; all.py collects them."""
-import base64, http.cookiejar, json, os, random, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request
+A suite prints one line for each check, "ok  what" or "FAIL what | why"; all.py collects them. "NOTE what | why" is no failure: something a person has to judge, or
+a part that was not run."""
+import base64, http.cookiejar, json, math, os, random, subprocess, sys, threading, time, traceback, urllib.error, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -13,6 +14,7 @@ def check(what, good, why=""):
     if good: _n["ok"] += 1; print("ok  " + what, flush=True)
     else: _n["bad"] += 1; print("FAIL " + what + " | " + str(why).replace("\n", " ")[:700], flush=True)
     return bool(good)
+def note(what, why=""): print("NOTE " + what + " | " + str(why).replace("\n", " ")[:700], flush=True)
 def same(what, got, want): return check(what, got == want, f"got {json.dumps(got, ensure_ascii=False, default=str)[:300]}, expected {json.dumps(want, ensure_ascii=False, default=str)[:300]}")
 def section(name):
     """with section("..."): an error in it is one failed check; the suite goes on"""
@@ -72,6 +74,7 @@ class Kos:
                 t, a = m["params"]["name"], m["params"]["arguments"]; kos.calls.append((t, a)); time.sleep(kos.delay)
                 mode = kos.mode(t, a) if callable(kos.mode) else kos.mode
                 if mode == "500": return self.send(500, b"oops")
+                if mode == "404": return self.send(404, b"{}")   # KOS with its AI access turned off
                 if mode == "html": return self.send(200, b"<html>login</html>", "text/html")
                 if mode == "cut": self.send_response(200); self.send_header("Content-Length", "9999"); self.end_headers(); self.wfile.write(b'{"jsonrpc"'); self.close_connection = True; return
                 if mode == "rpcerror": return self.send(200, json.dumps({"jsonrpc": "2.0", "id": 1, "error": {"code": -1, "message": "KOS napaka"}}).encode())
