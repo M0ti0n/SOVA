@@ -117,7 +117,9 @@ with sync_playwright() as pw:
             with section(f"{dev}: nothing moves away under the finger"):
                 p = Person(b, who, w, h, touch, size=size); g = p.g; at = lambda q: g.evaluate(PLACES, q); TOP = "#top .brand, #top .scn, #top .user, #top nav.tabs button"
                 p.out() if g.locator("#zone").count() else None; one_ = at(TOP)
-                i, m = g.locator("#top .brand img").bounding_box(), g.locator("#top .brand").bounding_box(); check(f"{dev}: the owl in the top bar is 36 px and does not make the bar taller", (round(i["width"]), round(i["height"]), round(m["height"])) == (36, 36, 58 if size == "large" else 48), (i, m))
+                i, m, y, x = (g.locator(q).first.bounding_box() for q in ("#top .brand img", "#top .brand", "#top", "#top .tab")); check(f"{dev}: the owl in the top bar is 36 px", (round(i["width"]), round(i["height"])) == (36, 36), i)
+                if w > 1000: check(f"{dev}: the top bar is 54 px high (62 with large buttons) and the tabs stand on its edge", (round(y["height"]), round(x["height"])) == ((62, 54) if size == "large" else (54, 45)) and abs(x["y"] + x["height"] - y["height"]) < 1, (y, x))
+                else: check(f"{dev}: the owl does not make the bar taller", round(m["height"]) == (58 if size == "large" else 48), m)
                 for k in ("flow", "tree", "floor"): p.tab(k); g.wait_for_timeout(150); m = moved(one_, at(TOP)); check(f"{dev}: the tabs and the bar stay when {T[k]} is chosen", not m, m[:4])
                 rail = at("#rail button")
                 for k in ("people", "watch", "orders"): p.rail(k); g.wait_for_timeout(120); m = moved(rail, at("#rail button")); check(f"{dev}: the side buttons stay when {T[k]} is chosen", not m, m[:4])

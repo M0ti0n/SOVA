@@ -2,7 +2,8 @@
 
 ## SOVA 0.1.10 · 2026-12-28
 
-- The owl in the top bar is 36 px, the same as the icons of the other apps in the family. The bar is as high as before.
+- The owl in the top bar is 36 px, the same as the icons of the other apps in the family
+- The top bar is 54 px high (it was 48), and the tabs are taller with it. On a phone, on an upright tablet and with large buttons it stays as it was
 
 ## SOVA 0.1.9 · 2026-12-28
 
