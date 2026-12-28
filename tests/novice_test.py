@@ -23,8 +23,8 @@ with sync_playwright() as pw:
         check("nothing to undo: the button is off", p.btn("undo").is_disabled())
         p.menu("settings"); l = g.locator(f'nav[aria-label="{T["settings"]}"] button')
         for i in range(l.count()): l.nth(i).click(); g.wait_for_timeout(250); sane(p, f"settings, page {i + 1}, nothing set")
-        p.settings("kosConnection")
-        for url, what in (("kos", "a word"), ("http://127.0.0.1:9", "an address where nothing answers"), (URL, "the address of SOVA itself"), ("\\\\streznik\\kos", "a Windows path"), ("ftp://x", "a wrong protocol")): g.get_by_label(T["kosAddress"]).fill(url); g.get_by_label(T["kosKeyL"]).fill("geslo"); g.get_by_role("button", name="Preveri in shrani").click(); g.wait_for_timeout(1500); x = sane(p, f"KOS address: {what}"); check(f"KOS address: {what}: refused with a reason", "Povezano." not in x and one("SELECT count(*) FROM setting WHERE key LIKE 'kos.%'") == "0", x[-300:])
+        f = p.link("KOS")
+        for url, what in (("kos", "a word"), ("http://127.0.0.1:9", "an address where nothing answers"), (URL, "the address of SOVA itself"), ("\\\\streznik\\kos", "a Windows path"), ("ftp://x", "a wrong protocol")): f.get_by_label(T["kosAddress"]).fill(url); f.get_by_label(T["kosKeyL"]).fill("geslo"); f.get_by_role("button", name="Preveri in shrani").click(); g.wait_for_timeout(1500); x = sane(p, f"KOS address: {what}"); check(f"KOS address: {what}: refused with a reason", "Povezano." not in x and one("SELECT count(*) FROM setting WHERE key LIKE 'kos.%'") == "0", x[-300:])
         check("no error in the browser", not p.errors, p.errors[:3]); p.c.close()
     W = World(long=False); a = W.a; st = a.st
     with section("pressing twice, and pressing much too fast"):

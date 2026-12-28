@@ -37,6 +37,8 @@ public static class Program
         b.Services.AddSingleton<Detel>();
         b.Services.AddHostedService(s => s.GetRequiredService<Detel>());
         b.Services.AddHttpClient("detel", h => h.Timeout = TimeSpan.FromSeconds(20)).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false });
+        b.Services.AddSingleton<Sokol>();
+        b.Services.AddHttpClient("sokol", h => h.Timeout = TimeSpan.FromSeconds(8)).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(3) });
         b.Services.AddSingleton<Drawings>();
         b.Services.AddSingleton<Mcp>();
         b.Services.AddSingleton<Advice>();
@@ -120,6 +122,7 @@ public static class Program
         Detel.MapDetel(app);
         Find.MapFind(app);
         Drawings.MapDrawings(app);
+        Sokol.MapSokol(app);
         Admin.MapAdmin(app);
         Advice.MapAdvice(app);
         Mcp.MapMcp(app);

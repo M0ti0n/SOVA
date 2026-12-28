@@ -40,7 +40,10 @@ def screens(p):
         yield "edit-floor", lambda: (hall(), p.btn("editHall").click())
         yield "edit-buildings", lambda: (p.btn("doneEditing").click(), level("site"), p.btn("editSite").click())
         yield "edited", lambda: (p.btn("doneEditing").click(), hall())
-    yield "flow", lambda: (p.closeall(), p.tab("flow"))
+    def sokol(): p.closeall(); g.locator("#rail").get_by_role("button", name="SOKOL").click(); p.left.get_by_label(T["sokolFind"]).fill("1606-10-01"); p.left.locator(".fil", has_text="Plosca").first.wait_for(); g.wait_for_timeout(300)
+    yield "sokol", sokol
+    yield "sokol-file", lambda: p.left.locator(".fil", has_text="Plosca").first.click()
+    yield "flow", lambda: (p.closeall(), p.rail("orders"), p.tab("flow"))
     yield "flow-open", lambda: first(g.locator("#flow button[aria-expanded]"))
     yield "tree", lambda: p.tab("tree")
     yield "tree-open", lambda: first(g.locator("#tree .sk"))

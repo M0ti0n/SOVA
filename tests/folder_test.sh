@@ -28,4 +28,7 @@ systemctl start smbd; for i in $(seq 30); do has && break; sleep 3; done; has; o
 
 SOVA_SHARE='//127.0.0.1/RISBE NOVE/by year/' run > /tmp/out; cat /tmp/out; grep -q "v podmapah" /tmp/out; has; [ "$(grep -c /mnt/narocila /etc/fstab)" = 1 ]; ok "a path with spaces, orders inside folders by year"
 umount -l /mnt/narocila || true; systemctl daemon-reload; systemctl restart mnt-narocila.automount; has; ok "connects by itself after a restart"
+
+if run Skupno > /tmp/out 2>&1; then exit 1; fi; SOVA_SHARE='\\127.0.0.1\RISBE NOVE' run skupno > /tmp/out; cat /tmp/out; grep -q "vpiši:  /mnt/sova/skupno" /tmp/out; runuser -u sova -- ls "/mnt/sova/skupno/by year" >/dev/null; if touch /mnt/sova/skupno/x 2>/dev/null; then exit 1; fi
+[ "$(stat -c %a /etc/sova-mapa-skupno)" = 600 ]; has; [ "$(grep -c /mnt/narocila /etc/fstab)" = 1 ]; [ "$(runuser -u postgres -- psql -tAc "SELECT value FROM setting WHERE key = 'drawings.root'" sova)" = /mnt/narocila ]; ok "another folder, for the files SOKOL finds: beside the orders, which stay as they are"
 echo; echo "another server works"

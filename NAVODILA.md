@@ -325,10 +325,21 @@ odprte risbe in 3D modele, skeniranje, prijave, klice AI, počasne klice (nad 2 
 
 **Zgodovina** je nekaj drugega: pove, kdo je na hali kaj naredil, in ostane za vedno.
 
-## Povezava z GNEZDOM
+## Povezave
 
-V GNEZDU odpri **Settings → Administration → Status API keys** in naredi ključ z imenom SOVA, brez kljukice *May mark sheets as cut*. V SOVI odpri
-**Nastavitve → Povezava z GNEZDOM**, vpiši naslov GNEZDA in ključ ter klikni **Preveri in shrani**. SOVA iz GNEZDA samo bere, enkrat na minuto.
+**Nastavitve → Povezave** (samo skrbnik): vsi programi, iz katerih SOVA bere, so na eni strani. Ob imenu piše **povezano**, **ne dela** (z razlogom) ali **ni povezano**.
+Vpiši naslov in ključ ter klikni **Preveri in shrani**. SOVA iz njih samo bere. Če kateri ne odgovarja, dela SOVA naprej z zadnjimi podatki.
+
+| Program | Kaj SOVA dobi | Kje narediš ključ z imenom SOVA |
+|---|---|---|
+| **KOS** | naročila, sklope, risbe in kosovnice | v KOS: *Administracija → AI dostop (MCP)*, ga vklopi |
+| **GNEZDO** | kateri deli so v gnezdih, na stroju in izrezani | v GNEZDU: *Settings → Administration → Status API keys*, brez kljukice *May mark sheets as cut* |
+| **DETEL** | slabe kose, ki jih prijavijo operaterji | v DETLU: *Nastavitve → Povezave → Dostop za SOVO in AI* |
+| **SOKOL** | iskanje po vsem strežniku z datotekami | SOKOL 0.3 ključa ne potrebuje, samo naslov; če ga novejši zahteva, ga vpiši |
+
+### GNEZDO
+
+SOVA vpraša GNEZDO enkrat na minuto.
 
 * **Ime projekta v GNEZDU se mora začeti s številko naročila.** Ničle in to, kar je za številko, niso pomembni: `N26-0879`, `N26-879`,
   `N26-0879 STROJ 1` in `N26-879 STROJ 1` so isto naročilo. Če ima naročilo več projektov, jih SOVA šteje skupaj. `N26-0879-2` je drugo naročilo.
@@ -341,12 +352,16 @@ V GNEZDU odpri **Settings → Administration → Status API keys** in naredi klj
 * Če je tabla v GNEZDU pomotoma označena kot izrezana in to popraviš tam, SOVA dele spet odpre. Enako, če operater v DETLU kos prijavi kot slab. Če je
   naloga v GNEZDU izbrisana, potrjeno ostane.
 
-## Povezava z DETLOM
+### SOKOL: iskanje po strežniku
 
-V DETLU odpri **Nastavitve → Povezave → Dostop za SOVO in AI** in naredi ključ z imenom SOVA. V SOVI odpri **Nastavitve → Povezava z DETLOM**, vpiši
-naslov DETLA in ključ ter klikni **Preveri in shrani**. SOVA iz DETLA samo bere, dvakrat na minuto.
+Ko je SOKOL povezan, je njegov gumb levo pod Opozorili. Išče po vseh mapah na strežniku z datotekami, tudi po starih naročilih. Kaže risbe **DWG**, **DXF** in
+**PDF** ter 3D modele **STEP**.
 
-## Povezava s KOS
+1. Vpiši številko, ime ali mapo, lahko več besed skupaj. `16061002` najde tudi `1606-10-02`. Dokler ne vpišeš ničesar, so tu zadnje spremenjene datoteke.
+2. Klikni datoteko. Pokaže se, kje je. Izberi **Odpri**: odpre se v svojem zavihku, z istimi orodji za merjenje kot risbe naročil.
 
-V KOS odpri **Administracija → AI dostop (MCP)**, ga vklopi in naredi ključ z imenom SOVA. V SOVI odpri **Nastavitve →
-Povezava s KOS**, vpiši naslov in ključ ter klikni **Preveri in shrani**.
+* Taka risba ne spada k nobenemu naročilu, zato se mere in opombe na njej **ne shranijo**.
+* **Pazi, katera risba je prava:** v starih mapah so tudi stare različice. Mapa in datum pišeta pod imenom.
+* Če risba naročila nima datoteke, je pri njej gumb **Poišči s SOKOLOM**.
+* Svetlejše datoteke SOVA najde, odpreti pa jih ne more, ker njen strežnik te mape ne vidi. Skrbnik jo poveže po
+  [navodilih za namestitev](INSTALLATION%20GUIDE/README.md#3-povezave).

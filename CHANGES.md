@@ -2,7 +2,11 @@
 
 ## Next build
 
-- **GNEZDO is connected** (Nastavitve → Povezava z GNEZDOM; needs a key from GNEZDO). SOVA knows of every laser and plasma part whether it is imported, in a job, nested, sent to the
+- **SOKOL is connected** (its button is on the left below Opozorili): search over the whole file server, also in old orders. Drawings (DWG, DXF, PDF) and 3D models (STEP) open in a tab
+  with the same tools; what is measured there is not saved, because the file belongs to no order. A drawing without a file has a button that looks for it with SOKOL. SOKOL 0.3 needs no key; for one that does there is a field.
+  What SOVA can open is what its own server can read: the orders folder by itself, others when an admin connects them (`drawings-folder.sh` with a name)
+- **All connections are on one page:** Nastavitve → **Povezave** has KOS, GNEZDO, DETEL and SOKOL, and each says whether it works
+- **GNEZDO is connected** (Nastavitve → Povezave; needs a key from GNEZDO). SOVA knows of every laser and plasma part whether it is imported, in a job, nested, sent to the
   machine or cut, how many pieces, and on which sheet. It only reads
 - What is cut in GNEZDO is confirmed in SOVA by itself, and cutting and nesting close when all parts are. SOVA moves nothing. A person can always say otherwise, and undo works as before
 - New warnings: sheet metal of the BOM that nobody imported into GNEZDO (a lost drawing), and too few pieces there. Only when the first sheets of the order are at the machine, or the

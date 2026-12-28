@@ -24,8 +24,8 @@ with sync_playwright() as p:
         g.on("pageerror", lambda e: errors.append(str(e))); g.on("console", lambda m: errors.append(m.text) if m.type == "error" and "40" not in m.text else None)
         g.add_init_script(CAMERA if cam else "delete Navigator.prototype.mediaDevices"); g.goto(B); return g
     ok = lambda x: print("ok ", x); btn = lambda n, q=None, exact=True: (q or g).get_by_role("button", name=n, exact=exact)
-    g = page(); btn("Prijava").tap(); btn("SOVA", exact=False).first.tap(); g.get_by_role("menuitem", name="Nastavitve", exact=False).tap(); btn("Povezava s KOS", exact=False).tap()
-    g.get_by_label("Naslov KOS").fill(KOS); g.get_by_label("Ključ").fill(KEY); btn("Preveri in shrani").tap(); expect(g.get_by_text("Povezano.", exact=False)).to_be_visible()
+    g = page(); btn("Prijava").tap(); btn("SOVA", exact=False).first.tap(); g.get_by_role("menuitem", name="Nastavitve", exact=False).tap(); btn("Povezave", exact=False).tap(); kf = g.get_by_role("form", name="KOS")
+    kf.get_by_label("Naslov KOS").fill(KOS); kf.get_by_label("Ključ").fill(KEY); kf.get_by_role("button", name="Preveri in shrani").tap(); expect(g.get_by_text("Povezano.", exact=False)).to_be_visible()
     g.evaluate("async () => { const o = (await (await fetch('/api/kos/orders?q=0668')).json()).orders[0]; await fetch('/api/orders', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({kosId: o.kosId})}); }")
     S = g.get_by_role("dialog", name="Skeniraj"); act = g.locator(".act"); dlg = g.locator("dialog"); shot = lambda n: g.screenshot(path=f"{OUT}/{n}.png")
     see = lambda text, kind="paper", **k: g.evaluate("s => { window.scene = s }", {"text": text, "kind": kind, **k})

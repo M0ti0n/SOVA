@@ -9,16 +9,16 @@ import { Icon, Owl, STAGE_ICONS } from "./icons";
 import { when } from "./logic";
 import { isKey, type Key } from "./i18n";
 
-export type SetTab = "personal" | "thisDevice" | "stages" | "administration" | "kosConnection" | "gnezdoConnection" | "detelConnection" | "drawingsFolder" | "aiHelper" | "history" | "diagLog" | "about";
+export type SetTab = "personal" | "thisDevice" | "stages" | "administration" | "links" | "drawingsFolder" | "aiHelper" | "history" | "diagLog" | "about";
 /** Settings as in KOSOVNICE: sections on the left, each saying whom it is for; what everybody shares only admins see. */
 export function Settings({ version, tab: want, setTab, reload }: { version: string; tab: SetTab; setTab: (k: SetTab) => void; reload: () => Promise<void> }) {
   const { t, me, can } = useSova(), admin = me.role === "admin";
-  const tabs: [SetTab, Key][] = [["personal", "s.you"], ["thisDevice", "s.device"], ...(can ? [["stages", "s.shared"]] as [SetTab, Key][] : []), ...(admin ? [["kosConnection", "s.shared"], ["gnezdoConnection", "s.shared"], ["detelConnection", "s.shared"], ["drawingsFolder", "s.shared"], ["aiHelper", "s.shared"], ["administration", "s.admins"]] as [SetTab, Key][] : []), ["history", "s.floor"], ["diagLog", "s.faults"], ["about", "s.version"]];
+  const tabs: [SetTab, Key][] = [["personal", "s.you"], ["thisDevice", "s.device"], ...(can ? [["stages", "s.shared"]] as [SetTab, Key][] : []), ...(admin ? [["links", "s.links"], ["drawingsFolder", "s.shared"], ["aiHelper", "s.shared"], ["administration", "s.admins"]] as [SetTab, Key][] : []), ["history", "s.floor"], ["diagLog", "s.faults"], ["about", "s.version"]];
   const tab = tabs.some(([k]) => k === want) ? want : "personal";
   return (
     <div className="set">
       <nav aria-label={t("settings")}>{tabs.map(([k, sub]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(k)}<small>{t(sub, { v: version })}</small></button>)}</nav>
-      <main>{tab === "administration" ? <Administration reload={reload} /> : <section className="cardx">{tab === "personal" ? <Personal reload={reload} /> : tab === "thisDevice" ? <Device /> : tab === "drawingsFolder" ? <DrawingsSet /> : tab === "kosConnection" ? <KosSet /> : tab === "gnezdoConnection" ? <GnezdoSet /> : tab === "detelConnection" ? <DetelSet /> : tab === "stages" ? <Stages /> : tab === "aiHelper" ? <AiSet /> : tab === "diagLog" ? <DiagLog /> : tab === "history" ? <><h2>{t("history")}</h2><History path="" /></>
+      <main>{tab === "administration" ? <Administration reload={reload} /> : tab === "links" ? <>{[KosSet, GnezdoSet, DetelSet, SokolSet].map((X, n) => <section key={n} className="cardx"><X /></section>)}</> : <section className="cardx">{tab === "personal" ? <Personal reload={reload} /> : tab === "thisDevice" ? <Device /> : tab === "drawingsFolder" ? <DrawingsSet /> : tab === "stages" ? <Stages /> : tab === "aiHelper" ? <AiSet /> : tab === "diagLog" ? <DiagLog /> : tab === "history" ? <><h2>{t("history")}</h2><History path="" /></>
         : <><Owl size={72} /><h2>SOVA</h2><p>{t("version", { v: version })}</p><p>{t("aboutT")}</p></>}</section>}</main>
     </div>
   );
@@ -292,6 +292,35 @@ function Backups() {
   );
 }
 
+// ---- Povezave: the other apps, each in a card of its own ----
+/** the name of the app, and how the connection is */
+function Linked({ n, on, bad }: { n: string; on: boolean; bad: boolean }) {
+  const { t } = useSova();
+  return <h2>{n} <small className={on ? (bad ? "bad" : "good") : ""}>{t(on ? (bad ? "linkBad" : "linkOk") : "linkNo")}</small></h2>;
+}
+/** SOKOL finds files on the whole file server. A key only when that SOKOL wants one; what SOVA can open is what this server has connected as well. */
+interface SokolFolder { name: string; share: string; path: string; orders: string | null }
+function SokolSet() {
+  const { t, say, fail } = useSova(), [url, setUrl] = useState(""), [key, setKey] = useState(""), [paths, setPaths] = useState<Record<string, string>>({}), [busy, setBusy] = useState(false), [r, setR] = useState<{ url: string; hasKey: boolean; problem: string | null; folders: SokolFolder[] } | null>(null);
+  const load = () => api<NonNullable<typeof r>>("GET", "/settings/sokol").then((x) => { setR(x); setUrl(x.url); setKey(""); setPaths(Object.fromEntries(x.folders.map((f) => [f.name, f.path]))); }).catch(fail);
+  useEffect(() => { void load(); }, []);
+  const save = async (u: string, msg: Key) => { setBusy(true); try { await api("PUT", "/settings/sokol", { url: u, key, folders: paths }); await load(); say(t(msg)); } catch (e) { fail(e); } setBusy(false); };
+  if (!r) return null;   // what is typed must not be replaced by what is still being read
+  return (
+    <form aria-label="SOKOL" onSubmit={(e) => { e.preventDefault(); void save(url, "sokolOk"); }}>
+      <Linked n="SOKOL" on={!!r.url} bad={!!r.problem} />
+      <p>{t("sokolHint")}</p>
+      <label>{t("sokolAddress")}<input value={url} required placeholder="http://streznik:8098" onChange={(e) => setUrl(e.target.value)} /></label>
+      <label>{t("sokolKeyL")}<input type="password" autoComplete="off" value={key} placeholder={r.hasKey ? "••••••••" : ""} onChange={(e) => setKey(e.target.value)} /></label>
+      {r.hasKey && <p className="sm">{t("kosKeySaved")}</p>}
+      {r.problem && <p className="bad">{t(isKey(`e.${r.problem}`) ? `e.${r.problem}` as Key : "e.other", { url: r.url, status: r.problem })}</p>}
+      {r.folders.map((f) => <label key={f.name}>{t("sokolFolderL", { n: f.name })}<input value={paths[f.name] ?? ""} placeholder={f.orders === null ? `/mnt/sova/${f.name}` : ""} onChange={(e) => setPaths({ ...paths, [f.name]: e.target.value })} />
+        <small className="sm">{f.share && `${f.share} · `}{t(f.path ? "sokolAll" : f.orders !== null ? "sokolOrders" : "sokolNone")}</small></label>)}
+      {r.folders.length > 0 && <p className="sm">{t("sokolMore")}</p>}
+      <div className="row"><button className="btn main" disabled={busy}>{t("kosTest")}</button>{r.url && <button type="button" className="lnk bad" onClick={() => void save("", "sokolDisconnected")}>{t("kosDisconnect")}</button>}</div>
+    </form>
+  );
+}
 function GnezdoSet() {
   const { t, say, fail } = useSova(), [url, setUrl] = useState(""), [key, setKey] = useState(""), [busy, setBusy] = useState(false), [r, setR] = useState<{ url: string; hasKey: boolean; problem: string | null; lists: boolean } | null>(null);
   const load = () => api<NonNullable<typeof r>>("GET", "/settings/gnezdo").then((x) => { setR(x); setUrl(x.url); setKey(""); }).catch(fail);
@@ -299,8 +328,8 @@ function GnezdoSet() {
   const save = async (u: string, k: string, msg: Key) => { setBusy(true); try { const x = await api<{ orders: number; of: number }>("PUT", "/settings/gnezdo", { url: u, key: k }); await load(); say(t(msg, { n: x.orders, m: x.of })); } catch (e) { fail(e); } setBusy(false); };
   if (!r) return null;   // what is typed must not be replaced by what is still being read
   return (
-    <form onSubmit={(e) => { e.preventDefault(); void save(url, key, "gnezdoOk"); }}>
-      <h2>{t("gnezdoConnection")}</h2>
+    <form aria-label="GNEZDO" onSubmit={(e) => { e.preventDefault(); void save(url, key, "gnezdoOk"); }}>
+      <Linked n="GNEZDO" on={r.hasKey} bad={!!r.problem} />
       <p>{t("gnezdoHint")}</p><p>{t("gnezdoHint2")}</p>
       <label>{t("gnezdoAddress")}<input value={url} required placeholder="http://streznik:8090" onChange={(e) => setUrl(e.target.value)} /></label>
       <label>{t("kosKeyL")}<input type="password" autoComplete="off" value={key} placeholder={r.hasKey ? "••••••••" : "gz_…"} onChange={(e) => setKey(e.target.value)} /></label>
@@ -318,8 +347,8 @@ function DetelSet() {
   const save = async (u: string, k: string, msg: Key) => { setBusy(true); try { const x = await api<{ parts: number }>("PUT", "/settings/detel", { url: u, key: k }); await load(); say(t(msg, { n: x.parts })); } catch (e) { fail(e); } setBusy(false); };
   if (!r) return null;   // what is typed must not be replaced by what is still being read
   return (
-    <form onSubmit={(e) => { e.preventDefault(); void save(url, key, "detelOk"); }}>
-      <h2>{t("detelConnection")}</h2>
+    <form aria-label="DETEL" onSubmit={(e) => { e.preventDefault(); void save(url, key, "detelOk"); }}>
+      <Linked n="DETEL" on={r.hasKey} bad={!!r.problem} />
       <p>{t("detelHint")}</p>
       <label>{t("detelAddress")}<input value={url} required placeholder="http://streznik:8097" onChange={(e) => setUrl(e.target.value)} /></label>
       <label>{t("kosKeyL")}<input type="password" autoComplete="off" value={key} placeholder={r.hasKey ? "••••••••" : "detel_…"} onChange={(e) => setKey(e.target.value)} /></label>
@@ -330,7 +359,7 @@ function DetelSet() {
   );
 }
 function KosSet() {
-  const { t, say, fail } = useSova(), [url, setUrl] = useState(""), [key, setKey] = useState(""), [has, setHas] = useState(false), [busy, setBusy] = useState(false), [ready, setReady] = useState(false);
+  const { t, s, say, fail } = useSova(), [url, setUrl] = useState(""), [key, setKey] = useState(""), [has, setHas] = useState(false), [busy, setBusy] = useState(false), [ready, setReady] = useState(false);
   const load = () => api<{ url: string; hasKey: boolean }>("GET", "/settings/kos").then((r) => { setUrl(r.url); setHas(r.hasKey); setKey(""); setReady(true); }).catch(fail);
   useEffect(() => { void load(); }, []);
   const save = async (u: string, k: string, msg: Key) => {
@@ -340,12 +369,13 @@ function KosSet() {
   };
   if (!ready) return null;   // what is typed must not be replaced by what is still being read
   return (
-    <form onSubmit={(e) => { e.preventDefault(); void save(url, key, "kosOk"); }}>
-      <h2>{t("kosConnection")}</h2>
+    <form aria-label="KOS" onSubmit={(e) => { e.preventDefault(); void save(url, key, "kosOk"); }}>
+      <Linked n="KOS" on={has} bad={!!s.away.kos} />
       <p>{t("kosHint")}</p>
       <label>{t("kosAddress")}<input value={url} required placeholder="http://streznik:8080" onChange={(e) => setUrl(e.target.value)} /></label>
       <label>{t("kosKeyL")}<input type="password" autoComplete="off" value={key} placeholder={has ? "••••••••" : "kos_…"} onChange={(e) => setKey(e.target.value)} /></label>
       {has && <p className="sm">{t("kosKeySaved")}</p>}
+      {has && s.away.kos && <p className="bad">{t(isKey(`e.${s.away.kos}`) ? `e.${s.away.kos}` as Key : "e.other", { url, status: s.away.kos })}</p>}
       <div className="row"><button className="btn main" disabled={busy}>{t("kosTest")}</button>{has && <button type="button" className="lnk bad" onClick={() => void save("", "", "kosDisconnected")}>{t("kosDisconnect")}</button>}</div>
     </form>
   );

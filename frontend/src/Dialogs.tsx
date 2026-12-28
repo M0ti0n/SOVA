@@ -70,15 +70,17 @@ export function RouteDialog({ items: l, now }: { items: Item[]; now?: string }) 
 interface OrderFiles { folder: boolean; files: { name: string; kind: string; marks: number }[]; of: Record<string, string[]>; /** 3D models by the number of their drawing */ models: Record<string, string[]>; missing: string[]; other: string[] }
 /** The drawing files of an order; of one drawing when its number is given. */
 export function Files({ ord, no }: { ord: number; no?: string }) {
-  const { t, me, view } = useSova(), [r, setR] = useState<OrderFiles | string | null>(null);
+  const { t, s, me, view, seek } = useSova(), [r, setR] = useState<OrderFiles | string | null>(null);
   useEffect(() => { let on = true; api<OrderFiles>("GET", `/orders/${ord}/files`).then((x) => { if (on) setR(x); }).catch((e: unknown) => { if (on) setR(e instanceof ApiError && e.code === "drawingsNotSet" ? (me.role === "admin" ? t("drawingsNotSetAdmin") : "") : errorText(e)); }); return () => { on = false; }; }, [ord, t, me.role]);
   if (r === null) return <p className="sm">{t("readingFiles")}</p>;
   if (typeof r === "string") return r ? <p className="sm">{r}</p> : null;
-  if (!r.folder) return <p className="sm">{t("noFolder")}</p>;
+  // not in the order: perhaps somewhere else on the file server
+  const elsewhere = no !== undefined && s.sokol && <div className="row"><button type="button" className="btn" onClick={() => seek(no)}>{t("seekSokol")}</button></div>;
+  if (!r.folder) return <><p className="sm">{t("noFolder")}</p>{elsewhere}</>;
   const marks = (n: string) => r.files.find((f) => f.name === n)?.marks ?? 0;
   const list = (names: string[], main: boolean) => <div className="row">{names.slice(0, 30).map((n, i) => <button key={n} type="button" className={`btn${main && !i ? " main" : ""}`} onClick={() => view(ord, n)}>{main && !i ? t("openDrawing") + ": " : ""}{n}{marks(n) > 0 && ` · ${t("nMarks", { n: marks(n) })}`}</button>)}</div>;
   const models = (names: string[]) => names.length > 0 && <div className="row">{names.slice(0, 30).map((n) => <button key={n} type="button" className="btn" onClick={() => view(ord, n)}>3D: {n}</button>)}</div>;
-  if (no !== undefined) return <>{r.of[no]?.length ? list(r.of[no], true) : <p className="bad">{t("noFile")}</p>}{models(r.models[no] ?? [])}</>;
+  if (no !== undefined) return <>{r.of[no]?.length ? list(r.of[no], true) : <><p className="bad">{t("noFile")}</p>{elsewhere}</>}{models(r.models[no] ?? [])}</>;
   const loose = r.other.filter(isStep), other = r.other.filter((n) => !isStep(n));
   return <>{r.missing.length > 0 && <p className="bad">{t("filesMissing", { l: r.missing.join(", ") })}</p>}{loose.length > 0 && <><p className="sm">{t("models3d")}</p>{models(loose)}</>}{other.length > 0 && <><p className="sm">{t("filesOther")}</p>{list(other, false)}</>}{!r.missing.length && <p className="good">{t("filesAll")}</p>}</>;
 }

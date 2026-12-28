@@ -1,6 +1,6 @@
 """Shared by the suites that use the screen (layout, workday, novice, tools): a person at SOVA (Person), an open drawing (Sheet), a full floor with everything
 on it (World), and LAYOUT, which measures whether every text and every button is where it belongs."""
-import re, shutil
+import re, shutil, unicodedata
 from playwright.sync_api import sync_playwright, expect, Error, TimeoutError as Late
 from lib import *
 import sample, sample_drawings
@@ -118,6 +118,7 @@ class Person:
     def rail(s, key): s.g.locator("#rail").get_by_role("button", name=re.compile("^" + re.escape(T[key]))).click()
     def menu(s, key): s.g.locator("#top .brand").click(); s.g.get_by_role("menuitem", name=re.compile("^" + re.escape(T[key]))).click()
     def settings(s, key): s.menu("settings"); s.g.locator(f'nav[aria-label="{T["settings"]}"]').get_by_role("button", name=re.compile("^" + re.escape(T[key]))).click()
+    def link(s, app): s.settings("links"); f = s.g.get_by_role("form", name=app, exact=True); f.wait_for(); return f
     def zone(s, name): return s.g.locator("#hall").get_by_role("region", name=name, exact=True)
     def into(s, name): s.zone(name).get_by_role("button", name=name, exact=True).click(); expect(s.g.locator("#zone")).to_be_visible()
     def out(s): s.tab("floor"); [s.g.locator("#zone").count() and s.btn("levelUp").click()]; expect(s.g.locator("#hall")).to_be_visible()
@@ -179,6 +180,32 @@ class Sheet:
     def pick(s, name): s.d.get_by_label(T["file"], exact=True).select_option(name); s.d.locator(".over").wait_for(timeout=30000); s.g.wait_for_timeout(300); s.fit()
 
 # ---- a floor with everything on it -----------------------------------------------------------------------------------------
+class Sokol:
+    """SOKOL's search (docs/SEARCH.md there) as far as SOVA uses it, over real folders. roots: name -> (folder, share); mode: how it misbehaves (an HTTP status, "html", "odd")"""
+    ENDS = {"cad": (".dwg", ".dxf"), "pdf": (".pdf",), "step": (".step", ".stp")}
+    def __init__(s, roots):
+        s.roots, s.asked, s.listing, s.mode, s.key, me = roots, [], False, None, "", s
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def do_POST(self):
+                b = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); me.asked.append((self.path, b)); c, r = (me.mode, {}) if isinstance(me.mode, int) else (401, {}) if me.key and self.headers.get("Authorization") != f"Bearer {me.key}" else (404, {}) if self.path != "/api/search" else (403, {}) if self.headers.get("Origin") else (200, me.answer(b))
+                t = b"<html>hello</html>" if me.mode == "html" else b'{"found": 1, "folders": [], "items": [{"f": 7, "p": 3}]}' if me.mode == "odd" else json.dumps(r).encode()
+                try: self.send_response(c); self.send_header("Content-Length", str(len(t))); self.end_headers(); self.wfile.write(t)
+                except OSError: pass
+            def do_GET(self): me.asked.append((self.path, None)); self.send_response(405); self.send_header("Content-Length", "0"); self.end_headers()
+        s.srv = ThreadingHTTPServer(("127.0.0.1", 0), H); s.url = f"http://127.0.0.1:{s.srv.server_port}"; threading.Thread(target=s.srv.serve_forever, daemon=True).start()
+    def answer(s, b):
+        bare = lambda x: "".join(ch for ch in unicodedata.normalize("NFD", x.lower()) if ch.isalnum()); plain = lambda x: "".join(ch for ch in unicodedata.normalize("NFD", x.lower()) if not unicodedata.combining(ch))
+        words = [a or c for a, c in re.findall(r'"([^"]*)"|(\S+)', b.get("q", ""))]; kind, hide, l = b.get("kind", ""), {"." + x.lstrip(".") for x in b.get("hide", [])}, []
+        for i, (root, _) in enumerate(s.roots.values()):
+            for d, ds, fs in os.walk(root):
+                for n in ds + fs:
+                    full = os.path.join(d, n); p = os.path.relpath(full, root).replace(os.sep, "/"); isdir = n in ds; end = os.path.splitext(n)[1].lower()
+                    if (kind == "folder") != isdir and kind or kind in s.ENDS and end not in s.ENDS[kind] or end in hide and not isdir: continue
+                    if not all(plain(w) in plain(p) or any(ch.isdigit() for ch in w) and bare(w) and bare(w) in bare(p) for w in words): continue
+                    st = os.stat(full); rank = 0 if words and bare("".join(words)) in (bare(n), bare(os.path.splitext(n)[0])) else 1 if all(plain(w) in plain(n) or bare(w) in bare(n) for w in words) else 2
+                    l.append(((rank, not isdir, -st.st_mtime), {"f": i, "p": p, **({"d": True} if isdir else {"s": st.st_size, "t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(st.st_mtime))})}))
+        l.sort(key=lambda x: x[0]); return {"found": len(l), "hidden": 0, "files": 1, "dirs": 1, "change": 1, "listing": s.listing, "ms": 1.0, "folders": [{"name": n, "share": sh} for n, (_, sh) in s.roots.items()], "items": [x for _, x in l[:b.get("limit", 200)]]}
 class Detel:
     """DETEL as far as SOVA knows it: the parts reported as unusable. mode: how it misbehaves (an HTTP status, "html", "slow")."""
     def __init__(s, key="detel_test"):
@@ -231,9 +258,9 @@ def folder():
     sample_drawings.main(DIR); sample_drawings.assembly(os.path.join(RISBE, "Pozicije.dxf"))
     for a, b in (("sestav", "Sestav.step"), ("plate", "1606-10-01 Plošča.stp")): shutil.copy(os.path.join(HERE, "models", a + ".step"), os.path.join(RISBE, b))
 class World:
-    """KOS, GNEZDO, DETEL, the AI helper and the orders folder, all connected; two orders, one of them with very long names; people, storage, warnings, proposals, a part to be cut again"""
+    """KOS, GNEZDO, DETEL, SOKOL, the AI helper and the orders folder, all connected; two orders, one of them with very long names; people, storage, warnings, proposals, a part to be cut again"""
     def __init__(s, long=True, moves=70):
-        s.kos = Kos(); s.a = a = start(s.kos); s.detel = Detel(); s.gnezdo = Gnezdo(); folder(); hopper(s.kos)
+        s.kos = Kos(); s.a = a = start(s.kos); s.detel = Detel(); s.gnezdo = Gnezdo(); s.sokol = Sokol({"skupno": (DIR, "\\\\streznik\\Skupno")}); folder(); hopper(s.kos)
         machine(s.kos, id=2, number="N26-0001", each=7, name="PESKALNI STROJ Z ZELO DOLGIM NAZIVOM ZA PREIZKUS IN ŠE MALO" if long else "PESKALNI STROJ", sklopi=("Ohišje turbin z varovalnim pokrovom in nosilci", "Transporter", "") if long else ("Ohišje", "Transporter"), seed=4)
         if long: s.kos.orders[2]["customer"] = "INDUSTRIJSKO PODJETJE ZA PROIZVODNJO STROJEV IN NAPRAV D.O.O."
         assert a("PUT", "/api/settings/drawings", path=DIR)[0] == 200; s.detel.bad(1, "1606-10-01"); s.detel.bad(2, "1606-20-01", None, orders=["N26-0668", "N26-0661"], n=3); assert a("PUT", "/api/settings/detel", url=s.detel.url, key=s.detel.key)[0] == 200
@@ -249,7 +276,7 @@ class World:
         a.must("zone.stop", id=z["Laser"], stop="fault", note="menjava ležaja in čiščenje leče"); a.must("zone.set", id=z["Laser"], capacity=1)
         sql(f"UPDATE item SET since = now() - interval '9 days' WHERE ord_id = {s.big} AND id % 3 = 0")
         # GNEZDO: one drawing half cut, one with too few pieces, the others of the order not there
-        g = s.gnezdo; g.part("N26-668 HOPPER", "1606-10-01_P1_2kos", 2, sent=2, file="0021_1.CNC", cutting=True); g.part("N26-668 HOPPER", "1606-20-01_P1", 1, nested=1); g.part("N26-0001", "1002-10-02_P1", 1, sent=1, file="S235_10_2811_POPRAVEK_3.CNC"); assert a("PUT", "/api/settings/gnezdo", url=g.url, key=g.key)[0] == 200
+        g = s.gnezdo; g.part("N26-668 HOPPER", "1606-10-01_P1_2kos", 2, sent=2, file="0021_1.CNC", cutting=True); g.part("N26-668 HOPPER", "1606-20-01_P1", 1, nested=1); g.part("N26-0001", "1002-10-02_P1", 1, sent=1, file="S235_10_2811_POPRAVEK_3.CNC"); assert a("PUT", "/api/settings/gnezdo", url=g.url, key=g.key)[0] == 200; assert a("PUT", "/api/settings/sokol", url=s.sokol.url)[0] == 204
         for _ in range(60):
             if any(d["ai"] for i in a.st["items"] for d in i["drawings"]): break
             time.sleep(.25)

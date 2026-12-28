@@ -19,10 +19,10 @@ The app is in Slovenian; the glossary is at the end. What SOVA promises is in [N
 What the computer needs is in [README.md](README.md). Then, from the root of the repository:
 
 ```
-python3 tests/all.py --build --kos ../KOSOVNICE --detel ../DETEL --gnezdo ../gnezdo
+python3 tests/all.py --build --kos ../KOSOVNICE --detel ../DETEL --gnezdo ../gnezdo --sokol ../sokol
 ```
 
-`--kos` and `--detel` are copies of those repositories, `--gnezdo` is GNEZDO's server package, unpacked (`gnezdo-server-linux.tar.gz` of a release); all for the suite `together`. Without them everything else still runs, and that suite says that it was not run:
+`--kos` and `--detel` are copies of those repositories, `--gnezdo` is GNEZDO's server package, unpacked (`gnezdo-server-linux.tar.gz` of a release); all for the suite `together`. `--sokol` is SOKOL for Linux, unpacked (`sokol-linux-x64.tar.gz` of a release), for the suite `sokol`; without it a stand-in answers. Without them everything else still runs, and that suite says that it was not run:
 write this in your report as **not tested**, not as passed. It takes 15 to 30 minutes. The report is `tests/report/index.html`, with pictures.
 
 Each line of the report is one of three things: **✓** passed, **✗** failed, **?** *to judge*. A **?** is no failure: the test saw something that only a person can
@@ -46,7 +46,7 @@ SEED=23 python3 tests/all.py --app /tmp/sova-under-test data robot
 | Unintended use | `novice` | Wrong names, empty and absurd input, pressing twice, wrong order of steps to every zone with every answer, dragging to nowhere, Back, reload, two windows, signed out in the middle, no network, wrong pictures for the camera |
 | Text and buttons in their place | `layout` | About 65 screens and windows in ten sizes, long names, large buttons. See part 6 |
 | Drawing and 3D tools | `tools` `drawing` `model` | Every tool against values that are known, on views 1:5, 1:10 and 2:1, at five zooms, with mouse, finger and pen; saved, read again, seen by others |
-| Other apps | `together` `import` `koschange` `gnezdo` `cover` | The real KOS, GNEZDO and DETEL; then stand-ins that answer nonsense, slowly or not at all |
+| Other apps | `together` `import` `koschange` `gnezdo` `sokol` `cover` | The real KOS, GNEZDO and DETEL; then stand-ins that answer nonsense, slowly or not at all |
 | Is anything left out? | `cover` | Reads all functions from the source and fails when one has no test. For a new function add a test, not an exception |
 | The rest | `rights` `search` `numbers` `robot` `data` `log` `speed` `static` `api` `ui` `touch` `scan` | [README.md](README.md) |
 
@@ -66,7 +66,7 @@ Take a picture at each step and look at it. Work with what you see on the screen
 
 | # | Who | Do | Must happen |
 |---|---|---|---|
-| 1 | Admin | Sign in. Administracija: add Dispečer (SOVA) and Ogled (Samo ogled). Povezava s KOS, Povezava z GNEZDOM, Povezava z DETLOM, Mapa z risbami: what `play.py` printed | Each says that it is connected, with a number |
+| 1 | Admin | Sign in. Administracija: add Dispečer (SOVA) and Ogled (Samo ogled). Povezave (KOS, GNEZDO, DETEL, SOKOL) and Mapa z risbami: what `play.py` printed | Each says that it is connected, with a number |
 | 2 | Dispečer | Ljudje: add three people, drag two to Laser and Varjenje, give the third a vacation until next week | They stand in the zones; the third is grey and is not counted |
 | 3 | Dispečer | + Dodaj naročilo iz KOS: 0668. Priority 5 in the order's … | The order with its sklopi, the star 5, nothing started |
 | 4 | Dispečer | Open both sklopi. Look at the suggested route of each drawing | Plates go to nesting and cutting, bars to the saw, both to both; see the table in NAVODILA, *Koraki dela* |
@@ -173,6 +173,7 @@ A measurement must be the same at every zoom, after the window was turned, after
 | KOS → SOVA | Order, sklopi, drawings inside drawings, pieces × pieces, materials. In KOS change a name, a quantity, a BOM; rename a sklop; delete a drawing; delete the order | only read |
 | KOS away | off, slow, wrong key, key revoked, AI access turned off, another program at that address | go on with what it knows and say what is wrong |
 | DETEL → SOVA | A part reported, corrected, cut again; the same drawing in two orders: SOVA must name both and not guess; a drawing SOVA does not have | only read |
+| SOKOL → SOVA | Find a drawing of an old order by number, name and folder, with and without dashes and č; each kind; open DWG, DXF, PDF, STEP; a file in a folder SOVA does not have; `/sokol-away` in between; a drawing of an order without a file: *Poišči s SOKOLOM* | only ask; only drawings and models may ever be given |
 | DETEL away | off for a minute, key revoked, an older version | keep the last known parts |
 | GNEZDO → SOVA | A project named N26-0879, N26-879, with a machine's name behind it, two projects of one order, N26-0879-2 (another one). Parts P1, P01, P1A + P1B, without a position, ZR. Nested, sent, cut, not cut after all, a job deleted; the same part confirmed or taken back by hand before and after; undo in between | only read: GNEZDO must not change |
 | GNEZDO away | off, a key taken away, an older version (it cannot list its projects: SOVA must not say that parts are missing when it cannot know) | keep what it knew and say what is wrong |

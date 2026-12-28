@@ -17,8 +17,8 @@ with sync_playwright() as p:
     btn = lambda n, q=None, exact=True: (q or g).get_by_role("button", name=n, exact=exact)
     zone = lambda n: g.get_by_role("region", name=n, exact=True); dlg = g.locator("dialog"); left = g.locator("#left"); ok = lambda s: print("ok ", s)
 
-    g.goto(B); btn("Prijava").tap(); btn("SOVA", exact=False).first.tap(); g.get_by_role("menuitem", name="Nastavitve", exact=False).tap(); btn("Povezava s KOS", exact=False).tap()
-    g.get_by_label("Naslov KOS").fill(KOS); g.get_by_label("Ključ").fill(KEY); btn("Preveri in shrani").tap(); expect(g.get_by_text("Povezano.", exact=False)).to_be_visible()
+    g.goto(B); btn("Prijava").tap(); btn("SOVA", exact=False).first.tap(); g.get_by_role("menuitem", name="Nastavitve", exact=False).tap(); btn("Povezave", exact=False).tap(); kf = g.get_by_role("form", name="KOS")
+    kf.get_by_label("Naslov KOS").fill(KOS); kf.get_by_label("Ključ").fill(KEY); kf.get_by_role("button", name="Preveri in shrani").tap(); expect(g.get_by_text("Povezano.", exact=False)).to_be_visible()
     btn("Hala").first.tap(); btn("Ljudje").tap(); g.get_by_placeholder("Ime nove osebe").fill("Laserist"); btn("Dodaj").tap(); expect(btn("Laserist")).to_be_visible()
     finger(mid(btn("Laserist")), mid(zone("Laser")), hold=350); expect(zone("Laser").get_by_role("button", name="Laserist")).to_be_visible(); ok("a person, held and dragged with a finger")
     btn("Naročila").tap(); btn("+ Dodaj naročilo iz KOS").tap(); dlg.get_by_placeholder("Številka, naziv ali kupec").fill("0668"); expect(dlg.locator(".parts li")).to_have_count(1); btn("Dodaj", dlg).tap(); expect(dlg.get_by_text("že v hali")).to_be_visible(); btn("Zapri", dlg).tap()

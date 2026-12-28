@@ -21,7 +21,7 @@ export interface Item { id: number; ordId: number; sklop: string; route: string[
 export interface Ev { id: number; at: string; by: string; act: string; args: Record<string, unknown>; undone: boolean }
 /** An unusable part that waits to be cut again, reported in DETEL; item: the card it belongs to, when the order is here. */
 export interface Bad { id: number; order: string | null; orders: string[]; drawing: string; pos: string; n: number; why: string; machine: string; sheet: string; mat: string; by: string; at: string; item: number | null }
-export interface State { bad: Bad[]; stages: Stage[]; halls: Hall[]; zones: Zone[]; people: Person[]; orders: Order[]; items: Item[]; undo: { act: string; args: Record<string, unknown> } | null; kos: boolean; away: { kos?: string; gnezdo?: string; detel?: string }; today: string }
+export interface State { bad: Bad[]; stages: Stage[]; halls: Hall[]; zones: Zone[]; people: Person[]; orders: Order[]; items: Item[]; undo: { act: string; args: Record<string, unknown> } | null; kos: boolean; sokol: boolean; away: { kos?: string; gnezdo?: string; detel?: string }; today: string }
 export interface Part { id: number; pos: string; kind: string; name: string; size: string; qty: number; done: boolean; by: string | null; at: string | null; gz: PartGz | null }
 /** where a part is in GNEZDO, in pieces; shared: drawings it is counted together with; sheets: programs, or jobs */
 export interface PartGz { status: string; need: number; have: number; nested: number; sent: number; cut: number; shared: string; sheets: string }

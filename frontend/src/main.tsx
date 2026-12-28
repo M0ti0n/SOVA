@@ -14,10 +14,11 @@ import { eventText, finds, groupOf, placeIn, type Place } from "./logic";
 import { moveItems } from "./move";
 import { OrdersPanel, PeoplePanel, WatchPanel } from "./Panels";
 import { Settings, type SetTab } from "./Settings";
+import { SOKOL, SokolPanel, type SokolUi } from "./Sokol";
 import { useDrag } from "./useDrag";
 import { Tree } from "./Tree";
 import { Viewer } from "./Viewer";
-import { isStep } from "./draw/sheet";
+import { isStep, type From } from "./draw/sheet";
 import { diag, flush, startDiag } from "./diag";
 import "./styles.css";
 
@@ -60,12 +61,12 @@ function SignIn({ fresh, done }: { fresh: boolean; done: () => Promise<void> }) 
 export type View = "floor" | "flow" | "tree" | "settings" | number;
 const tabsKey = (u: User) => `sova.tabs.${u.id}`;
 function savedTabs(u: User): FileTab[] {
-  try { return (JSON.parse(read(tabsKey(u), "[]")) as { ord: number; name: string }[]).map((x, i) => ({ id: i + 1, ord: x.ord, name: x.name, seen: false, dirty: 0, closing: 0 })); } catch { return []; }
+  try { return (JSON.parse(read(tabsKey(u), "[]")) as { ord: From; name: string }[]).map((x, i) => ({ id: i + 1, ord: x.ord, name: x.name, seen: false, dirty: 0, closing: 0 })); } catch { return []; }
 }
-type Panel = "orders" | "people" | "watch";
+type Panel = "orders" | "people" | "watch" | "sokol";
 function App(p: { me: User; version: string; theme: string; setTheme: (v: string) => void; reloadUser: () => Promise<void> }) {
   const { me } = p, can = me.role !== "viewer";
-  const [s, setS] = useState<State | null>(null), [lost, setLost] = useState(false), [view, setView] = useState<View>("floor"), [panel, setPanel] = useState<Panel>("orders"), [edit, setEdit] = useState(false);
+  const [s, setS] = useState<State | null>(null), [lost, setLost] = useState(false), [view, setView] = useState<View>("floor"), [panel0, setPanel] = useState<Panel>("orders"), [su, setSu0] = useState<SokolUi>(SOKOL), [edit, setEdit] = useState(false);
   const [sel, select] = useState<number | null>(null), [hot, setHot] = useState<number | null>(null), [toast, setToast] = useState("");
   const [setTab, setSetTab] = useState<SetTab>("personal"), [tabs, setTabs] = useState<FileTab[]>(() => savedTabs(me)), [home, setHome] = useState<"floor" | "flow" | "tree">("floor");
   const [want, setWant] = useState<Place | null>(() => { try { return JSON.parse(read("sova.place", "null")) as Place | null; } catch { return null; } });
@@ -73,7 +74,7 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
   const place = useMemo(() => (s ? placeIn(s, want) : {}), [s, want]);
   const [ord, setOrd0] = useState(() => +read("sova.order", "0")), setOrd = useCallback((id: number) => { setOrd0(id); keep("sova.order", String(id)); }, []);
   const [scan, setScan] = useState(false), endScan = useCallback(() => setScan(false), []);
-  const file = typeof view === "number";
+  const file = typeof view === "number", panel = panel0 === "sokol" && s && !s.sokol ? "orders" : panel0, setSu = useCallback((u: Partial<SokolUi>) => setSu0((x) => ({ ...x, ...u })), []);
   const [dlg, setDlg] = useState<{ n: ReactNode; wide?: boolean } | null>(null), dref = useRef<HTMLDialogElement>(null), th = useRef(0), seq = useRef(0);
 
   useEffect(startDiag, []);
@@ -118,7 +119,7 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
     setTabs((x) => x.filter((y) => y.id !== id));
     if (view === id) go(next?.id ?? home);
   };
-  useEffect(() => { if (s) setTabs((x) => (x.every((y) => s.orders.some((o) => o.id === y.ord)) ? x : x.filter((y) => s.orders.some((o) => o.id === y.ord)))); }, [s]);
+  useEffect(() => { if (!s) return; const there = (y: FileTab) => (typeof y.ord === "string" ? s.sokol : s.orders.some((o) => o.id === y.ord)); setTabs((x) => (x.every(there) ? x : x.filter(there))); }, [s]);
   useEffect(() => { if (file && !tabs.some((x) => x.id === view)) go(home); }, [file, tabs, view, home, go]);
   useEffect(() => {
     if (!can || !tabs.some((x) => x.dirty)) return;
@@ -126,8 +127,8 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
     window.addEventListener("beforeunload", f);
     return () => window.removeEventListener("beforeunload", f);
   }, [tabs, can]);
-  const show = (ord: number, name: string) => {
-    diag("file", `Opened ${name}`, { order: s?.orders.find((o) => o.id === ord)?.number });
+  const show = (ord: From, name: string) => {
+    diag("file", `Opened ${name}`, { order: typeof ord === "string" ? "SOKOL" : s?.orders.find((o) => o.id === ord)?.number });
     const here = tabs.find((x) => x.ord === ord && x.name === name), id = here?.id ?? Math.max(0, ...tabs.map((x) => x.id)) + 1;
     if (!here) setTabs((x) => [...x, { id, ord, name, seen: true, dirty: 0, closing: 0 }]);
     setDlg(null); go(id);
@@ -162,7 +163,7 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
     return () => document.removeEventListener("keydown", k);
   }, [undo, can, dlg, file]);
 
-  const base = s && { t, theme: p.theme, setTheme: p.setTheme, s, me, can, sel, select, act, reload, open, close, ask, say, fail, view: (o: number, f: string) => { setScan(false); show(o, f); }, floor: () => go("floor"), tree: (id: number) => { setOrd(id); go("tree"); } };
+  const base = s && { t, theme: p.theme, setTheme: p.setTheme, s, me, can, sel, select, act, reload, open, close, ask, say, fail, view: (o: From, f: string) => { setScan(false); show(o, f); }, seek: (q: string) => { setSu({ q, kind: "" }); setPanel("sokol"); setDlg(null); setScan(false); if (typeof view === "number" || view === "settings") go(home); scrollTo(0, 0); }, floor: () => go("floor"), tree: (id: number) => { setOrd(id); go("tree"); } };
   const move: Ctx["move"] = (ids, z) => { if (base) void moveItems(base, ids, z, (l, to) => open(<PlaceDialog ids={l} z={to} to />)); };
   useDrag(can && view === "floor" && !edit && !dlg && !file && !scan, (d, to) => {
     if (!s) return;
@@ -207,8 +208,8 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
         {lost && <p className="band">{t("offline")}</p>}
         {view === "settings" ? <Settings version={p.version} reload={reloadUser} tab={setTab} setTab={setSetTab} /> : !file && (
           <div id="body">
-            <nav id="rail" aria-label={t("orders")}>{(["orders", "people", "watch"] as const).map((k) => <button key={k} aria-pressed={panel === k} onClick={() => setPanel(k)}><Icon n={k} />{t(k)}{k === "watch" && reds > 0 && <b>{reds}</b>}</button>)}</nav>
-            <aside id="left" className="side" data-list="">{panel === "orders" ? <OrdersPanel /> : panel === "people" ? <PeoplePanel /> : <WatchPanel list={F} show={(f) => { go("floor"); select(f.item ?? null); const z = s.zones.find((x) => x.id === f.zone); if (z && place.hall) goTo({ hall: z.hallId }); setHot(f.zone ?? null); setTimeout(() => setHot(null), 2500); if (f.drawing) open(<DrawingDialog id={f.drawing} />, true); }} />}</aside>
+            <nav id="rail" aria-label={t("orders")}>{(["orders", "people", "watch"] as const).map((k) => <button key={k} aria-pressed={panel === k} onClick={() => setPanel(k)}><Icon n={k} />{t(k)}{k === "watch" && reds > 0 && <b>{reds}</b>}</button>)}{s.sokol && <button aria-pressed={panel === "sokol"} onClick={() => setPanel("sokol")}><img src="/sokol.png" alt="" />SOKOL</button>}</nav>
+            <aside id="left" className="side" data-list="">{panel === "orders" ? <OrdersPanel /> : panel === "people" ? <PeoplePanel /> : panel === "sokol" ? <SokolPanel ui={su} set={setSu} /> : <WatchPanel list={F} show={(f) => { go("floor"); select(f.item ?? null); const z = s.zones.find((x) => x.id === f.zone); if (z && place.hall) goTo({ hall: z.hallId }); setHot(f.zone ?? null); setTimeout(() => setHot(null), 2500); if (f.drawing) open(<DrawingDialog id={f.drawing} />, true); }} />}</aside>
             <main id="main" className={view === "floor" ? "fl" : undefined}>{view === "floor" ? <Floor edit={edit && can} hot={hot} /> : view === "tree" ? <Tree ord={ord} setOrd={setOrd} /> : <Flow />}</main>
             {card && <aside id="det" className="side"><Detail key={`${card.ordId}|${card.sklop}|${card.zoneId}`} g={card} /></aside>}
           </div>)}

@@ -10,7 +10,7 @@ Each suite gets a SOVA of its own, on a free port, with an empty database that i
 run on a computer where SOVA is installed. Needs PostgreSQL on this computer, Python 3 with playwright (and ezdxf for the drawings) and Chrome.
   --app DIR    the program to test (default: /opt/sova/program, or what --build made)
   --build      builds it first from this folder (needs .NET 10 and Node)
-  --kos DIR    a copy of the KOSOVNICE repository, --detel DIR: one of DETEL, --gnezdo DIR: GNEZDO's server package, unpacked; all for the suite "together". Without them it says what was not run.
+  --kos DIR    a copy of the KOSOVNICE repository, --detel DIR: one of DETEL, --gnezdo DIR: GNEZDO's server package, unpacked; all for the suite "together". --sokol DIR: SOKOL for Linux, unpacked, for "sokol". Without them it says what was not run.
                DETEL is built with --build (or give a built one in DETEL_APP)
   --jobs N     how many suites at once (default 2)
 The report: tests/report/index.html, with pictures."""
@@ -22,6 +22,7 @@ SUITES = [
     ("import", "import_test.py", "Orders and BOMs from KOS: odd, broken, changed, huge, missing", 600),
     ("koschange", "koschange_test.py", "The note at an order that was changed in KOS", 300),
     ("gnezdo", "gnezdo_test.py", "Nested and cut in GNEZDO: matched, confirmed, taken back, undone, lost drawings", 600),
+    ("sokol", "sokol_test.py", "Search over the whole file server; the page Povezave (--sokol DIR: the real one)", 600),
     ("data", "data_test.py", "Random work with checks after each step, undo, many people at once", 1500),
     ("rights", "rights_test.py", "Every call of the server: who may, and what it does with nonsense", 600),
     ("search", "search_test.py", "Every search, compared with an independent calculation", 600),
@@ -109,8 +110,8 @@ def report(runs, version, t):
 <h1>SOVA {e(version)} <small>test report, {time.strftime("%Y-%m-%d %H:%M")}, {t / 60:.0f} min</small></h1><p class="sum {"b" if bad else "g"}">{f"{bad} of {n} checks failed" if bad else f"All {n} checks passed"}</p>
 {"".join(f'<details {"open" if r.bad else ""}><summary><b>{r.name}</b> {e(r.about)}<span class="{"b" if r.bad else "g"}">{f"{len(r.bad)} failed of " if r.bad else ""}{len(r.checks)}{f" · {len(r.notes)} to judge" if r.notes else ""} · {r.t:.0f} s</span></summary><table>{rows(r)}</table>{pics(r)}{f"<details><summary>Log of the server</summary><pre>{e(r.log[-6000:])}</pre></details>" if r.bad else ""}</details>' for r in runs)}</html>""")
 def main():
-    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument("suites", nargs="*"); a.add_argument("--app"); a.add_argument("--build", action="store_true"); a.add_argument("--jobs", type=int, default=2); a.add_argument("--long", action="store_true"); a.add_argument("--list", action="store_true"); a.add_argument("--kos"); a.add_argument("--detel"); a.add_argument("--gnezdo"); a = a.parse_args()
-    for n, v in (("KOS_DIR", a.kos), ("DETEL_DIR", a.detel), ("GNEZDO_DIR", a.gnezdo)):
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument("suites", nargs="*"); a.add_argument("--app"); a.add_argument("--build", action="store_true"); a.add_argument("--jobs", type=int, default=2); a.add_argument("--long", action="store_true"); a.add_argument("--list", action="store_true"); a.add_argument("--kos"); a.add_argument("--detel"); a.add_argument("--gnezdo"); a.add_argument("--sokol"); a = a.parse_args()
+    for n, v in (("KOS_DIR", a.kos), ("DETEL_DIR", a.detel), ("GNEZDO_DIR", a.gnezdo), ("SOKOL_DIR", a.sokol)):
         if v: os.environ[n] = os.path.abspath(v)
     if a.list: return print("\n".join(f"{n:9} {w}" for n, _, w, _ in SUITES))
     if bad := [x for x in a.suites if x not in [s[0] for s in SUITES]]: raise SystemExit(f"No such suite: {', '.join(bad)} (see --list)")

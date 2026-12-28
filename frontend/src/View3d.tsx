@@ -3,7 +3,7 @@ import { api, ApiError } from "./api";
 import { errorText, useSova } from "./ctx";
 import { kindOf } from "./device";
 import { diag } from "./diag";
-import { fileUrl, isStep, type FileInfo } from "./draw/sheet";
+import { fileUrl, foundInfo, isStep, type FileInfo, type From } from "./draw/sheet";
 import type { Key } from "./i18n";
 import { at, dirOf, HOME, type B3, type E3, type Mat } from "./step/bodies";
 import { delta, refPoint, relate, type MPick, type Val } from "./step/measure3d";
@@ -39,7 +39,7 @@ const corners = (lo: V3, hi: V3): V3[] => Array.from({ length: 8 }, (_, i) => [0
 // ---- reading a file, beside the page; a file that was changed on the server is read again ----
 interface Model { bodies: B3[]; failed: string[] }
 const had = new Map<string, Model>();
-async function modelOf(ord: number, f: FileInfo, stop: AbortSignal): Promise<Model> {
+async function modelOf(ord: From, f: FileInfo, stop: AbortSignal): Promise<Model> {
   const key = `${ord}|${f.name}|${f.size}|${f.at}`, old = had.get(key);
   if (old) return old;
   const r = await fetch(fileUrl(ord, f.name), { signal: stop }).catch((e: unknown) => { throw stop.aborted ? e : new ApiError(0, "network"); });
@@ -77,7 +77,7 @@ const ownOf = (l: [number, number, number][], i: number, e: E3) => (piece: numbe
 const LIGHT: V3 = [-0.29, -0.48, -0.83];
 
 /** A 3D model (STEP) of an order: turned, zoomed, measured, taken apart. Read and drawn in the browser as in GNEZDO's 3D Extractor. */
-export function View3d({ ord, name, on, busy, closing, close, named }: { ord: number; name: string; on: boolean; busy: boolean; closing: number; close: () => void; named: (file: string) => void }) {
+export function View3d({ ord, name, on, busy, closing, close, named }: { ord: From; name: string; on: boolean; busy: boolean; closing: number; close: () => void; named: (file: string) => void }) {
   const { t, ask, view: openFile, s: state } = useSova(), o = state.orders.find((x) => x.id === ord);
   const [files, setFiles] = useState<FileInfo[]>([]), [of, setOf] = useState<Record<string, string[]>>({}), [model, setModel] = useState<Model | null>(null), [bad, setBad] = useState("");
   const [only, setOnly] = useState<number | null>(null), [sel, setSel] = useState<number | null>(null), [apart, setApart] = useState(false), [tool, setTool] = useState<Tool>("spin"), [picks, setPicks] = useState<Picked[]>([]), [hover, setHover] = useState<Picked | null>(null);
@@ -86,7 +86,7 @@ export function View3d({ ord, name, on, busy, closing, close, named }: { ord: nu
   const info = files.find((f) => f.name === name), W = size.w, H = size.h;
 
   // ---- the file ----
-  useEffect(() => { if (on) api<{ files: FileInfo[]; of: Record<string, string[]> }>("GET", `/orders/${ord}/files`).then((r) => { setFiles(r.files); setOf(r.of); if (!r.files.some((f) => f.name === name)) setBad(t("e.fileGone")); }).catch((e: unknown) => setBad(errorText(e))); }, [ord, on, name]);   // eslint-disable-line
+  useEffect(() => { if (on) (typeof ord === "string" ? foundInfo(ord, name).then((f) => ({ files: [f], of: {} as Record<string, string[]> })) : api<{ files: FileInfo[]; of: Record<string, string[]> }>("GET", `/orders/${ord}/files`)).then((r) => { setFiles(r.files); setOf(r.of); if (!r.files.some((f) => f.name === name)) setBad(t("e.fileGone")); }).catch((e: unknown) => setBad(errorText(e))); }, [ord, on, name]);   // eslint-disable-line
   useEffect(() => {
     setModel(null); setOnly(null); setSel(null); setApart(false); setPicks([]); setHover(null); setTool("spin"); setCam(ISO);
     if (!info) return;
@@ -328,8 +328,8 @@ export function View3d({ ord, name, on, busy, closing, close, named }: { ord: nu
   return (
     <section className={`view d3${sc?.whole ? " asm" : ""}${tool === "meas" ? " meas" : ""}`} hidden={!on} aria-label={name}>
       <header>
-        <b>{o?.number}</b>
-        <select aria-label={t("file")} value={name} onChange={(e) => named(e.target.value)}>{!info && <option>{name}</option>}{files.map((f) => <option key={f.name}>{f.name}</option>)}</select>
+        <b>{typeof ord === "string" ? "SOKOL" : o?.number}</b>
+        {typeof ord === "string" ? <span className="sc fnm" title={name}>{name.split("/").reverse().join(" · ")}</span> : <select aria-label={t("file")} value={name} onChange={(e) => named(e.target.value)}>{!info && <option>{name}</option>}{files.map((f) => <option key={f.name}>{f.name}</option>)}</select>}
         {sc && <span className="sc">{sc.whole ? t("3.pieces", { n: pieces, k: groups.length }) : `${[0, 1, 2].map((i) => f2(Math.round((sc.hi[i] - sc.lo[i]) * 10) / 10)).join(" × ")} mm`}</span>}
         <span className="sp" />
         <button disabled={!sc} onClick={() => zoom([W / 2, H / 2], 1 / 1.4)} aria-label={t("zoomOut")}>−</button><button disabled={!sc} onClick={() => zoom([W / 2, H / 2], 1.4)} aria-label={t("zoomIn")}>+</button><button disabled={!sc} onClick={() => setCam(fit)}>{t("3.fit")}</button>

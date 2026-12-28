@@ -30,8 +30,12 @@ export interface FileInfo { name: string; kind: "cad" | "pdf" | "image" | "step"
 /** a 3D model: opened in View3d */
 export const isStep = (name: string) => /\.(step|stp)$/i.test(name);
 
-const at = (ord: number, what: string, name: string) => `/orders/${ord}/${what}?name=${encodeURIComponent(name)}`;
-export const fileUrl = (ord: number, name: string, save = false) => "/api" + at(ord, "file", name) + (save ? "&save" : "");
+/** Where a file is from: the order (its number in the database), or a folder of SOKOL. */
+export type From = number | string;
+const at = (ord: From, what: string, name: string) => (typeof ord === "string" ? `/sokol/${what}?f=${encodeURIComponent(ord)}&p=${encodeURIComponent(name)}` : `/orders/${ord}/${what}?name=${encodeURIComponent(name)}`);
+/** What is known of a file SOKOL found: it has no list of files beside it as an order has. */
+export const foundInfo = (ord: string, name: string) => api<FileInfo>("GET", at(ord, "info", name));
+export const fileUrl = (ord: From, name: string, save = false) => "/api" + at(ord, "file", name) + (save ? "&save" : "");
 
 const picture = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error("picture")); i.src = src; });
 const paintPicture = (img: HTMLImageElement, w: number, h: number): Sheet["paint"] => (c, v) => {
@@ -44,7 +48,7 @@ const paintPicture = (img: HTMLImageElement, w: number, h: number): Sheet["paint
 type Raw = [string, ...number[]];
 interface RawSheet { name: string; w: number; h: number; scale: number | null; sure?: boolean; views: [number, number, number, number, number | null, number?][]; ents: Raw[]; svg: string; tips?: [number, number, number, number][]; texts?: [string, number, number, number, number, Text["kind"]][]; areas?: Box[] }
 
-export async function loadSheets(ord: number, f: FileInfo): Promise<{ sheets: Sheet[]; close: () => void } | { error: string }> {
+export async function loadSheets(ord: From, f: FileInfo): Promise<{ sheets: Sheet[]; close: () => void } | { error: string }> {
   if (f.kind === "pdf") return (await import("./pdf")).loadPdf(fileUrl(ord, f.name));
   if (f.kind === "image") {
     const img = await picture(fileUrl(ord, f.name)), k = 420 / Math.max(img.naturalWidth, img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;

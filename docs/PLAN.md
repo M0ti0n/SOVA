@@ -253,6 +253,18 @@ blueprints. Most are only printed here, not made here. So nothing may depend on 
   shows them among the warnings, red, one for each drawing. They are closed in DETEL, when the part is cut again.
 - With GNEZDO connected, an unusable piece does not count as cut, so its part is open again until it is recut. A part confirmed by a person stays.
 
+## Search over the file server with SOKOL (decided)
+
+- SOKOL knows the names of all files on the file server. SOVA asks it (`POST /api/search`, SOKOL's `docs/SEARCH.md`) and opens what was found from a folder of its own server. The
+  other way SOKOL offers, sending SOVA the whole list (`docs/PROTOCOL.md` there), is not used: one address is all there is to set up, and DETEL does it the same way.
+- SOKOL is being rewritten as a server app like the others. SOVA needs only `POST /api/search` as in `docs/SEARCH.md` of 0.3.0; a key is sent as `Authorization: Bearer …` when an
+  admin wrote one, and `401` or `403` is said as "wants a key".
+- `Sokol.cs` and `Sokol.tsx` follow those of DETEL; a fix in one belongs in the other. Different here: STEP models too, and a tab instead of the press brake's canvas.
+- Only DWG, DXF, PDF, STEP. A path is checked part by part, links are not followed, and what is not in the orders folder needs a folder an admin connected.
+- The orders folder is found in SOKOL's list by the names of its newest folders. Two places that fit equally well (a copy) are not guessed between.
+- A found file belongs to no order, so marks on it are not saved.
+- All connections are on one settings page, *Povezave* (the owner's decision), as in DETEL.
+
 ## Ideas, not decided
 
 - **Report a problem** on a sklop, drawing or part: what is wrong, a photo, send back for rework.

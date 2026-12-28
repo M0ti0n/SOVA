@@ -3,14 +3,17 @@
 # /mnt/narocila, and tells SOVA. It is the same place KOS (KOSOVNICE) uses for printing drawings: one connection for both,
 # and when KOS has it already, SOVA uses that one.
 #
-# Run:  sudo bash drawings-folder.sh      (asks; safe to run again, e.g. after a password change)
+# Run:  sudo bash drawings-folder.sh          (asks; safe to run again, e.g. after a password change)
+#       sudo bash drawings-folder.sh skupno   another folder, whose files SOKOL finds -> /mnt/sova/skupno (any name)
 # Needs a user of that server who may READ the folder; best one of its own, not an administrator.
 #
 # For scripts: SOVA_SHARE='\\server\share\folder' SOVA_SMB_USER=... SOVA_SMB_PASSWORD=...
 set -euo pipefail
 
-MP=/mnt/narocila
-CRED=/etc/sova-risbe
+NAME=${1:-}
+[ -z "$NAME" ] || [[ "$NAME" =~ ^[a-z0-9-]{1,30}$ ]] || { echo "Ime naj bo iz malih črk brez šumnikov, številk in vezaja, npr. skupno."; exit 1; }
+MP=/mnt/narocila; CRED=/etc/sova-risbe
+if [ -n "$NAME" ]; then MP=/mnt/sova/$NAME; CRED=/etc/sova-mapa-$NAME; fi
 
 if [ "$(id -u)" -ne 0 ]; then echo "Zaženi s sudo:  sudo bash $0"; exit 1; fi
 if ! id sova >/dev/null 2>&1; then echo "SOVA ni nameščena (glej install.sh)."; exit 1; fi
@@ -22,6 +25,9 @@ T=$(mktemp -d); trap 'umount "$T/m" 2>/dev/null || true; rm -rf "$T"' EXIT; mkdi
 filled() { [ -n "$(timeout 60 "$@" ls $MP 2>/dev/null | head -1)" ]; }
 # what is in the folder, as SOVA sees it; exit 1: nothing that looks like an order
 look() {
+  if [ -n "$NAME" ]; then
+    N=$(runuser -u sova -- timeout 90 ls "$1" 2>/dev/null | wc -l); echo "  v mapi je: $N"; [ "$N" -gt 0 ]; return
+  fi
   runuser -u sova -- timeout 90 python3 - "$1" <<'PY'
 import os, re, sys
 def dirs(p):
@@ -41,9 +47,10 @@ PY
 }
 use_it() {
   step "SOVA"
-  runuser -u postgres -- psql -q -v ON_ERROR_STOP=1 sova -c "INSERT INTO setting (key, value) VALUES ('drawings.root', '$MP') ON CONFLICT (key) DO UPDATE SET value = '$MP'"
+  [ -n "$NAME" ] || runuser -u postgres -- psql -q -v ON_ERROR_STOP=1 sova -c "INSERT INTO setting (key, value) VALUES ('drawings.root', '$MP') ON CONFLICT (key) DO UPDATE SET value = '$MP'"
   # the service lives in a view of the disk of its own: make sure that it sees the folder too
   if ! filled nsenter -t "$(systemctl show -p MainPID --value sova)" -m runuser -u sova --; then systemctl restart sova; fi
+  if [ -n "$NAME" ]; then echo "DELUJE. V SOVI odpri  Nastavitve -> Povezave -> SOKOL  in pri tej mapi vpiši:  $MP"; return; fi
   echo "DELUJE. SOVA bere risbe iz $MP (Nastavitve -> Mapa z risbami)."
   echo "Za KOSOVNICE je mapa ista: Nastavitve -> Tiskanje -> Risbe naročila -> Mapa z naročili = $MP"
 }
@@ -64,7 +71,8 @@ echo "v redu"
 step "2/4 Kje so risbe"
 SHARE=${SOVA_SHARE:-}; WUSER=${SOVA_SMB_USER:-}; WPW=${SOVA_SMB_PASSWORD:-}
 if [ -z "$SHARE" ]; then
-  echo "Mapa, v kateri so mape naročil, kot jo vidiš v Windows. Črka diska (npr. P:) ne zadošča; pravo pot"
+  [ -z "$NAME" ] || echo "To je mapa, ki jo pregleduje SOKOL: njeno pot vidiš v SOVI pod Nastavitve -> Povezave -> SOKOL."
+  echo "Mapa$([ -n "$NAME" ] || echo ", v kateri so mape naročil"), kot jo vidiš v Windows. Črka diska (npr. P:) ne zadošča; pravo pot"
   echo "pokaže ukaz  net use  v PowerShellu."
   read -rp "Pot, npr. \\\\streznik\\narocila : " SHARE
 fi

@@ -47,7 +47,7 @@ public static class State
           'bad', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'order', b.order_no, 'orders', b.orders, 'drawing', b.drawing, 'pos', b.pos, 'n', b.n, 'why', b.why, 'machine', b.machine, 'sheet', b.sheet,
                       'mat', b.mat, 'by', b.by_name, 'at', b.at, 'item', (SELECT min(d.item_id) FROM drawing d JOIN item i ON i.id = d.item_id JOIN ord o ON o.id = i.ord_id AND NOT o.archived
                         WHERE order_key(o.number) = order_key(b.order_no) AND {{Same("d.no")}} = {{Same("b.drawing")}})) ORDER BY b.at DESC, b.id DESC), '[]') FROM bad_part b),
-          'kos', EXISTS (SELECT 1 FROM setting WHERE key = 'kos.url'),
+          'kos', EXISTS (SELECT 1 FROM setting WHERE key = 'kos.url'), 'sokol', EXISTS (SELECT 1 FROM setting WHERE key = 'sokol.url'),
           'away', $2::jsonb, 'today', current_date)::text
         """;
 

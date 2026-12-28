@@ -23,19 +23,37 @@ Na koncu se izpiše naslov, na primer `http://192.168.1.10:8095`.
 2. Takoj nastavi geslo: meni SOVA → *Nastavitve* → *Osebno*. Do takrat se lahko kot Admin prijavi vsak v omrežju.
 3. Meni SOVA → *Administracija*: dodaj ljudi. Samo oni se lahko prijavijo.
 
-## 3. Povezava s KOS
+## 3. Povezave
+
+Vse so v SOVI na eni strani: *Nastavitve → Povezave*. SOVA iz drugih programov samo bere.
+
+**KOS**
 
 1. V KOS odpri *Administracija → AI dostop (MCP)*, ga vklopi in naredi ključ z imenom SOVA.
-2. V SOVI odpri *Nastavitve → Povezava s KOS*, vpiši naslov, na katerem KOS odpiraš v brskalniku (na primer
-   `http://192.168.1.11:8080`), in ključ ter klikni *Preveri in shrani*. Naslov s `https` dela po koraku 5.
+2. V SOVI pri KOS vpiši naslov, na katerem KOS odpiraš v brskalniku (na primer `http://192.168.1.11:8080`), in ključ ter klikni *Preveri in shrani*.
+   Naslov s `https` dela po koraku 5.
 
-SOVA iz KOS samo bere.
+**GNEZDO** (neobvezno): SOVA izve, kateri deli so v gnezdih, poslani na stroj in izrezani, ter izrezane potrdi sama. Ključ narediš v GNEZDU pod *Settings →
+Administration → Status API keys*. Projekti v GNEZDU se morajo začeti s številko naročila.
 
-**GNEZDO** (neobvezno): SOVA izve, kateri deli so v gnezdih, poslani na stroj in izrezani, ter izrezane potrdi sama. V GNEZDU naredi ključ pod *Settings →
-Administration → Status API keys*, v SOVI pa ga vpiši pod *Nastavitve → Povezava z GNEZDOM*. Projekti v GNEZDU se morajo začeti s številko naročila.
+**DETEL** (neobvezno): slabi kosi, ki jih operaterji prijavijo ob strojih, se pokažejo med opozorili. Ključ narediš v DETLU pod *Nastavitve → Povezave →
+Dostop za SOVO in AI*.
 
-**DETEL** (neobvezno): slabi kosi, ki jih operaterji prijavijo ob strojih, se pokažejo med opozorili. V DETLU naredi ključ pod *Nastavitve → Povezave →
-Dostop za SOVO in AI*, v SOVI pa ga vpiši pod *Nastavitve → Povezava z DETLOM*.
+**SOKOL** (neobvezno): iskanje risb po vsem strežniku z datotekami. SOKOL 0.3 ključa ne potrebuje; vpiši samo naslov, na primer `http://192.168.1.10:8098`. Iskanje mora biti v
+njegovi namestitvi vklopljeno. Lahko je na drugem strežniku, tudi na Windows.
+
+* Risbe iz mape z naročili (korak 4) se odprejo takoj. Da se odprejo tudi druge, na strežniku SOVE priklopi še mapo, ki jo pregleduje SOKOL. Ime (tu `skupno`) si izbereš
+  sam:
+
+```
+sudo bash /opt/sova/drawings-folder.sh skupno
+```
+
+* Vpiši pot do mape v skupni rabi (piše v SOVI pri SOKOLU) in uporabnika, ki jo sme brati. Povezava je samo za branje.
+* Pot, ki jo skripta izpiše, na primer `/mnt/sova/skupno`, vpiši v SOVI pri SOKOLU v polje te mape in shrani. Če je ista mapa na tem strežniku že povezana za
+  DETEL (`/mnt/detel/…`), vpiši kar tisto pot.
+* Kar se odpre tu, lahko vidi vsak, ki se sme prijaviti v SOVO. Pokaže samo DWG, DXF, PDF in STEP; če so med PDF tudi dokumenti, ki jih drugi ne smejo videti, daj
+  uporabniku za to mapo pravico samo do map z risbami.
 
 ## 4. Risbe
 

@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { Place } from "./logic";
+import type { From } from "./draw/sheet";
 import { ApiError, type State, type User, type Zone } from "./api";
 import { diagError } from "./diag";
 import { isKey, t, type T } from "./i18n";
@@ -15,8 +16,10 @@ export interface Ctx {
   open: (n: ReactNode, wide?: boolean) => void; close: () => void;
   ask: (title: string, text: string, choices: Choice[]) => void;
   say: (text: string) => void; fail: (e: unknown) => void;
-  /** opens a drawing file of an order in a tab of its own */
-  view: (ord: number, file: string) => void;
+  /** opens a drawing file of an order, or one that SOKOL found, in a tab of its own */
+  view: (ord: From, file: string) => void;
+  /** looks for something with SOKOL */
+  seek: (q: string) => void;
   /** shows the floor */
   floor: () => void;
   /** shows an order as a tree */

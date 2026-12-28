@@ -128,7 +128,7 @@ public sealed partial class Drawings(NpgsqlDataSource ds, IConfiguration cfg, IL
     }
 
     /// <summary>The prepared drawing (sheets, lines, scales) as a file; made once for each version of the drawing.</summary>
-    private async Task<string> Prepared(string path, DrawingFile f, CancellationToken ct)
+    internal async Task<string> Prepared(string path, DrawingFile f, CancellationToken ct)
     {
         Directory.CreateDirectory(_cache);
         var key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"4|{Program.Version}|{path}|{f.Size}|{f.At.Ticks}")))[..32];
@@ -178,6 +178,14 @@ public sealed partial class Drawings(NpgsqlDataSource ds, IConfiguration cfg, IL
         return new { dxf = false, dwg = false };
     }
 
+    /// <summary>A drawing or a model as it is; what a browser cannot show, and with ?save everything, is downloaded.</summary>
+    internal static IResult Send(HttpContext x, string path, DrawingFile f)
+    {
+        var type = Path.GetExtension(path).ToLowerInvariant() switch { ".pdf" => "application/pdf", ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".step" or ".stp" => "model/step", _ => "application/octet-stream" };
+        x.Response.Headers.CacheControl = "private, no-cache";
+        return Results.File(path, type, x.Request.Query.ContainsKey("save") || type == "application/octet-stream" ? Path.GetFileName(path) : null, f.At, enableRangeProcessing: true);
+    }
+
     public static void MapDrawings(WebApplication app)
     {
         var admin = app.MapGroup("/api/settings/drawings").AddEndpointFilter(async (f, next) => f.HttpContext.IsAdmin() ? await next(f) : throw new Refused("adminOnly", null, 403));
@@ -220,9 +228,7 @@ public sealed partial class Drawings(NpgsqlDataSource ds, IConfiguration cfg, IL
         app.MapGet("/api/orders/{id:long}/file", async (long id, string? name, Drawings d, HttpContext x, CancellationToken ct) =>
         {
             var (path, f) = await d.Open(id, name, ct);
-            var type = Path.GetExtension(path).ToLowerInvariant() switch { ".pdf" => "application/pdf", ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".step" or ".stp" => "model/step", _ => "application/octet-stream" };
-            x.Response.Headers.CacheControl = "private, no-cache";
-            return Results.File(path, type, x.Request.Query.ContainsKey("save") || type == "application/octet-stream" ? Path.GetFileName(path) : null, f.At, enableRangeProcessing: true);
+            return Send(x, path, f);
         });
         app.MapGet("/api/orders/{id:long}/sheets", async (long id, string? name, Drawings d, CancellationToken ct) =>
         {

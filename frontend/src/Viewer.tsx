@@ -6,7 +6,7 @@ import { diag } from "./diag";
 import { add, clipLine, dist, findSnap, foot, mul, orthoSnap, pickEntity, sub, unit, on as onRound, axisAt, type Aid, type Pick, type Pt, type SnapKind } from "./draw/geo";
 import { around, areaAt, find as findSpots, frameOf, positions, spots, type Spot } from "./draw/find";
 import { across, labelAt, markDist, measure, moveLabel, pickPoint, plain, anchor, scaleAt, scaleText, valueText, viewAt, type Mark, type MarkData, type Tool } from "./draw/marks";
-import { fileUrl, isStep, loadSheets, nearby, type Box, type FileInfo, type Sheet, type View } from "./draw/sheet";
+import { fileUrl, foundInfo, isStep, loadSheets, nearby, type Box, type FileInfo, type From, type Sheet, type View } from "./draw/sheet";
 import type { Key } from "./i18n";
 import { when } from "./logic";
 
@@ -44,8 +44,10 @@ const ICON: Record<Tool, ReactNode> = {
 const TOOLS: Tool[] = ["hand", "dim", "lin", "round", "arc", "ang", "aid", "note", "scale", "del"];
 
 /** One open drawing. It stays as it is while another tab is shown (`on` false), with what is drawn and not saved yet. */
-export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: { ord: number; first: string; on: boolean; busy: boolean; closing: number; close: () => void; named: (file: string) => void; dirty: (n: number) => void }) {
-  const { t, can, s: state } = useSova(), o = state.orders.find((x) => x.id === ord);
+export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: { ord: From; first: string; on: boolean; busy: boolean; closing: number; close: () => void; named: (file: string) => void; dirty: (n: number) => void }) {
+  const { t, can: can0, s: state } = useSova(), o = state.orders.find((x) => x.id === ord);
+  // found by SOKOL: it belongs to no order, so what is measured on it cannot be saved
+  const found = typeof ord === "string", can = can0 && !found;
   const [files, setFiles] = useState<FileInfo[]>([]), [name, setName] = useState(first), [sheets, setSheets] = useState<Sheet[] | null>(null), [bad, setBad] = useState(""), [page, setPage] = useState(0);
   const [saved, setSaved] = useState<Mark[]>([]), [own, setOwn] = useState<Mark[]>([]), [sel, setSel] = useState<number | null>(null);
   const [tool, setTool] = useState<Tool>("hand"), [picks, setPicks] = useState<Hit[]>([]), [hit, setHit] = useState<Hit | null>(null), [lens, setLens] = useState<Pt | null>(null);
@@ -80,8 +82,8 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
   const showArea = (i: number | null) => { setHits([]); setArea(i); if (i === null) fit(); else look(around(sheet!, sheet!.areas[i])); };
 
   // ---- the file ----
-  useEffect(() => { api<{ files: FileInfo[] }>("GET", `/orders/${ord}/files`).then((r) => setFiles(r.files)).catch((e: unknown) => setBad(errorText(e))); }, [ord]);
-  const readMarks = useCallback(() => api<Mark[]>("GET", `/orders/${ord}/marks?name=${encodeURIComponent(name)}`).then(setSaved).catch((e: unknown) => setMsg(errorText(e))), [ord, name]);
+  useEffect(() => { (typeof ord === "string" ? foundInfo(ord, first).then((f) => ({ files: [f] })) : api<{ files: FileInfo[] }>("GET", `/orders/${ord}/files`)).then((r) => setFiles(r.files)).catch((e: unknown) => setBad(errorText(e))); }, [ord]);
+  const readMarks = useCallback(() => typeof ord === "string" ? Promise.resolve() : api<Mark[]>("GET", `/orders/${ord}/marks?name=${encodeURIComponent(name)}`).then(setSaved).catch((e: unknown) => setMsg(errorText(e))), [ord, name]);
   const kind = info?.kind;
   useEffect(() => {
     if (!info) return;
@@ -391,7 +393,7 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
     return () => window.removeEventListener("keydown", onKey);
   });
   const told = useRef({ named, dirty }); told.current = { named, dirty };
-  useEffect(() => told.current.dirty(own.length), [own.length]);
+  useEffect(() => told.current.dirty(found ? 0 : own.length), [own.length, found]);
   useEffect(() => told.current.named(name), [name]);
   useEffect(() => { if (closing) leave(close); }, [closing]);   // eslint-disable-line
 
@@ -413,8 +415,8 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
   return (
     <section className="view" hidden={!on} aria-label={name}>
       <header>
-        <b>{o?.number}</b>
-        <select aria-label={t("file")} value={name} onChange={(e) => { const n = e.target.value; leave(() => { if (isStep(n)) { dirty(0); named(n); } else setName(n); }); }}>{files.map((f) => <option key={f.name} value={f.name}>{f.name}{f.marks ? ` (${t("nMarks", { n: f.marks })})` : ""}</option>)}</select>
+        <b>{found ? "SOKOL" : o?.number}</b>
+        {found ? <span className="sc fnm" title={name}>{name.split("/").reverse().join(" · ")}</span> : <select aria-label={t("file")} value={name} onChange={(e) => { const n = e.target.value; leave(() => { if (isStep(n)) { dirty(0); named(n); } else setName(n); }); }}>{files.map((f) => <option key={f.name} value={f.name}>{f.name}{f.marks ? ` (${t("nMarks", { n: f.marks })})` : ""}</option>)}</select>}
         {sheets && sheets.length > 1 && <select className="pg_" aria-label={t("sheet")} value={page} onChange={(e) => { setPage(+e.target.value); setV(null); setSel(null); setHits([]); setArea(null); reset(); }}>{sheets.map((x, i) => <option key={i} value={i}>{t("sheetN", { n: x.name })}</option>)}</select>}
         {sheet && <span className="sc">{t("t.scale")}: {scales.length ? scales.slice(0, 4).join(", ") : t("notSet")}</span>}
         <span className="sp" />
@@ -457,7 +459,7 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
         <div>{(Object.keys(SNAPS) as Snaps[]).map((x) => <button key={x} aria-pressed={!off.includes(x)} onClick={() => turn(x)}><i aria-hidden="true">{off.includes(x) ? "" : "✓"}</i>{t(`snap.${x}`)}</button>)}</div>
         <button className="btn" onClick={() => setSnapping(false)}>{t("snap.close")}</button></div>}
       <footer>
-        <p role="status">{chosen && tool === "del" ? t("del.sure") : chosen ? (chosen.id > 0 ? t("markBy", { n: chosen.by, d: when(chosen.at_ ?? "") }) : t("markOwn")) : msg || (sheet ? t(tool === "hand" ? "t.handHint" : `t.${tool}Hint`) : "")}</p>
+        <p role="status">{chosen && tool === "del" ? t("del.sure") : chosen ? (chosen.id > 0 ? t("markBy", { n: chosen.by, d: when(chosen.at_ ?? "") }) : t(found ? "markFound" : "markOwn")) : msg || (sheet ? t(tool === "hand" ? (found && own.length ? "markFound" : "t.handHint") : `t.${tool}Hint`) : "")}</p>
         {chosen?.t === "note" && chosen.id < 0 && <button className="btn" onClick={() => { setText(chosen.text); setForm({ kind: "note", at: chosen.at, id: chosen.id }); }}>{t("editText")}</button>}
         {chosen && tool !== "del" && (chosen.id < 0 || can) && <button className="btn" onClick={() => void remove()}>{t("delete")}</button>}
         {tool !== "hand" && tool !== "note" && tool !== "del" && <button className="btn" aria-expanded={snapping} onClick={() => setSnapping(!snapping)}>{t(off.some((x) => x !== "dims") ? "snap.some" : "snap.open")}</button>}

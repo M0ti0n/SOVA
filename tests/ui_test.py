@@ -38,8 +38,8 @@ with sync_playwright() as p:
     q = urllib.request.Request(B + "/mcp", data=b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}', headers={"Authorization": "Bearer " + k0}); assert b"propose_stages" in urllib.request.urlopen(q).read()
     with g.expect_download() as f: g.get_by_role("link", name="prenesi sova_mcp_bridge.py").click()
     assert "def main" in open(f.value.path(), encoding="utf-8").read(); btn("Skrij").click(); expect(K).to_have_count(0); btn("Prekliči ključ Pisarna").click(); btn("Prekliči ključ", dlg).click(); expect(btn("Prekliči ključ Pisarna")).to_have_count(0); g.get_by_label("MCP vklopljen").click(); ok("a key for an AI program: shown once, works, revoked")
-    settings("Povezava s KOS"); g.get_by_label("Naslov KOS").fill(KOS); g.get_by_label("Ključ").fill("kos_wrong"); btn("Preveri in shrani").click(); expect(g.get_by_text("KOS ključa ne sprejme.")).to_be_visible()
-    g.get_by_label("Ključ").fill(KEY); btn("Preveri in shrani").click(); expect(g.get_by_text("Povezano.", exact=False)).to_be_visible(); shot("03-kos"); ok("connects to KOS, says when the key is wrong")
+    settings("Povezave"); kf = g.get_by_role("form", name="KOS"); kf.get_by_label("Naslov KOS").fill(KOS); kf.get_by_label("Ključ").fill("kos_wrong"); btn("Preveri in shrani", kf).click(); expect(g.get_by_text("KOS ključa ne sprejme.")).to_be_visible()
+    kf.get_by_label("Ključ").fill(KEY); btn("Preveri in shrani", kf).click(); expect(g.get_by_text("Povezano.", exact=False)).to_be_visible(); shot("03-kos"); ok("connects to KOS, says when the key is wrong")
 
     v = page(1280, 800); v.get_by_label("Ime").fill("zaslon"); btn("Prijava", v).click(); expect(zone("Laser", v)).to_be_visible(); expect(v.get_by_text("Samo ogled")).to_be_visible()
     expect(btn("Razveljavi", v)).to_have_count(0); ok("the viewer signs in and can only look")
