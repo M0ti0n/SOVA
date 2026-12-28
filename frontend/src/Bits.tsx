@@ -1,9 +1,10 @@
 import type { Item, Order, Person, State } from "./api";
 import type { T } from "./i18n";
 import { useSova } from "./ctx";
-import { average, isAway, isFull, isPark, isParts, isSoon, itemName, nextStep, nos, nr, orderOf, partsD, partsN, pct, pName, shortDay, sklopOf, skipped, stageParts, zoneFor, zoneName, zoneOf, type Group } from "./logic";
+import { average, isAway, isFull, isPark, isParts, isSoon, itemName, nextStep, nos, nr, orderOf, partsD, partsN, pct, pName, shortDay, sklopOf, skipped, stageOf, stageParts, zoneFor, zoneName, zoneOf, type Group } from "./logic";
 import { Icon } from "./icons";
 import { PersonDialog, PlaceDialog } from "./Dialogs";
+import { lacking } from "./move";
 
 export const Bar = ({ x, color }: { x: number; color: string }) => <span className="bar"><u style={{ width: `${x * 100}%`, background: color }} /></span>;
 export const Progress = ({ x, color }: { x: number; color: string }) => <div className="pg"><Bar x={x} color={color} /><b>{pct(x)}</b></div>;
@@ -43,24 +44,31 @@ export function Who({ p }: { p: Person }) {
   return (
     <button className={`who${away ? " away" : ""}`} data-w={p.id} disabled={!can} onClick={() => open(<PersonDialog p={p} />)}
       title={away || soon ? t(p.absKind as "vacation") : undefined}>
-      <Icon n="person" />{p.name}{away ? <small>{p.absTo ? t("until", { d: shortDay(p.absTo) }) : t("away")}</small> : soon ? <small>{t("fromD", { d: shortDay(p.absFrom!) })}</small> : null}
+      <Icon n="person" /><span>{p.name}</span>{away ? <small>{p.absTo ? t("until", { d: shortDay(p.absTo) }) : t("away")}</small> : soon ? <small>{t("fromD", { d: shortDay(p.absFrom!) })}</small> : null}
     </button>
   );
 }
 
+/** Confirms the stage these drawings are in. Asks when some of their parts are not confirmed yet. */
+export function useConfirm(): (l: Item[], k: string) => void {
+  const { t, s, act, ask } = useSova();
+  return (l, k) => {
+    const [pd, pn] = isParts(k) ? stageParts(l, k) : [0, 0], n = pn - pd, go = { ids: l.map((i) => i.id) }, st = stageOf(s, k), part = st?.ready && !st.whole ? l.filter((i) => !isFull(i)) : [];
+    if (n > 0) ask(t("partsOpenT"), t("partsOpenQ", { n }), [[t("confirmAll"), () => void act("item.confirm", { ...go, all: true })], [t("cancel"), () => {}]]);
+    else if (part.length) void lacking(t, part).then((x) => ask(t("notCompleteT"), t("confirmOpenQ", { p: st!.name, l: x }), [[t("confirmStill"), () => void act("item.confirm", go)], [t("cancel"), () => {}]]));
+    else void act("item.confirm", go);
+  };
+}
+
 /** What can be done with these drawings where they are (all in one place): start, confirm, say where they are. */
 export function StepButtons({ items }: { items: Item[] }) {
-  const { t, s, can, act, ask, open } = useSova(), z = items.length ? zoneOf(s, items[0]) : undefined, k = z?.kind, ids = items.map((i) => i.id);
+  const { t, s, can, act, open } = useSova(), sure = useConfirm(), z = items.length ? zoneOf(s, items[0]) : undefined, k = z?.kind, ids = items.map((i) => i.id);
   if (!z || !k) return null;
   if (isPark(k)) return <button className="btn main wide" disabled={!can} onClick={() => open(<PlaceDialog ids={ids} z={z} />)}>{items[0].location ? t("placeIs", { l: items[0].location }) : t("setPlace")}</button>;
   const left = items.filter((i) => !i.done[k]), wait = left.filter((i) => i.state === "wait"), p = pName(t, s, k), of = left.length < items.length || items.length > 1 ? ` (${left.length})` : "";
   if (!left.length) return <button className="btn wide" disabled>{t("confirmed", { p })}</button>;
   if (!can) return null;
-  const confirm = () => {
-    const [pd, pn] = isParts(k) ? stageParts(left, k) : [0, 0], n = pn - pd, go = { ids: left.map((i) => i.id) };
-    if (n > 0) ask(t("partsOpenT"), t("partsOpenQ", { n }), [[t("confirmAll"), () => void act("item.confirm", { ...go, all: true })], [t("cancel"), () => {}]]);
-    else void act("item.confirm", go);
-  };
+  const confirm = (e: React.MouseEvent) => { if (e.detail < 2) sure(left, k); };   // the second half of a double click on Začni is not Potrdi
   const ok = (k === "ship" ? t("confirmShip") : t("confirm", { p })) + of;
   if (wait.length && k !== "ship") return <div className="cols"><button className="btn main" onClick={() => void act("item.start", { ids: wait.map((i) => i.id) })}>{t("start", { p }) + (items.length > 1 ? ` (${wait.length})` : "")}</button><button className="btn" onClick={confirm}>{ok}</button></div>;
   return <button className="btn main wide" onClick={confirm}>{ok}</button>;

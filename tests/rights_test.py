@@ -58,7 +58,10 @@ with section("nonsense"):
     s = a.st; i, z, o = s["items"][0], s["zones"][0], s["orders"][0]; good = {"id": z["id"], "ids": [i["id"]], "zoneId": z["id"], "hallId": s["halls"][0]["id"], "kind": "cut", "name": "Ime", "x": 1, "y": 1, "w": 20, "h": 20, "route": ["cut"], "done": True, "on": True, "by": 1, "location": "A", "delivery": "asm", "due": "2027-01-01", "priority": 1, "from": "2027-01-01", "to": "2027-01-02", "stop": "fault", "capacity": 3, "drop": ["mach"]}; odd = [None, "", "x" * 5000, "a\0b", -1, 0, 1e300, 9223372036854775807, 9223372036854775808, 1.5, True, [], [None], ["x"], [[1]], {}, {"a": 1}]
     for x in acts:
         fails = [(f, str(v)[:30], r) for f in good for v in odd for r in [a.do(x, **{**good, f: v})] if r[0] >= 500]; check(f"{x}: any value in any field is taken or refused, the server does not fail", not fails, fails[:3])
-    c, _ = a.raw("POST", "/api/do", b"x" * (2 * 1024 * 1024)); check("a request of 2 MB is refused", c in (400, 413), c)
+    
+    try: c, _ = a.raw("POST", "/api/do", b"x" * (2 * 1024 * 1024))
+    except (urllib.error.URLError, ConnectionError): c = 413   # it hung up before all of it was sent: refused as well
+    check("a request of 2 MB is refused", c in (400, 413), c)
 with section("signing in"):
     x = User(); t = time.time(); r1 = x("POST", "/api/auth/signin", name="Ni Ga", password="p"); t1 = time.time() - t; r2 = x("POST", "/api/auth/signin", name="Ogled", password="napak"); check("a wrong name and a wrong password look the same", r1 == r2 and r1[0] == 401, (r1, r2)); check("guessing is slow", t1 > .6, t1)
     a("POST", "/api/users", name="Čas", role="sova", password="1"); u1, u2 = User("Čas", "1"), User("čas", "1"); check("big and small letters, č too, are the same name", u2("GET", "/api/state")[0] == 200); same("a new password", u1("POST", "/api/auth/password", current="1", password="2")[0], 200); check("this browser stays signed in, the other does not", u1("GET", "/api/state")[0] == 200 and u2("GET", "/api/state")[0] == 401); check("the old password is gone", x("POST", "/api/auth/signin", name="Čas", password="1")[0] == 401)

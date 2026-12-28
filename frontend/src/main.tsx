@@ -5,7 +5,7 @@ import { C, errorText, type Choice, type Ctx } from "./ctx";
 import { Bar, type FileTab } from "./Bar";
 import { Detail } from "./Detail";
 import { keep, read, setDevice } from "./device";
-import { PlaceDialog } from "./Dialogs";
+import { DrawingDialog, PlaceDialog } from "./Dialogs";
 import { Floor } from "./Floor";
 import { Flow } from "./Flow";
 import { t } from "./i18n";
@@ -137,8 +137,15 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
   const open = useCallback((n: ReactNode, wide?: boolean) => setDlg({ n, wide }), []);
   useEffect(() => { const d = dref.current; if (dlg && d && !d.open) d.showModal(); if (!dlg && d?.open) d.close(); }, [dlg]);
 
-  const act = useCallback(async (name: string, params: Record<string, unknown> = {}) => {
-    try { await api("POST", "/do", { act: name, ...params }); await reload(); return true; } catch (e) { fail(e); return false; }
+  const doing = useRef(new Map<string, Promise<boolean>>());
+  const act = useCallback((name: string, params: Record<string, unknown> = {}) => {
+    // pressed twice: the second press is the first one, until the screen shows what it did and the field is empty
+    const key = JSON.stringify([name, params]), now = doing.current.get(key);
+    if (now) return now;
+    const p = (async () => { try { await api("POST", "/do", { act: name, ...params }); await reload(); return true; } catch (e) { fail(e); return false; } })();
+    doing.current.set(key, p);
+    void p.finally(() => setTimeout(() => doing.current.delete(key), 50));
+    return p;
   }, [reload, fail]);
   const ask = useCallback((title: string, text: string, choices: Choice[]) => setDlg({
     n: <div className="form"><h2>{title}</h2>{text && <p>{text}</p>}<div className="row">{choices.map(([l, f], n) => <button key={n} className={`btn${n ? "" : " main"}`} onClick={() => { setDlg(null); f(); }}>{l}</button>)}</div></div>,
@@ -167,6 +174,24 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
     const z = s?.zones.find((x) => x.id === s.items.find((i) => i.id === sel)?.zoneId);
     if (z && place.hall && (place.zone ? z.id !== place.zone : z.hallId !== place.hall)) goTo({ hall: z.hallId });
   }, [sel]);
+  // Back (the browser's button, on a phone the one people press first) closes what is on top, one after the other, before it leaves SOVA. One entry of
+  // the browser's history stands for "something is open"; an open drawing stays in its tab
+  const up: (() => void) | null = dlg ? close : scan ? endScan : file ? () => go(home) : view !== "floor" ? () => go("floor") : sel !== null ? () => select(null) : place.zone ? () => goTo({ hall: place.hall }) : null;
+  const upRef = useRef(up), quiet = useRef(false), [, back] = useState(0);
+  upRef.current = up;
+  const deep = !!up && !!s;
+  useEffect(() => {
+    if (!s || quiet.current) return;
+    const has = !!(history.state as { sova?: boolean } | null)?.sova;
+    if (deep && !has) history.pushState({ sova: true }, "");
+    else if (!deep && has) { quiet.current = true; history.back(); }
+  });
+  useEffect(() => {
+    const f = () => { if (quiet.current) quiet.current = false; else if (!(history.state as { sova?: boolean } | null)?.sova) upRef.current?.(); back((n) => n + 1); };
+    history.scrollRestoration = "manual";   // closing a window must not scroll the page to where it was when the window opened
+    addEventListener("popstate", f);
+    return () => removeEventListener("popstate", f);
+  }, []);
   if (!base || !s) return lost ? <p className="band">{t("offline")}</p> : null;
 
   const F = finds(t, s), reds = F.filter((f) => f.tone === "r").length, card = groupOf(s, sel);
@@ -175,22 +200,23 @@ function App(p: { me: User; version: string; theme: string; setTheme: (v: string
       <div id="app" className={file ? "fix" : undefined}>
         <Bar view={view} go={go} tabs={tabs} closeTab={(id) => { const x = tabs.find((y) => y.id === id); if (x?.dirty && can) { go(id); tab(id, { closing: x.closing + 1 }); } else closeTab(id); }} settings={(k) => { setSetTab(k); go("settings"); }} setTab={view === "settings" ? setTab : null} version={p.version}
           signOut={() => { flush().then(() => api("POST", "/auth/signout")).then(reloadUser).catch(fail); }}>
+          {/* what is not on every tab stands on the left of what is, so that nothing jumps when another tab is chosen */}
+          {can ? !file && <>{view === "floor" && (edit || !place.zone) && <button className="edt" aria-pressed={edit} onClick={() => setEdit(!edit)}>{t(edit ? "doneEditing" : place.hall ? "editHall" : "editSite")}</button>}<button className="und" disabled={!s.undo} title={s.undo ? eventText(t, s.undo.act, s.undo.args) : undefined} onClick={() => void undo()}>{t("undo")}</button></> : <span className="note">{t("viewOnlyNote")}</span>}
           <button className="scn" aria-label={t("scan")} title={t("scan")} onClick={() => { diag("view", "scan"); setDlg(null); setScan(true); }}><Icon n="camera" /><span>{t("scan")}</span></button>
-          {can ? !file && <><button disabled={!s.undo} title={s.undo ? eventText(t, s.undo.act, s.undo.args) : undefined} onClick={() => void undo()}>{t("undo")}</button>{view === "floor" && (edit || !place.zone) && <button aria-pressed={edit} onClick={() => setEdit(!edit)}>{t(edit ? "doneEditing" : place.hall ? "editHall" : "editSite")}</button>}</> : <span className="note">{t("viewOnlyNote")}</span>}
         </Bar>
         {lost && <p className="band">{t("offline")}</p>}
         {view === "settings" ? <Settings version={p.version} reload={reloadUser} tab={setTab} setTab={setSetTab} /> : !file && (
           <div id="body">
             <nav id="rail" aria-label={t("orders")}>{(["orders", "people", "watch"] as const).map((k) => <button key={k} aria-pressed={panel === k} onClick={() => setPanel(k)}><Icon n={k} />{t(k)}{k === "watch" && reds > 0 && <b>{reds}</b>}</button>)}</nav>
-            <aside id="left" className="side" data-list="">{panel === "orders" ? <OrdersPanel /> : panel === "people" ? <PeoplePanel /> : <WatchPanel list={F} show={(f) => { go("floor"); select(f.item ?? null); const z = s.zones.find((x) => x.id === f.zone); if (z && place.hall) goTo({ hall: z.hallId }); setHot(f.zone ?? null); setTimeout(() => setHot(null), 2500); }} />}</aside>
+            <aside id="left" className="side" data-list="">{panel === "orders" ? <OrdersPanel /> : panel === "people" ? <PeoplePanel /> : <WatchPanel list={F} show={(f) => { go("floor"); select(f.item ?? null); const z = s.zones.find((x) => x.id === f.zone); if (z && place.hall) goTo({ hall: z.hallId }); setHot(f.zone ?? null); setTimeout(() => setHot(null), 2500); if (f.drawing) open(<DrawingDialog id={f.drawing} />, true); }} />}</aside>
             <main id="main" className={view === "floor" ? "fl" : undefined}>{view === "floor" ? <Floor edit={edit && can} hot={hot} /> : view === "tree" ? <Tree ord={ord} setOrd={setOrd} /> : <Flow />}</main>
             {card && <aside id="det" className="side"><Detail key={`${card.ordId}|${card.sklop}|${card.zoneId}`} g={card} /></aside>}
           </div>)}
         {tabs.filter((x) => x.seen).map((x) => isStep(x.name) ? <Suspense key={x.id} fallback={null}><View3d ord={x.ord} name={x.name} on={view === x.id} busy={!!dlg} closing={x.closing} close={() => closeTab(x.id)} named={(n) => tab(x.id, { name: n })} /></Suspense> : <Viewer key={x.id} ord={x.ord} first={x.name} on={view === x.id} busy={!!dlg} closing={x.closing} close={() => closeTab(x.id)} named={(n) => tab(x.id, { name: n })} dirty={(n) => tab(x.id, { dirty: n })} />)}
       </div>
       {scan && <Suspense fallback={null}><Scan close={endScan} undo={can && s.undo ? () => void undo() : null} /></Suspense>}
-      <dialog ref={dref} className={dlg?.wide ? "wide" : ""} onClose={() => { if (!dref.current?.open) close(); /* else the next question is already in it */ }} onClick={(e) => { if (e.target === dref.current) close(); }}>{dlg && <><button className="x" aria-label={t("close")} onClick={close}>✕</button>{dlg.n}<div className="toast" role="status">{toast}</div></>}</dialog>
-      {!dlg && <div className="toast" role="status">{toast}</div>}
+      <dialog ref={dref} className={dlg?.wide ? "wide" : ""} onClose={() => { if (!dref.current?.open) close(); /* else the next question is already in it */ }} onClick={(e) => { if (e.target === dref.current) close(); }}>{dlg && <><button className="x" aria-label={t("close")} onClick={close}>✕</button>{dlg.n}<div className="toast" role="status" onClick={() => setToast("")}>{toast}</div></>}</dialog>
+      {!dlg && <div className="toast" role="status" onClick={() => setToast("")}>{toast}</div>}
     </C.Provider>
   );
 }

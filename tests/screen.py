@@ -149,7 +149,9 @@ class Person:
         """answers SOVA's questions, one after the other: with the first of these texts it finds, else with the main button. Returns the questions."""
         l = []
         for _ in range(most):
-            s.g.wait_for_timeout(120)
+            for _ in range(4):   # a question can need a moment: SOVA reads the missing parts first
+                s.g.wait_for_timeout(110)
+                if s.dlg.count(): break
             if not s.dlg.count(): break
             q = s.dlg.locator("h2").first.inner_text(); l.append(q)
             if cancel: s.btn("cancel", s.dlg).click(); continue

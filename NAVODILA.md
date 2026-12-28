@@ -47,10 +47,12 @@ Vidijo jo samo skrbniki.
 * Gumb **…** ob naročilu odpre njegove nastavitve:
   * **Prioriteta** od 1 do 5 (5 je prva). Po njej so razvrščena naročila in kartice v conah.
   * **Ko bo zvarjeno:** sestavi tukaj, odpremi kot varjene dele ali še ni odločeno. Velja za celo naročilo in jo lahko
-    kadarkoli spremeniš.
+    kadarkoli spremeniš. Če še ni odločeno, SOVA vpraša, ko gre sklop naprej od varjenja mimo montaže. Če ga pelješ v montažo,
+    je s tem odločeno, da se sestavi tukaj; SOVA to pove in zapiše v zgodovino.
   * **Opozarjaj na vijake in opremo**, če se naročilo sestavlja tukaj. To je samo opomnik.
   * **Osveži iz KOS**, ko se naročilo v KOS spremeni. Kar je potrjeno, ostane potrjeno. Če je kosov dela več kot prej, je
     del spet odprt. Če v KOS preimenuješ sklop ali risbo prestaviš v drug sklop, risba ostane v svoji coni z vsem, kar je narejeno.
+  * **Drevo in tiskanje** odpre naročilo pod **Stroj**, kjer ga tudi natisneš.
   * **Odstrani iz hale**, ko je naročilo končano. V bazi ostane.
 * **Spremenjeno v KOS:** oznaka pri naročilu pove, da je bilo v KOS spremenjeno, odkar ga je SOVA prebrala. Klik pokaže, koliko risb je novih,
   odstranjenih in spremenjenih. SOVA pogleda vsaki 2 minuti, kosovnice risb pa vsake pol ure. Sama ne spremeni ničesar: naročilo osvežiš, ko ti ustreza.
@@ -75,9 +77,9 @@ Vidijo jo samo skrbniki.
 
 * **Sklop povleci v cono,** z njim gredo vse risbe na kartici. **Eno risbo** povleci iz seznama na kartici sklopa ali iz
   pogleda cone. S prstom ali pisalom kartico najprej na kratko **pridrži**, da se dvigne, nato jo povleci; hiter
-  poteg pomika seznam. Pri robu zaslona se hala pomika sama. Drugi prst vlečenje prekliče.
+  poteg pomika seznam. Pri robu zaslona se hala pomika sama. Drugi prst (na računalniku Esc) vlečenje prekliče.
 * **Brez vlečenja:** klikni kartico in izberi **Pošlji v**. Če prej označiš nekaj risb, gredo samo te.
-* Če risbe niso kompletne ali korak ni potrjen, SOVA vpraša. Lahko premakneš **samo kompletne risbe**; ostale
+* Če risbe niso kompletne ali korak ni potrjen, SOVA vpraša in pove, kateri deli manjkajo. Lahko premakneš **samo kompletne risbe**; ostale
   pridejo za njimi. V korak, skozi katerega gre sklop skupaj, SOVA ponudi **cel sklop** in pove, kje so ostale risbe. Nič ni nikoli zaklenjeno, vedno lahko premakneš vse.
 * **Skladišče** in **Zunaj** nista korak poti. SOVA vpraša za lokacijo (regal, dvorišče) ali podjetje (cinkanje). Ko se
   sklop vrne, nadaljuje, kjer je ostal.
@@ -89,11 +91,14 @@ Vidijo jo samo skrbniki.
 * **Uredi halo:** dodaj, premakni, povečaj, preimenuj ali izbriši cone.
 * **Razveljavi** (ali Ctrl+Z) vrne tvoje zadnje dejanje, tudi več korakov nazaj. Če je isto stvar medtem spremenil nekdo
   drug, SOVA to pove in ne spremeni ničesar.
+* **Nazaj** v brskalniku ali na telefonu zapre, kar je odprto: okno, risbo (njen zavihek ostane), kartico, pogled cone. Šele potem zapusti SOVO.
 
 ## Kartica sklopa
 
 * **Začni** in **Potrdi** za korak, v katerem so risbe. Gumba veljata za vse risbe na kartici ali samo za označene; v pogledu
-  cone ima vsaka risba svoj gumb.
+  cone ima vsaka risba svoj gumb. Če pri predmontaži ali varjenju kak del še ni potrjen, SOVA vpraša.
+* **Barva na levem robu kartice** je barva naročila, ista kot v seznamu in na črti poti. **★5** je prioriteta, **3 od 7 risb** pove, koliko
+  risb sklopa je na tej kartici. Rdeč rob cone pomeni, da je zanjo kakšno rdeče opozorilo.
 * **Drugje iz tega sklopa** pokaže, kje so ostale risbe.
 * **Risbe:** klik odpre dele. Del potrdiš, ko je razrezan, nažagan ali prispel. Dele, razrezane drugje, potrdiš enako.
 * **Vrsta dela** (pločevina, žagano, oprema, neznano, ni potrebno) pride iz KOS in jo lahko popraviš. Oprema ne zadržuje
@@ -226,7 +231,7 @@ ustrezajo nobeni risbi.
 | Orodje | |
 |---|---|
 | **Izberi** | premikaš list ali izbereš oznako |
-| **Mera** | najkrajša razdalja med točkama, črtama ali krožnicama, tudi poševno |
+| **Mera** | najkrajša razdalja med točkama ali črtama, tudi poševno. Pri luknjah meri od središča; spodaj napiše še, koliko je med robovoma |
 | **Mera X/Y** | izbereš dve točki in pokažeš, kam gre mera: nad ali pod njima meri vodoravno (X), levo ali desno navpično (Y) |
 | **Ø in R** | premer kroga ali polmer loka |
 | **Lok** | dolžina po loku, spodaj še polmer in kot; za cel krog napiše obseg |
@@ -300,7 +305,7 @@ celega stroja ali sklopa pa v nastavitvah naročila (…). Model ne nadomesti ri
   risbe.
 * **Opozorila** SOVA izračuna sproti: cona stoji ali je brez ljudi, ozko grlo ali prepolna, nekompletne risbe tam,
   kjer morajo biti kompletne, sklop v montaži, ki ni skupaj, preskočen korak, risbe brez kosovnice, risbe, ki stojijo, in
-  risbe, pripravljene za naprej.
+  risbe, pripravljene za naprej. Tudi, če KOS ali DETEL ne odgovarja: hala dela naprej z zadnjimi podatki.
 * **Slab kos za ponovni razrez** pride iz DETLA: operater ob stroju je kos prijavil kot neuporaben. Opozorilo pove naročilo, risbo, razlog, stroj in
   tablo ter ostane, dokler kos ni ponovno izrezan. Klik odpre risbo. Če je risba v več naročilih in program ne pove, za katero gre, so našteta vsa.
 * **Napredek:** vsak korak poti šteje enako, gnezdenje in razrez rasteta z vsakim končanim delom.

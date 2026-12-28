@@ -181,7 +181,8 @@ A measurement must be the same at every zoom, after the window was turned, after
 ## 9. The report
 
 **What is not a bug** (decided by the owner): nothing is ever locked, SOVA only asks; there are no dates to meet and no QR codes; assembled or shipped welded is one choice for the whole
-order; a sklop is only a group; an admin without a password gives no warning; hardware is only a reminder. If you think a decision hurts people, say so apart, as an opinion.
+order; a sklop is only a group; an admin without a password gives no warning; hardware is only a reminder; taking a sklop to the
+final assembly is the answer that the order is assembled here; Esc closes a window as Prekliči does. If you think a decision hurts people, say so apart, as an opinion.
 
 For each finding, the worst first:
 

@@ -380,6 +380,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         var l = (await GetItems(a)).Where(i => i.ZoneId != z?.Id).ToList();
         if (l.Count == 0) return;
         a.Args["from"] = Names(l.Select(i => i.ZoneName)); a.Args["to"] = z?.Name;
+        var was = l.ToDictionary(i => i.Id, i => (i.Kind, Done: i.Done.Keys.ToHashSet()));
 
         // not needed here at all: off the route, instead of skipped
         if (a.Has("drop"))
@@ -392,7 +393,7 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         {
             var here = l.Where(i => i.Kind is { } k && i.Route.Contains(k)).ToList();
             await PartsOf(a, [.. here.Where(i => i.Kind is "cut" or "saw" && !i.Done.ContainsKey(i.Kind)).Select(i => (i, i.Kind!))]);   // the same as confirming it there
-            foreach (var i in here) if (i.Done.TryAdd(i.Kind!, DateTime.UtcNow)) { a.Args["confirmed"] = i.Kind; await Save(a, i); }
+            foreach (var i in here) if (i.Done.TryAdd(i.Kind!, DateTime.UtcNow)) await Save(a, i);
         }
         // assembled here or not: said now, or decided by taking it to the assembly
         var decide = a.Text("delivery") is not null ? a.OneOf("delivery", "asm", "weld") : z?.Kind == "post" && l[0].Delivery == "open" ? "asm" : null;
@@ -414,6 +415,17 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
             }
             await Save(a, i, moved: true);
         }
+
+        // for the history: the stage that is finished by going on, and those that had to be done and were not
+        string? Of(Func<Item, IEnumerable<string>> f) => Names(l.SelectMany(f).Distinct().OrderBy(s => a.Stages.FindIndex(x => x.Key == s)).Select(s => a.Stages.Find(x => x.Key == s)?.Name));
+        if (Of(i => was[i.Id].Kind is { } k && i.Done.ContainsKey(k) && !was[i.Id].Done.Contains(k) ? [k] : []) is { } finished) a.Args["finished"] = finished;
+        if (z is null || Park(z.Kind)) return;
+        IEnumerable<string> Jumped(Item i)
+        {
+            int at = was[i.Id].Kind is { } k ? Math.Max(0, i.Route.IndexOf(k)) : 0, to = i.Route.IndexOf(z.Kind);
+            return i.Route.Take(to).Skip(at).Where(s => !i.Done.ContainsKey(s) && !(s == "saw" && i.Route.Contains("cut")) && a.Stages.Find(x => x.Key == s)?.Must == true);
+        }
+        if (Of(Jumped) is { } skipped) a.Args["skipped"] = skipped;
     }
 
     /// <summary>The route is a suggestion: it follows where the drawing really goes. Taken on from a stage, that stage is finished;

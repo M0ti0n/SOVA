@@ -138,7 +138,7 @@ with sync_playwright() as pw:
                 p.c.close()
         with section("a message lies on no button"):
             p = Person(b, "Admin", 360, 740, True); g = p.g; p.left.locator(".oh .more").nth(1).click(); p.dlg.locator(".btn").first.wait_for(); p.btn("refreshKos", p.dlg).click(); g.locator(".toast", has_text=T["refreshed"][:9]).wait_for(); r = g.evaluate("() => { const t = [...document.querySelectorAll('.toast')].find((e) => e.innerText.trim()).getBoundingClientRect(); return [...document.querySelectorAll('button')].filter((e) => { const r = e.getBoundingClientRect(); return e.checkVisibility() && r.width && Math.min(r.right, t.right) - Math.max(r.left, t.left) > 4 && Math.min(r.bottom, t.bottom) - Math.max(r.top, t.top) > 4; }).map((e) => e.innerText.slice(0, 30)); }"); g.screenshot(path=f"{SHOTS}/message.png")
-            if r: note("the message after an action lies on buttons of the phone for 4.5 seconds: is that a nuisance?", r[:6])
+            if r: note("the message after an action lies on buttons of the phone for 4.5 seconds, or until it is pressed: is that a nuisance?", r[:6])
             p.c.close()
     b.close()
 finish()

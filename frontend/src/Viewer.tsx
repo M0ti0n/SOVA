@@ -49,7 +49,7 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
   const [files, setFiles] = useState<FileInfo[]>([]), [name, setName] = useState(first), [sheets, setSheets] = useState<Sheet[] | null>(null), [bad, setBad] = useState(""), [page, setPage] = useState(0);
   const [saved, setSaved] = useState<Mark[]>([]), [own, setOwn] = useState<Mark[]>([]), [sel, setSel] = useState<number | null>(null);
   const [tool, setTool] = useState<Tool>("hand"), [picks, setPicks] = useState<Hit[]>([]), [hit, setHit] = useState<Hit | null>(null), [lens, setLens] = useState<Pt | null>(null);
-  const [msg, setMsg] = useState(""), [form, setForm] = useState<{ kind: "note"; at: Pt; id?: number } | { kind: "scale"; mm: number; at: Pt } | { kind: "leave"; go: () => void } | null>(null), [text, setText] = useState("");
+  const [msg, setMsg] = useState(""), [form, setForm] = useState<{ kind: "note"; at: Pt; id?: number } | { kind: "scale"; mm: number; at: Pt } | { kind: "leave"; go: () => void } | null>(null), [text, setText] = useState(""), [wrong, setWrong] = useState(false);
   const [v, setV] = useState<View | null>(null), [size, setSize] = useState({ w: 0, h: 0 }), [penSeen, setPenSeen] = useState(false);
   const box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null), glass = useRef<HTMLCanvasElement>(null), next = useRef(-1);
   const sheet = sheets?.[page], info = files.find((f) => f.name === name);
@@ -210,12 +210,16 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
     }
     const r = measure(use, got.map((x) => x.pick));
     if (!r.ok) { say(r.message); reset(); return; }
-    if (tool === "scale") { if (r.m.kind === "distance") { setText(""); setForm({ kind: "scale", mm: r.m.value, at: at! }); } return; }
+    if (tool === "scale") { if (r.m.kind === "distance") { setText(""); setWrong(false); setForm({ kind: "scale", mm: r.m.value, at: at! }); } return; }
     const w = at && viewAt(sheet, at), known = at && scaleAt(sheet, marks, at), sized = use !== "ang";
     if (w && w.how === "distorted") { say("m.distorted"); reset(); return; }   // no single scale is right there, and angles are not true either
     if (sized && known === null) { reset(); setTool("scale"); say("m.noScale"); return; }   // never a size in a scale that is only guessed
     if (use === "dim" && w?.how === "broken") say("m.broken");
     else if (sized && !marks.some((m) => m.t === "scale") && (w ? w.how === "others" : sheet.sure === false)) say("m.unsure");
+    else if (use === "dim" && r.m.kind === "distance" && got.some((x) => x.pick.kind === "round" || x.snap === "center")) {   // a round thing is measured from its center: said, because the hint promises the shortest way
+      const rs = got.map((x) => { if (x.pick.kind === "round") return x.pick.r; const l = x.snap === "center" ? sheet.ents.flatMap((e) => (e.kind === "circle" && dist(e.c, x.p) < 1e-6 ? [e.r] : [])) : []; return l.length === 1 ? l[0] : 0; }), gap = (r.m.value - rs[0] - rs[1]) / known!;
+      if (rs[0] && rs[1] && gap > 0.005) say("m.centers", { n: plain(gap, sheet.exact) }); else say("m.center");
+    }
     else if (r.m.kind === "arclen") say("m.arcIs", { n: plain(r.m.len / known!, sheet.exact), r: plain(r.m.r / known!, sheet.exact), a: plain(r.m.end - r.m.start, sheet.exact) });
     const k = known ?? 1, away = 26 / v!.s;
     put({ t: use, picks: got.map((x) => x.pick), m: r.m, k, ...(use === "dim" && w?.how === "broken" ? { least: true } : {}), off: r.m.kind === "distance" ? away : r.m.kind === "angle" ? away * 2 : r.m.kind === "radius" ? r.m.r + away : r.m.kind === "arclen" ? away * 1.6 : r.m.kind === "diameter" ? r.m.d / 2 + away : away }); reset();
@@ -442,11 +446,11 @@ export function Viewer({ ord, first, on, busy, closing, close, named, dirty }: {
       </div>}
       {form && <form className="ask" onSubmit={(e) => {
         e.preventDefault();
-        if (form.kind === "scale") { const n = Number(text.trim().replace(",", ".")); if (n > 0) setScale(n); }
+        if (form.kind === "scale") { const n = Number(text.trim().replace(",", ".")); if (n >= 0.01 && n <= 1e6) setScale(n); else setWrong(true); }
         else if (form.kind === "note" && text.trim()) { const x = text.trim(); if (form.id) change(form.id, (m) => (m.t === "note" ? { ...m, text: x } : null)); else setSel(put({ t: "note", at: form.at, to: add(form.at, { x: 60 / v!.s, y: 50 / v!.s }), text: x })); setForm(null); reset(); choose("hand"); }
       }}>
         {form.kind === "leave" ? <><p>{t("unsaved", { n: own.length })}</p><div className="row"><button type="button" className="btn main" onClick={() => { const go = form.go; void save().then((ok) => { setForm(null); if (ok) go(); }); }}>{t("save")}</button><button type="button" className="btn" onClick={() => { const go = form.go; setOwn([]); setForm(null); go(); }}>{t("dontSave")}</button><button type="button" className="btn" onClick={() => setForm(null)}>{t("cancel")}</button></div></>
-          : <><label>{t(form.kind === "scale" ? "realSize" : "t.note")}<input autoFocus inputMode={form.kind === "scale" ? "decimal" : "text"} maxLength={form.kind === "scale" ? 12 : 200} value={text} onChange={(e) => setText(e.target.value)} /></label>
+          : <><label>{t(form.kind === "scale" ? "realSize" : "t.note")}<input autoFocus inputMode={form.kind === "scale" ? "decimal" : "text"} maxLength={form.kind === "scale" ? 12 : 200} value={text} onChange={(e) => { setText(e.target.value); setWrong(false); }} /></label>{wrong && form.kind === "scale" && <p className="bad" role="alert">{t("badSize")}</p>}
             <div className="row"><button className="btn main">{t("ok")}</button><button type="button" className="btn" onClick={() => { setForm(null); reset(); }}>{t("cancel")}</button></div></>}
       </form>}
       {snapping && tool !== "hand" && tool !== "del" && <div className="ask snp" role="group" aria-label={t("snap.title")}><b>{t("snap.title")}</b>

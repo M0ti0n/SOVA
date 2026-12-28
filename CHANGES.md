@@ -19,6 +19,20 @@
 - **Diagnostic log**, as in GNEZDO and KOS (Nastavitve → Diagnostični dnevnik): what the server and the browsers did and every error, with who and when. Report a
   problem in a few words, download the log as a zip and send it. On from the start, kept 30 days and at most 200 MB, only an admin switches it off. Passwords,
   keys, contents of files and why somebody is absent are never in it. The nightly backup leaves it out
+- After the audit of 27 December:
+  - A button pressed twice does one thing: a person, a user or an order is added once. The second half of a double click on *Začni* no longer confirms
+  - **Merilo** takes only a length that can be true and says what to type. For two holes SOVA says that it measured between the centers, and how much is between the edges
+  - A press on the warning about an unusable part opens the drawing; the window of a drawing says where it is
+  - The question about missing parts names them (position, material, size). It also comes when tacking or welding is confirmed while a part is not cut
+  - A required step is asked about also when a drawing goes there straight from the list
+  - The zone view has a button for each drawing also at nesting, cutting and the saw
+  - The history of a move says which step it finished, which required ones were skipped, and when it decided that the order is assembled here; SOVA also says that at once
+  - A warning when KOS or DETEL does not answer, for the AI access too. Adding an order says what is wrong and offers to try again
+  - **Back** in the browser closes the window, the drawing or the zone before it leaves SOVA. Esc cancels a drag, a press closes a message, Enter opens a typed drawing number
+  - A card picked up in the panel beside the floor no longer scrolls the floor away before it gets there
+  - Who is absent is not counted in the zone. **Drevo in tiskanje** in the window of an order
+  - Phone with large buttons: the three buttons above the floor are readable. The buttons of the top bar and the drawing tools stay in their place, the window of *Lovljenje*
+    can be reached on a phone lying down, zones show their cards with the panel open and with large buttons, the path lies under the cards, long names stay inside
 
 ## SOVA 0.1.8 · 2026-12-25
 

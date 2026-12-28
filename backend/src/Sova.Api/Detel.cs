@@ -10,12 +10,12 @@ namespace Sova.Api;
 /// DETEL, the app at the machines: the parts operators reported as unusable, until they are cut again. SOVA asks twice a minute and shows them among
 /// the warnings. It only reads; when DETEL is away for a while, the last known ones stay.
 /// </summary>
-public sealed class Detel(IHttpClientFactory http, NpgsqlDataSource ds, Live live, ILogger<Detel> log) : BackgroundService
+public sealed class Detel(IHttpClientFactory http, NpgsqlDataSource ds, Live live, Away away, ILogger<Detel> log) : BackgroundService
 {
     public sealed record Bad(long Id, string? Order, string[] Orders, string Drawing, string Pos, int N, string Why, string Machine, string Sheet, string Mat, string By, DateTime At);
     private readonly SemaphoreSlim _kick = new(0, 1), _one = new(1);
     /// <summary>Why the last reading failed; null when it went well.</summary>
-    public string? Problem { get; private set; }
+    public string? Problem { get => away.Detel; private set => away.Detel = value; }
 
     protected override async Task ExecuteAsync(CancellationToken stop)
     {

@@ -13,7 +13,7 @@ namespace Sova.Api;
 /// POST /mcp with its access key and gets JSON back. All tools read. One proposes stages for a drawing; it is offered only when
 /// an admin allows it, and a person still accepts or refuses each proposal. No tool moves, confirms or deletes anything.
 /// </summary>
-public sealed class Mcp(NpgsqlDataSource ds, Live live, ILogger<Mcp> log)
+public sealed class Mcp(NpgsqlDataSource ds, Live live, Away away, ILogger<Mcp> log)
 {
     private static readonly string[] Protocols = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -42,7 +42,7 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, ILogger<Mcp> log)
         """;
 
     // ---- the floor as the web app sees it --------------------------------------------------------------------------
-    private sealed record Floor_(List<Stage_> Stages, List<Hall_> Halls, List<Zone_> Zones, List<Person_> People, List<Order_> Orders, List<Item_> Items, string Today, List<Bad_>? Bad = null);
+    private sealed record Floor_(List<Stage_> Stages, List<Hall_> Halls, List<Zone_> Zones, List<Person_> People, List<Order_> Orders, List<Item_> Items, string Today, List<Bad_>? Bad = null, Dictionary<string, string>? Away = null);
     private sealed record Bad_(long Id, string? Order, string[] Orders, string Drawing, string Pos, int N, string Why, string Machine, string Sheet, string Mat, string By, DateTime At, long? Item);
     private sealed record Stage_(string Key, string Name, bool Whole, bool Ready, bool Must, string Rule);
     private sealed record Hall_(long Id, string Name);
@@ -146,6 +146,8 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, ILogger<Mcp> log)
                 what, severity = tone == 0 ? "problem" : tone == 1 ? "attention" : "info", detail, zone = z is null ? null : Where(z),
                 order = l?.FirstOrDefault() is { } i ? Order(i).Number : null, sklop = l?.FirstOrDefault()?.Sklop, drawings = l?.Select(x => x.D.No).Take(30).ToArray(),
             }));
+            foreach (var (app, why) in f.Away ?? [])
+                Add(1, "another app cannot be read", $"{app.ToUpperInvariant()}: {(why.EndsWith("Key", StringComparison.Ordinal) ? "it refuses the key" : why is "kosUnreachable" or "detelAway" ? "it does not answer" : "the connection does not work")}. {(app == "kos" ? "Changes of orders in KOS are not seen" : "New unusable parts are not seen")}; what was read last stays");
             foreach (var g in (f.Bad ?? []).GroupBy(b => (b.Order, b.Drawing)))
                 r.Add((0, new
                 {
@@ -387,7 +389,7 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, ILogger<Mcp> log)
                 object Text(string t, bool bad = false) => new { content = new[] { new { type = "text", text = t } }, isError = bad };
                 try
                 {
-                    var f = JsonSerializer.Deserialize<Floor_>((await State.ReadAsync(c, 0))!, JsonSerializerOptions.Web)!;
+                    var f = JsonSerializer.Deserialize<Floor_>((await State.ReadAsync(c, 0, away))!, JsonSerializerOptions.Web)!;
                     // an item without a drawing cannot be; one would stop every tool
                     f.Items.RemoveAll(i => i.Drawings.Count == 0);
                     return Answer(id, Text(JsonSerializer.Serialize(await Call(c, new View(f), name, p.TryGetProperty("arguments", out var a) ? a : default, u, propose), Out)));

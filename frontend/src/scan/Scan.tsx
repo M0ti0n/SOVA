@@ -150,7 +150,7 @@ export function Scan({ close, undo }: { close: () => void; undo: (() => void) | 
           {looking && <input type="range" aria-label={t("zoomIn")} min={1} max={6} step={0.1} value={view.k} onChange={(e) => zoom(+e.target.value)} />}
         </div>
         <button className="btn wide" onClick={() => setHelp(maybe.length ? (match(text, names().d)[0] ? text.replace(/[^0-9A-Za-z?\-_./ ]/g, "").trim() : "") : "")}>{t("noNumber")}</button>
-        <input type="search" value={typed} placeholder={t("typeNo")} aria-label={t("typeNo")} onChange={(e) => setTyped(e.target.value)} />
+        <input type="search" value={typed} placeholder={t("typeNo")} aria-label={t("typeNo")} enterKeyHint="go" onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { const one = hits.length === 1 ? hits[0] : hits.find((n) => n.toLowerCase() === typed.trim().toLowerCase()); if (e.key === "Enter" && one) pick(one); }} />
         {hits.length > 0 && <div className="row">{hits.map((n) => <button key={n} className="btn" onClick={() => pick(n)}>{n}</button>)}</div>}
         {digits.length >= 3 && !hits.length && <p className="sm">{t("noMatch")}</p>}
       </div>}

@@ -27,6 +27,7 @@ public static class Program
         b.Logging.AddProvider(new DiagLog.Provider(diag));
         b.Services.AddSingleton(ds);
         b.Services.AddSingleton<Live>();
+        b.Services.AddSingleton<Away>();
         b.Services.AddSingleton<Floor>();
         b.Services.AddSingleton<Kos>();
         b.Services.AddHostedService<KosWatch>();

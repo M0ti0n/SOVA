@@ -19,7 +19,7 @@ export interface Item { id: number; ordId: number; sklop: string; route: string[
 export interface Ev { id: number; at: string; by: string; act: string; args: Record<string, unknown>; undone: boolean }
 /** An unusable part that waits to be cut again, reported in DETEL; item: the card it belongs to, when the order is here. */
 export interface Bad { id: number; order: string | null; orders: string[]; drawing: string; pos: string; n: number; why: string; machine: string; sheet: string; mat: string; by: string; at: string; item: number | null }
-export interface State { bad: Bad[]; stages: Stage[]; halls: Hall[]; zones: Zone[]; people: Person[]; orders: Order[]; items: Item[]; undo: { act: string; args: Record<string, unknown> } | null; kos: boolean; today: string }
+export interface State { bad: Bad[]; stages: Stage[]; halls: Hall[]; zones: Zone[]; people: Person[]; orders: Order[]; items: Item[]; undo: { act: string; args: Record<string, unknown> } | null; kos: boolean; away: { kos?: string; detel?: string }; today: string }
 export interface Part { id: number; pos: string; kind: string; name: string; size: string; qty: number; done: boolean; by: string | null; at: string | null }
 export interface DrawingFull { id: number; itemId: number; no: string; name: string; qty: number; parent: string; bom: boolean; confirmed: boolean; url: string; parts: Part[] }
 export type Role = "admin" | "sova" | "viewer";
@@ -30,7 +30,17 @@ export class ApiError extends Error {
   constructor(public status: number, public code: string, public args?: Record<string, unknown>) { super(code); }
 }
 
-export async function api<R = void>(method: string, path: string, body?: unknown): Promise<R> {
+/** A button pressed twice is one request: the second press waits for the answer to the first. Undo is the exception, where each press takes back one more act. */
+const waiting = new Map<string, Promise<unknown>>();
+export function api<R = void>(method: string, path: string, body?: unknown): Promise<R> {
+  if (method === "GET" || path === "/undo") return request<R>(method, path, body);
+  const key = `${method} ${path} ${body === undefined ? "" : JSON.stringify(body)}`, now = waiting.get(key) as Promise<R> | undefined;
+  if (now) return now;
+  const p = request<R>(method, path, body).finally(() => waiting.delete(key));
+  waiting.set(key, p);
+  return p;
+}
+async function request<R>(method: string, path: string, body?: unknown): Promise<R> {
   let r: Response;
   try {
     r = await fetch("/api" + path, { method, headers: { ...diagHeaders, ...(body === undefined ? {} : { "Content-Type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });

@@ -31,6 +31,7 @@ SUITES = [
     ("novice", "novice_test.py", "Unintended use: what somebody does who does not know SOVA", 1200),
     ("tools", "tools_test.py", "Every drawing and 3D tool against known values: mouse, finger, pen, five zooms", 900),
     ("together", "together_test.py", "SOVA with the real KOS and the real DETEL (--kos, --detel)", 900),
+    ("audit", "audit_test.py", "What the audit of 27 December 2026 found, so that it does not come back", 600),
     ("cover", "cover_test.py", "Is there a test for every function? What is new and has none", 120),
     ("log", "log_test.py", "The diagnostic log: what is written, what never is, report, download, switch", 300),
     ("speed", "speed_test.py", "A full floor: 12 machines, about 1,900 drawings", 600),
@@ -81,6 +82,7 @@ class Run:
         s.parse(); s.t = time.time() - t0
     def parse(s):
         part = ""
+        open(os.path.join(OUT, s.name, "output.txt"), "w").write(s.out)   # all it said, for a suite that stopped early
         for l in s.out.splitlines():
             if l.startswith("## "): part = l[3:]
             elif l.startswith("NOTE "): w, _, y = l[5:].partition(" | "); s.notes.append((part, w.strip(), y))
@@ -114,12 +116,12 @@ def main():
     app = a.app or "/opt/sova/program"
     if a.build:
         app = os.path.join(tempfile.gettempdir(), "sova-under-test"); shutil.rmtree(app, ignore_errors=True)
-        for cmd, cwd in ((["npm", "ci", "--no-audit", "--no-fund"], "frontend"), (["npm", "run", "build"], "frontend"), (["dotnet", "publish", "-c", "Release", "-o", app], "backend/src/Sova.Api")):
+        for cmd, cwd in ((["npm", "ci", "--no-audit", "--no-fund"], "frontend"), (["npm", "run", "build"], "frontend"), (["dotnet", "publish", "-c", "Release", "-p:NuGetAudit=false", "-o", app], "backend/src/Sova.Api")):
             if cmd[1] == "ci" and os.path.isdir(os.path.join(ROOT, "frontend", "node_modules")): continue
             subprocess.run(cmd, cwd=os.path.join(ROOT, cwd), check=True)
         if a.detel and not os.environ.get("DETEL_APP"):
             d = os.environ["DETEL_DIR"]; to = os.environ["DETEL_APP"] = os.path.join(tempfile.gettempdir(), "detel-under-test"); shutil.rmtree(to, ignore_errors=True)
-            for cmd, cwd in ((["npm", "ci", "--no-audit", "--no-fund"], "frontend"), (["npm", "run", "build"], "frontend"), (["dotnet", "publish", "-c", "Release", "-o", to], "backend/src/Detel.Api")): subprocess.run(cmd, cwd=os.path.join(d, cwd), check=True)
+            for cmd, cwd in ((["npm", "ci", "--no-audit", "--no-fund"], "frontend"), (["npm", "run", "build"], "frontend"), (["dotnet", "publish", "-c", "Release", "-p:NuGetAudit=false", "-o", to], "backend/src/Detel.Api")): subprocess.run(cmd, cwd=os.path.join(d, cwd), check=True)
     if not glob.glob(os.path.join(app, "Sova.Api*")): raise SystemExit(f"No SOVA in {app}: use --app or --build")
     shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT); role = f"sova_test_{secrets.token_hex(4)}"; pw = secrets.token_hex(12); t0 = time.time()
     pg(f"psql -qc \"CREATE ROLE {role} LOGIN PASSWORD '{pw}'\"")

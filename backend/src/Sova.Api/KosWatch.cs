@@ -19,8 +19,8 @@ public sealed class KosWatch(Kos kos, NpgsqlDataSource ds, Live live, IConfigura
         var away = 0;
         for (var look = 1; ; look++)
         {
-            // when KOS is away: less and less often, at most an hour
-            try { await Task.Delay(TimeSpan.FromSeconds(Math.Min(every * Math.Pow(2, Math.Min(away, 5)), Math.Max(every, 3600))), stop); } catch (OperationCanceledException) { return; }
+            // when KOS is away: a little less often, at most every five minutes, so that the warning does not outlive the trouble
+            try { await Task.Delay(TimeSpan.FromSeconds(Math.Min(every * Math.Pow(2, Math.Min(away, 5)), Math.Max(every, 300))), stop); } catch (OperationCanceledException) { return; }
             if (look % BomsEvery == 0) boms.Clear();
             string? now = null;
             try { now = await Look(boms, stop); }
@@ -41,6 +41,7 @@ public sealed class KosWatch(Kos kos, NpgsqlDataSource ds, Live live, IConfigura
             if (await c.Setting("kos.url") is null) return null;
             orders = await c.Rows("SELECT id, kos_id FROM ord WHERE NOT archived AND kos_id IS NOT NULL ORDER BY id", r => (r.GetInt64(0), r.GetInt64(1)));
         }
+        try { await kos.Look(ct); } catch (Refused r) { return r.Code; }
         foreach (var o in orders)
             try { if (await kos.Check(o.Id, o.Kos, boms, ct)) live.Bump(); }
             catch (Refused r) when (r.Code is "kosUnreachable" or "kosCertificate" or "kosKey" or "kosOff" or "kosNotKos" or "kosNotSet") { return r.Code; }

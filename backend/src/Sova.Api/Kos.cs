@@ -8,7 +8,7 @@ namespace Sova.Api;
 
 /// <summary>KOS, through its read-only MCP connector: the orders, their drawings and bills of materials.
 /// SOVA only reads; it has no call that changes anything in KOS.</summary>
-public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live, ILogger<Kos> log)
+public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live, Away away, ILogger<Kos> log)
 {
     private static readonly string[] Colors = ["#1e8db5", "#4c9a2a", "#d39b00", "#8a4fb3", "#d0503a", "#a8683a", "#2f9e8f", "#c2497f", "#5b6fc4", "#7d8a2e"];
 
@@ -24,10 +24,25 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
     private async Task<(string Url, string Key)> Connection()
     {
         await using var c = await ds.OpenConnectionAsync();
-        return (await c.Setting("kos.url") ?? throw new Refused("kosNotSet"), await c.Setting("kos.key") ?? "");
+        return _saved = (await c.Setting("kos.url") ?? throw new Refused("kosNotSet"), await c.Setting("kos.key") ?? "");
     }
+    private (string Url, string Key) _saved;
+    private sealed record Http(string Message);
 
+    /// <summary>One question to KOS. Whether it can be read at all is kept for the warnings, for the connection that is saved.</summary>
     public async Task<JsonElement> Call((string Url, string Key) k, string tool, object args, CancellationToken ct, bool quiet = false)
+    {
+        try { var r = await Ask(k, tool, args, ct, quiet); if (k == _saved) away.Kos = null; return r; }
+        catch (Refused r)
+        {
+            if (k == _saved) away.Kos = r.Code is "kosUnreachable" or "kosCertificate" or "kosKey" or "kosOff" or "kosNotKos" || r.Args is Http ? r.Code : null;
+            throw;
+        }
+    }
+    /// <summary>Whether KOS answers again, when it did not.</summary>
+    public async Task Look(CancellationToken ct) { if (away.Kos is not null) await Call(await Connection(), "list_orders", new { limit = 1 }, ct, true); }
+
+    private async Task<JsonElement> Ask((string Url, string Key) k, string tool, object args, CancellationToken ct, bool quiet = false)
     {
         using var req = new HttpRequestMessage(HttpMethod.Post, k.Url + "/mcp")
         {
@@ -40,7 +55,7 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
             using var res = await http.CreateClient("kos").SendAsync(req, ct);
             if (res.StatusCode == HttpStatusCode.Unauthorized) throw new Refused("kosKey");
             if (res.StatusCode == HttpStatusCode.NotFound) throw new Refused("kosOff");
-            if (!res.IsSuccessStatusCode) throw new Refused("kosError", new { message = $"HTTP {(int)res.StatusCode}" });
+            if (!res.IsSuccessStatusCode) throw new Refused("kosError", new Http($"HTTP {(int)res.StatusCode}"));
             using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
             if (doc.RootElement.ValueKind != JsonValueKind.Object) throw new Refused("kosNotKos");
             if (doc.RootElement.TryGetProperty("error", out var e)) throw new Refused("kosError", new { message = S(e, "message") });
@@ -346,12 +361,13 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
             return Results.Ok(new { url = await c.Setting("kos.url") ?? "", hasKey = await c.Setting("kos.key") is not null });   // the key itself never leaves the server
         });
         // saved only when KOS answers with it
-        admin.MapPut("", async (KosSettings s, NpgsqlDataSource ds, Kos kos, Live live, CancellationToken ct) =>
+        admin.MapPut("", async (KosSettings s, NpgsqlDataSource ds, Kos kos, Live live, Away away, CancellationToken ct) =>
         {
             await using var c = await ds.OpenConnectionAsync(ct);
             if (string.IsNullOrWhiteSpace(s.Url))
             {
                 await c.SetSetting("kos.url", null); await c.SetSetting("kos.key", null);
+                away.Kos = null;
                 live.Bump();
                 return Results.Ok(new { orders = 0 });
             }
@@ -361,6 +377,7 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
             var key = !string.IsNullOrWhiteSpace(s.Key) ? s.Key.Trim() : had == url ? await c.Setting("kos.key") ?? "" : "";
             var r = await kos.Call((url, key), "list_orders", new { limit = 1 }, ct);
             await c.SetSetting("kos.url", url); await c.SetSetting("kos.key", key);
+            away.Kos = null;
             live.Bump();
             return Results.Ok(new { orders = L(r, "found") ?? 0 });
         });

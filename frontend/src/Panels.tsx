@@ -3,7 +3,7 @@ import { Card, Prio, Progress, Who } from "./Bits";
 import { useSova } from "./ctx";
 import { Icon } from "./icons";
 import { ProposalsDialog, AddOrderDialog, DrawingDialog, OrderDialog } from "./Dialogs";
-import { counts, groups, hasWords, itemName, itemsOf, orderProgress, zoneName, zoneOf, type Find } from "./logic";
+import { counts, groups, hasWords, here, itemName, itemsOf, orderProgress, zoneName, zoneOf, type Find } from "./logic";
 
 export function OrdersPanel() {
   const { t, s, can, open, me, tree } = useSova(), [q0, setQ] = useState(""), [shown, setShown] = useState<number[]>([]);
@@ -50,7 +50,7 @@ export function PeoplePanel() {
       {can && <><p>{t("peopleHint")}</p>
         <form className="row tight" onSubmit={(e) => { e.preventDefault(); void act("person.add", { name }).then((ok) => { if (ok) setName(""); }); }}><input value={name} maxLength={60} required placeholder={t("newPerson")} aria-label={t("newPerson")} onChange={(e) => setName(e.target.value)} /><button className="btn">{t("add")}</button></form></>}
       <div className="grp">{t("free")}</div><div className="row ppl0">{s.people.filter((p) => !p.zoneId).map((p) => <Who key={p.id} p={p} />)}</div>
-      {s.zones.map((z) => { const ps = s.people.filter((p) => p.zoneId === z.id); return <div key={z.id}><div className="grp">{zoneName(s, z)}<small>{ps.length || t("nobody")}</small></div><div className="row">{ps.map((p) => <Who key={p.id} p={p} />)}</div></div>; })}
+      {s.zones.map((z) => { const ps = s.people.filter((p) => p.zoneId === z.id), n = here(s, z).length; return <div key={z.id}><div className="grp">{zoneName(s, z)}<small>{n || t("nobody")}</small></div><div className="row">{ps.map((p) => <Who key={p.id} p={p} />)}</div></div>; })}
     </>
   );
 }

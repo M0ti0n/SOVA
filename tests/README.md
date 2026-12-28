@@ -51,6 +51,7 @@ Do not run it on the computer people work on: a full run keeps the processor and
 | `novice` | unintended use: wrong and absurd input, pressing twice, every wrong order of steps with every answer, dragging to nowhere, Back, reload, two windows, no network |
 | `tools` | every drawing and 3D tool against known values, on three scales, at five zooms, with mouse, finger and pen |
 | `together` | the real KOS and the real DETEL beside SOVA: changes, bad parts, apps that are away, keys that are taken away. Only with `--kos` and `--detel` |
+| `audit` | what the audit of 27 December 2026 found, so that it does not come back |
 | `cover` | whether every act, call, AI tool, refusal, drawing tool, settings page, warning and window has a test; and the refusals no other suite brings about |
 | `log` | the diagnostic log: what is written and what never is (passwords, keys), reporting, downloading, the switch |
 | `speed` | 12 machines, about 1,900 drawings |

@@ -1,11 +1,11 @@
 // The floor on three levels, like zooming a map: all buildings, the floor of one building, one work zone.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Hall, Item, Zone } from "./api";
-import { Card, itemState, NextButtons, Prio, Progress, SawnButton, StepButtons, Who } from "./Bits";
+import { Card, itemState, NextButtons, Prio, Progress, SawnButton, StepButtons, useConfirm, Who } from "./Bits";
 import { useSova } from "./ctx";
 import { DrawingDialog, ZoneDialog } from "./Dialogs";
 import { Icon, Plan } from "./icons";
-import { average, cardsIn, finds, hallOf, here, holds, iconOf, inZone, isBeside, isFull, isOver, isParts, isPark, itemName, laterOn, okN, orderOf, partsD, partsN, pName, stageOf, upcoming, zoneOf, type Group, type Place } from "./logic";
+import { average, cardsIn, finds, hallOf, here, holds, iconOf, inZone, isBeside, isFull, isOver, isPark, itemName, laterOn, okN, orderOf, partsD, partsN, pName, stageOf, upcoming, zoneOf, type Group, type Place } from "./logic";
 
 type Box = Pick<Zone, "x" | "y" | "w" | "h">;
 const css = (b: Box) => ({ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%` });
@@ -234,10 +234,10 @@ function Big({ g, z }: { g: Group; z: Zone }) {
 
 /** One drawing in its zone, with the button for what comes next. In a stage of the whole sklop the buttons are only below. */
 function Row({ i, z }: { i: Item; z: Zone }) {
-  const { s, t, can, act, open } = useSova(), d = i.drawings[0], st = stageOf(s, z.kind), [c, x] = itemState(t, s, i);
+  const { s, t, can, act, open } = useSova(), sure = useConfirm(), d = i.drawings[0], st = stageOf(s, z.kind), [c, x] = itemState(t, s, i);
   if (!d) return null;
-  const own = can && st && !st.whole && !isParts(z.kind) && z.kind !== "nest" && !i.done[z.kind], go = i.state === "wait" ? "item.start" : "item.confirm", l = t(i.state === "wait" ? "startIt" : "confirmIt");
-  return <div className="rw"><button data-c={i.id} aria-label={`${itemName(t, i)}: ${d.no}`} onClick={() => open(<DrawingDialog id={d.id} />, true)}><b>{d.no}</b> {d.name}</button><em className={c}>{x}</em>{own && <button className="btn sm_" aria-label={`${l}: ${d.no}`} onClick={() => void act(go, { ids: [i.id] })}>{l}</button>}</div>;
+  const own = can && st && !st.whole && !i.done[z.kind], l = t(i.state === "wait" ? "startIt" : "confirmIt");
+  return <div className="rw"><button data-c={i.id} aria-label={`${itemName(t, i)}: ${d.no}`} onClick={() => open(<DrawingDialog id={d.id} />, true)}><b>{d.no}</b> {d.name}</button><em className={c}>{x}</em>{own && <button className="btn sm_" aria-label={`${l}: ${d.no}`} onClick={(e) => e.detail < 2 && /* the second half of a double click on Začni is not Potrdi */ (i.state === "wait" ? void act("item.start", { ids: [i.id] }) : sure([i], z.kind))}>{l}</button>}</div>;
 }
 
 /** What comes to this zone next: drawings in their sklopi, by priority, and which of them could start now. */

@@ -21,7 +21,7 @@ with sync_playwright() as p:
     g.get_by_label("Naslov KOS").fill(KOS); g.get_by_label("Ključ").fill(KEY); btn("Preveri in shrani").tap(); expect(g.get_by_text("Povezano.", exact=False)).to_be_visible()
     btn("Hala").first.tap(); btn("Ljudje").tap(); g.get_by_placeholder("Ime nove osebe").fill("Laserist"); btn("Dodaj").tap(); expect(btn("Laserist")).to_be_visible()
     finger(mid(btn("Laserist")), mid(zone("Laser")), hold=350); expect(zone("Laser").get_by_role("button", name="Laserist")).to_be_visible(); ok("a person, held and dragged with a finger")
-    btn("Naročila").tap(); btn("+ Dodaj naročilo iz KOS").tap(); dlg.get_by_placeholder("Številka, naziv ali kupec").fill("0668"); btn("Dodaj", dlg).tap(); expect(dlg.get_by_text("že v hali")).to_be_visible(); btn("Zapri", dlg).tap()
+    btn("Naročila").tap(); btn("+ Dodaj naročilo iz KOS").tap(); dlg.get_by_placeholder("Številka, naziv ali kupec").fill("0668"); expect(dlg.locator(".parts li")).to_have_count(1); btn("Dodaj", dlg).tap(); expect(dlg.get_by_text("že v hali")).to_be_visible(); btn("Zapri", dlg).tap()
     expect(left.locator(".card")).to_have_count(2)
 
     btn("Pokaži N26-0668 kot stroj").tap(); T = g.locator("#tree"); T.get_by_role("button", name="Slide gate, ", exact=False).tap(); expect(T.locator(".ds button")).to_have_count(2); btn("Cel zaslon").tap(); T.locator(".ds button").first.tap(); expect(dlg.get_by_text("1606-20-0", exact=False).first).to_be_visible(); btn("Zapri", dlg).tap()

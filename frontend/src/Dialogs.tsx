@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { api, ApiError, type DrawingFull, type Item, type KosOrder, type Order, type Person, type Zone } from "./api";
 import { Proposals } from "./Bits";
 import { errorText, useSova } from "./ctx";
-import { facts, isBuilt, itemName, itemsOf, nr, orderOf, pName, stageOf, when } from "./logic";
+import { facts, isBuilt, itemName, itemsOf, nr, orderOf, pName, stageOf, when, zoneName, zoneOf } from "./logic";
 import { isStep } from "./draw/sheet";
 
 export const link = (u: string) => (/^https?:\/\//.test(u) ? u : undefined);
@@ -84,7 +84,7 @@ export function Files({ ord, no }: { ord: number; no?: string }) {
 }
 
 export function OrderDialog({ o: o0 }: { o: Order }) {
-  const { t, s, can, act, close, ask, say, fail, reload } = useSova(), o = s.orders.find((x) => x.id === o0.id), [busy, setBusy] = useState(false);
+  const { t, s, can, act, close, ask, say, fail, reload, tree } = useSova(), o = s.orders.find((x) => x.id === o0.id), [busy, setBusy] = useState(false);
   if (!o) return null;
   const refresh = async () => {
     setBusy(true);
@@ -103,7 +103,7 @@ export function OrderDialog({ o: o0 }: { o: Order }) {
       <Files ord={o.id} />
       {o.kosChange && <p className="info"><b>{t("kosChanged")}.</b> {t(o.kosChange.added + o.kosChange.removed + o.kosChange.changed ? "kosWhat" : "kosHead", o.kosChange)}{o.kosChange.removed > 0 && <> <b>{t("kosGone")}</b></>}</p>}
       <p className="sm">{t("synced", { t: when(o.syncedAt) })}{link(o.url) && <> · <a href={link(o.url)} target="_blank" rel="noreferrer">{t("openKos")}</a></>}</p>
-      <div className="row"><button className="btn main" onClick={close}>{t("close")}</button>
+      <div className="row"><button className="btn main" onClick={close}>{t("close")}</button><button className="btn" onClick={() => { close(); tree(o.id); }}>{t("treePrint")}</button>
         {can && <><button className="btn" disabled={busy} onClick={() => void refresh()}>{t(busy ? "reading" : "refreshKos")}</button>
           <button className="lnk bad" onClick={() => ask(t("archiveQ", { o: o.number }), t("archiveT"), [[t("archive"), () => void act("order.archive", { id: o.id })], [t("cancel"), () => {}]])}>{t("archive")}</button></>}</div>
     </div>
@@ -111,13 +111,13 @@ export function OrderDialog({ o: o0 }: { o: Order }) {
 }
 
 export function AddOrderDialog() {
-  const { t, fail, say, reload } = useSova(), [q, setQ] = useState(""), [r, setR] = useState<{ found: number; orders: KosOrder[] } | null>(null), [busy, setBusy] = useState<number | null>(null), last = useRef(0);
+  const { t, fail, say, reload } = useSova(), [q, setQ] = useState(""), [r, setR] = useState<{ found: number; orders: KosOrder[] } | null>(null), [busy, setBusy] = useState<number | null>(null), [bad, setBad] = useState(""), [again, setAgain] = useState(0), last = useRef(0);
   useEffect(() => {
     const n = ++last.current, h = setTimeout(() => {
-      api<{ found: number; orders: KosOrder[] }>("GET", `/kos/orders?q=${encodeURIComponent(q)}`).then((x) => { if (n === last.current) setR(x); }).catch((e: unknown) => { if (n === last.current) fail(e); });
+      api<{ found: number; orders: KosOrder[] }>("GET", `/kos/orders?q=${encodeURIComponent(q)}`).then((x) => { if (n === last.current) { setR(x); setBad(""); } }).catch((e: unknown) => { if (n !== last.current) return; if (e instanceof ApiError && e.status === 401) fail(e); else setBad(errorText(e)); });
     }, q ? 300 : 0);
     return () => clearTimeout(h);
-  }, [q, fail]);
+  }, [q, again, fail]);
   const add = async (o: KosOrder) => {
     setBusy(o.kosId);
     try { await api("POST", "/orders", { kosId: o.kosId }); await reload(); setR((x) => x && { ...x, orders: x.orders.map((y) => (y.kosId === o.kosId ? { ...y, here: true } : y)) }); say(t("orderAdded", { o: o.number })); } catch (e) { fail(e); }
@@ -127,8 +127,8 @@ export function AddOrderDialog() {
     <div className="form">
       <h2>{t("addOrder")}</h2>
       <input type="search" autoFocus value={q} placeholder={t("kosFind")} aria-label={t("kosFind")} onChange={(e) => setQ(e.target.value)} />
-      <p className="sm">{r ? t("kosFound", { n: r.found }) + (r.found > r.orders.length ? " " + t("kosShown") : "") : t("reading")}</p>
-      <ul className="parts tall">{r?.orders.map((o) => (
+      {bad ? <div className="row"><p className="bad" role="alert">{bad}</p><button className="btn" onClick={() => { setBad(""); setAgain(again + 1); }}>{t("tryAgain")}</button></div> : <p className="sm">{r ? t("kosFound", { n: r.found }) + (r.found > r.orders.length ? " " + t("kosShown") : "") : t("reading")}</p>}
+      <ul className="parts tall">{!bad && r?.orders.map((o) => (
         <li key={o.kosId}><div><b>{o.number}</b> {o.name}<small>{[o.customer, t("lines", { n: o.lines }), !o.confirmed && t("kosDraft")].filter(Boolean).join(", ")}</small></div>
           {o.here ? <small>{t("kosHere")}</small> : <button className="btn" disabled={busy !== null} onClick={() => void add(o)}>{t(busy === o.kosId ? "reading" : "add")}</button>}</li>))}</ul>
     </div>
@@ -139,11 +139,12 @@ export function DrawingDialog({ id }: { id: number }) {
   const { t, s, can, act, fail } = useSova(), [d, setD] = useState<DrawingFull | null>(null), i = s.items.find((x) => x.drawings.some((w) => w.id === id)), w = i?.drawings.find((x) => x.id === id);
   useEffect(() => { api<DrawingFull>("GET", `/drawings/${id}`).then(setD).catch(fail); }, [id, s, fail]);
   if (!d || !i || !w) return <p>…</p>;
-  const open = d.parts.filter((p) => "LSX".includes(p.kind) && !p.done);
+  const at = zoneOf(s, i), open = d.parts.filter((p) => "LSX".includes(p.kind) && !p.done);
   return (
     <div className="form">
       <h2>{d.no} {d.name}</h2>
       <p>{orderOf(s, i).number} {itemName(t, i)}, {t("pieces", { n: d.qty })}{d.parent && ` · ${t("partOf", { p: d.parent })}`}{link(d.url) && <> · <a href={link(d.url)} target="_blank" rel="noreferrer">{t("openKos")}</a></>}</p>
+      <p>{at ? t("nowIn", { z: zoneName(s, at) }) + (i.location ? `, ${i.location}` : "") : t("notStarted")}</p>
       <p className={w.ok ? "good" : ""}>{d.confirmed ? t("byHand") + " " : ""}{w.ok ? t("drawingComplete") : !d.bom ? t("drawingNoBom") : t("missing", { l: open.map((p) => p.pos || p.name).slice(0, 12).join(", ") + (open.length > 12 ? " …" : "") })}</p>
       <Files ord={i.ordId} no={d.no} />
       <ul className="parts tall">{d.parts.map((p) => (

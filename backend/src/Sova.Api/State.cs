@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Npgsql;
 
 namespace Sova.Api;
@@ -42,17 +43,17 @@ public static class State
                       'mat', b.mat, 'by', b.by_name, 'at', b.at, 'item', (SELECT min(d.item_id) FROM drawing d JOIN item i ON i.id = d.item_id JOIN ord o ON o.id = i.ord_id AND NOT o.archived
                         WHERE {{Same("o.number")}} = {{Same("b.order_no")}} AND {{Same("d.no")}} = {{Same("b.drawing")}})) ORDER BY b.at DESC, b.id DESC), '[]') FROM bad_part b),
           'kos', EXISTS (SELECT 1 FROM setting WHERE key = 'kos.url'),
-          'today', current_date)::text
+          'away', $2::jsonb, 'today', current_date)::text
         """;
 
-    public static Task<string?> ReadAsync(NpgsqlConnection c, int user) => c.One<string>(Sql, user);
+    public static Task<string?> ReadAsync(NpgsqlConnection c, int user, Away away) => c.One<string>(Sql, user, JsonSerializer.Serialize(away.All));
 
     public static void MapState(this WebApplication app)
     {
-        app.MapGet("/api/state", async (HttpContext x, NpgsqlDataSource ds) =>
+        app.MapGet("/api/state", async (HttpContext x, NpgsqlDataSource ds, Away away) =>
         {
             await using var c = await ds.OpenConnectionAsync();
-            return Results.Text(await ReadAsync(c, Auth.Id(x.User)), "application/json");
+            return Results.Text(await ReadAsync(c, Auth.Id(x.User), away), "application/json");
         });
 
         app.MapGet("/api/live", (HttpContext x, Live live, IHostApplicationLifetime life) => live.Stream(x, life.ApplicationStopping));

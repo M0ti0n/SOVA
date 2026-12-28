@@ -151,13 +151,17 @@ export function facts(t: T, s: State, o: Order): string {
 /** the numbers of a few drawings */
 export const nos = (l: Has[], max = 5) => { const d = l.flatMap((i) => i.drawings.map((x) => x.no)); return d.slice(0, max).join(", ") + (d.length > max ? ` +${d.length - max}` : ""); };
 
-export interface Find { tone: "r" | "y" | "g"; title: string; text: string; zone?: number; item?: number; decide?: number; hw?: number }
+export interface Find { /** a drawing that opens */ drawing?: number; tone: "r" | "y" | "g"; title: string; text: string; zone?: number; item?: number; decide?: number; hw?: number }
 export function finds(t: T, s: State): Find[] {
   const F: Find[] = [];
+  for (const k of ["kos", "detel"] as const) {
+    const why = s.away?.[k];
+    if (why) F.push({ tone: "y", title: t(why.endsWith("Key") ? "w.awayKey" : why === "kosUnreachable" || why === "detelAway" ? "w.away" : "w.awayLink", { a: k.toUpperCase() }), text: t(k === "kos" ? "w.awayKos" : "w.awayDetel") });
+  }
   const bad = new Map<string, Bad[]>();
   for (const b of s.bad) { const k = `${b.order ?? ""}|${b.drawing}`; bad.set(k, [...(bad.get(k) ?? []), b]); }
   for (const l of bad.values()) F.push({
-    tone: "r", title: t("w.bad", { o: l[0].order ?? l[0].orders.join(" / "), d: l[0].drawing }).trim(), item: l[0].item ?? undefined,
+    tone: "r", title: t("w.bad", { o: l[0].order ?? l[0].orders.join(" / "), d: l[0].drawing }).trim(), item: l[0].item ?? undefined, drawing: ((d) => d?.find((x) => x.no === l[0].drawing) ?? d?.[0])(s.items.find((i) => i.id === l[0].item)?.drawings)?.id,
     text: l.map((b) => t("w.badT", { p: b.pos ? `${b.pos}: ` : "", n: b.n, w: b.why, m: b.machine, s: b.sheet, x: b.mat, b: b.by, d: when(b.at) })).join(" "),
   });
   for (const z of s.zones) {
@@ -205,8 +209,9 @@ export function eventText(t: T, act: string, a: Record<string, unknown>): string
   const day = (x: unknown) => (typeof x === "string" && ISO.test(x) ? shortDay(x) : "?");
   if ("sklop" in a) v.sklop = `${a.order ?? ""} ${a.sklop || t("noSklop")}`.trim() + (!/^(item|advice)\./.test(act) ? "" : a.drawing ? `, ${String(a.drawing)}` : a.n ? `, ${t("nDrawings", { n: a.n })}` : "");
   let k = act;
+  const extra = () => { const l = [a.finished && `${t("finishedL")}: ${String(a.finished)}`, a.skipped && `${t("skipped")}: ${String(a.skipped)}`, a.dropped && `${t("notNeeded").toLowerCase()}: ${String(a.dropped)}`, a.delivery && `${t("wholeOrder")}: ${t(`dl.${String(a.delivery)}` as "dl.open").toLowerCase()}`].filter(Boolean); return l.length ? ` (${l.join("; ")})` : ""; };
   if (act === "undo") return t("ev.undo", { x: eventText(t, String(a.act), (a.args ?? {}) as Record<string, unknown>) });
-  if (act === "item.move") { v.from = a.from ?? t("list"); v.to = (a.to ?? t("list")) + (a.location ? `, ${String(a.location)}` : "") + (a.dropped ? ` (${t("notNeeded").toLowerCase()}: ${String(a.dropped)})` : ""); }
+  if (act === "item.move") { v.from = a.from ?? t("list"); v.to = (a.to ?? t("list")) + (a.location ? `, ${String(a.location)}` : "") + extra(); }
   if (act === "item.confirm") v.step = a.stepName ?? t(`p.${String(a.step)}` as "p.nest");
   if (act === "zone.stop") { if (a.stop) v.stop = t(`st.${String(a.stop)}` as "st.fault") + (a.note ? `, ${String(a.note)}` : ""); else k = "zone.run"; }
   if (act === "person.zone") v.zone = a.zone ?? t("free");
