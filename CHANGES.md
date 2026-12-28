@@ -1,6 +1,6 @@
 # Changes
 
-## Next build
+## SOVA 0.1.10 · 2026-12-28
 
 - The owl in the top bar is 36 px, the same as the icons of the other apps in the family. The bar is as high as before.
 
