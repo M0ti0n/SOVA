@@ -1,6 +1,6 @@
 # Changes
 
-## Next build
+## SOVA 0.1.9 · 2026-12-28
 
 - **3D models.** STEP files in the RISBE folder open in SOVA: turn, zoom, look straight at a face, measure (corners, edges, holes, faces, between two of them),
   take an assembly apart, show one part alone and open its drawing. A model is listed at its drawing, that of the whole machine in the order's settings.
