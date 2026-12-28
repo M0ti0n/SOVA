@@ -79,7 +79,7 @@ only the complete drawings. Moving everything is still possible, but it stays ma
 
 ### An order as a tree (built)
 
-The tab "Stroj" shows one order the way the BOM goes: full assembly -> sklop -> part. A part is one drawing; the positions on it
+The tab "Naročila" (until 0.1.10 "Stroj") shows one order the way the BOM goes: full assembly -> sklop -> part. A part is one drawing; the positions on it
 show only when it is opened. A drawing under another drawing stays in the same sklop, with a note, not as a fourth level. Every
 drawing counts the same (weight was considered; counting is easier to check by eye). The same page is the screen for a TV and the
 sheet for a meeting or a customer. Not built: where the work of an order is now, as sklopi x stages with circles.

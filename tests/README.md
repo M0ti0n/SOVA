@@ -44,7 +44,7 @@ Do not run it on the computer people work on: a full run keeps the processor and
 | `data` | random work with checks after every step, undo back to the start, many people at once |
 | `rights` | every call of the server as nobody, viewer, dispatcher and admin; nonsense in every field; sign-in; keys for AI programs |
 | `search` | the list beside the floor, orders in KOS, "Kateri del je to?", the AI access, the history, each against an independent calculation |
-| `numbers` | the same percent, parts, drawings and warnings in Hala, Potek, Stroj, the AI access and the database |
+| `numbers` | the same percent, parts, drawings and warnings in Operacije, Napredek, Naročila, the AI access and the database |
 | `robot` | opens every screen on a phone, a tablet and a PC, light and dark, and presses at random: errors, broken or cut text, contrast, small buttons |
 | `layout` | text out of its button or card, text on text, something over a button, buttons on each other, outside of the window, cut names; about 65 screens in ten sizes; buttons that move when something is pressed |
 | `workday` | intended use: one order from KOS to dispatch by four people at once, compared on the screens, the server, the database and the AI access |

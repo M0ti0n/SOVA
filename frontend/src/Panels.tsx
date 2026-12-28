@@ -28,7 +28,7 @@ export function OrdersPanel() {
         return (
           <section key={o.id} className="ord">
             <div className="oh"><button className="on" aria-expanded={is} onClick={() => setShown(is ? shown.filter((x) => x !== o.id) : [...shown, o.id])}><Prio o={o} /><b>{o.number}</b> {o.name}</button>
-              <button className="more" aria-label={t("showTree", { o: o.number })} title={t("tree")} onClick={() => tree(o.id)}><Icon n="tree" /></button>
+              <button className="more" aria-label={t("showTree", { o: o.number })} title={t("showTree", { o: o.number })} onClick={() => tree(o.id)}><Icon n="tree" /></button>
               <button className="more" aria-label={t("orderSettings", { o: o.number })} onClick={() => open(<OrderDialog o={o} />)}>…</button></div>
             <Progress x={orderProgress(s, o)} color={o.color} />
             <div className="cn"><span>{t("parts")} <b>{c.d}/{c.n}</b></span><span>{t("complete2")} <b>{c.ok}/{c.all}</b></span>{c.owns > 0 && <span>{c.last!.name} <b>{c.own}/{c.owns}</b></span>}</div>

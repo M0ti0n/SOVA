@@ -26,7 +26,7 @@ SUITES = [
     ("data", "data_test.py", "Random work with checks after each step, undo, many people at once", 1500),
     ("rights", "rights_test.py", "Every call of the server: who may, and what it does with nonsense", 600),
     ("search", "search_test.py", "Every search, compared with an independent calculation", 600),
-    ("numbers", "numbers_test.py", "The same numbers in Hala, Potek, Stroj, the AI access and the database", 600),
+    ("numbers", "numbers_test.py", "The same numbers in Operacije, Napredek, Naročila, the AI access and the database", 600),
     ("robot", "robot_test.py", "Opens and presses everything on a phone, a tablet and a PC", 1500),
     ("layout", "layout_test.py", "Texts and buttons stay where they belong: every screen in ten sizes", 1800),
     ("workday", "workday_test.py", "Intended use: one order from KOS to dispatch, by four people at once", 900),

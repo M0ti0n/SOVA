@@ -82,7 +82,7 @@ Take a picture at each step and look at it. Work with what you see on the screen
 | 13 | Dispečer | Open the drawing 1606-10-01, measure the plate, save; open the 3D model, measure two holes | 850 × 400; the holes 340 mm apart. Ogled sees the saved dimension |
 | 14 | Phone | Skeniraj without a camera: type 1606-10-02; then *Številke ni ali je ne preberem* with plate, 5 mm, 900 × 420 | The drawing with its buttons; the right part is first in the list |
 | 15 | Dispečer | Take everything on to Odprema with the suggested buttons | Assembly asks for the whole sklop; the question whether to assemble or ship welded comes once |
-| 16 | Ogled | Potek and Stroj, Cel zaslon, Natisni → Za kupca | 100 % in all three. The customer's list has no priority and nothing about what stands |
+| 16 | Ogled | the tabs Napredek and Naročila, Cel zaslon, Natisni → Za kupca | 100 % in all three. The customer's list has no priority and nothing about what stands |
 | 17 | Dispečer | Odstrani iz hale, then Razveljavi | Gone everywhere, and back |
 | 18 | Admin | Zgodovina, Diagnostični dnevnik (report a problem, download), Varnostna kopija | The whole day is there, with who and when; no password and no key in the log |
 
@@ -179,7 +179,7 @@ A measurement must be the same at every zoom, after the window was turned, after
 | GNEZDO away | off, a key taken away, an older version (it cannot list its projects: SOVA must not say that parts are missing when it cannot know) | keep what it knew and say what is wrong |
 | Orders folder | An order without a folder, without RISBE, a file replaced while it is open, a file in use, 300 files, a name with č and spaces, the folder unplugged | only read: compare the folder before and after |
 | AI program → SOVA (MCP) | All nine tools with sensible and senseless questions, the tenth only when it is allowed; a revoked key; the same question to KOS and SOVA | the AI must not be able to change anything |
-| The same facts everywhere | One drawing: KOS, SOVA's floor, Potek, Stroj, warnings, AI | — |
+| The same facts everywhere | One drawing: KOS, SOVA's floor (Operacije), Napredek, Naročila, warnings, AI | — |
 
 ## 9. The report
 
@@ -214,7 +214,7 @@ Then, in this order:
 |---|---|
 | naročilo, sklop, risba, del | order, group of drawings, drawing, part |
 | hala, cona, stavba | floor, work zone, building |
-| Potek, Stroj, Opozorila, Zgodovina | table of progress, the order as a tree, warnings, history |
+| tabs Napredek, Naročila; Opozorila, Zgodovina | table of progress, the order as a tree, warnings, history |
 | gnezdenje, razrez, žaga, krivljenje | nesting, cutting, saw, bending |
 | predmontaža, varjenje, barvanje, končna montaža | tacking, welding, painting, final assembly |
 | izhodna kontrola, odprema, skladišče, zunaj | final check, dispatch, storage, outside |

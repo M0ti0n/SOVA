@@ -32,12 +32,16 @@ Vidijo jo samo skrbniki.
 
 ## Zavihki
 
-* **Hala**, **Potek** in **Stroj** so vedno odprti. Vsaka risba se odpre v svojem zavihku, zato jih je lahko odprtih več hkrati.
+* **Naročila**, **Napredek** in **Operacije** so vedno odprti:
+  * **Naročila:** eno naročilo kot drevo, od stroja do risbe.
+  * **Napredek:** tabela vseh naročil.
+  * **Operacije:** hala s conami, kjer se dela. Ta zavihek se odpre prvi.
+* Vsaka risba se odpre v svojem zavihku, zato jih je lahko odprtih več hkrati.
 * Risbo zapreš z **×** na zavihku. Pika na zavihku pomeni, da oznake na risbi še niso shranjene; pred zapiranjem SOVA
   vpraša, ali jih shrani.
 * Odprti zavihki ostanejo tudi po osvežitvi strani. Neshranjene oznake ne.
 
-## Naročila
+## Seznam naročil (levo)
 
 * **+ Dodaj naročilo iz KOS:** poišči po številki, nazivu ali kupcu in klikni **Dodaj**. SOVA prebere sklope, risbe s
   podsestavi in dele. V KOS nikoli ničesar ne spremeni.
@@ -52,12 +56,12 @@ Vidijo jo samo skrbniki.
   * **Opozarjaj na vijake in opremo**, če se naročilo sestavlja tukaj. To je samo opomnik.
   * **Osveži iz KOS**, ko se naročilo v KOS spremeni. Kar je potrjeno, ostane potrjeno. Če je kosov dela več kot prej, je
     del spet odprt. Če v KOS preimenuješ sklop ali risbo prestaviš v drug sklop, risba ostane v svoji coni z vsem, kar je narejeno.
-  * **Drevo in tiskanje** odpre naročilo pod **Stroj**, kjer ga tudi natisneš.
+  * **Drevo in tiskanje** odpre zavihek **Naročila**, kjer ga tudi natisneš.
   * **Odstrani iz hale**, ko je naročilo končano. V bazi ostane.
 * **Spremenjeno v KOS:** oznaka pri naročilu pove, da je bilo v KOS spremenjeno, odkar ga je SOVA prebrala. Klik pokaže, koliko risb je novih,
   odstranjenih in spremenjenih. SOVA pogleda vsaki 2 minuti, kosovnice risb pa vsake pol ure. Sama ne spremeni ničesar: naročilo osvežiš, ko ti ustreza.
 
-## Hala
+## Operacije: hala
 
 ### Trije pogledi
 
@@ -107,9 +111,9 @@ Vidijo jo samo skrbniki.
 * **Uredi pot:** kateri koraki veljajo za risbo ali za vse označene. Če jo povlečeš v cono, ki je ni v poti, se korak doda
   sam.
 
-## Stroj: naročilo kot drevo
+## Naročila: naročilo kot drevo
 
-Zavihek **Stroj** pokaže eno naročilo tako, kot je v kosovnici: **stroj → sklop → risba**. Namenjen je velikim naročilom, na
+Zavihek **Naročila** pokaže eno naročilo tako, kot je v kosovnici: **stroj → sklop → risba**. Namenjen je velikim naročilom, na
 primer celim strojem. Odpreš ga na zavihku ali z ikono drevesa ob naročilu.
 
 * **Kvadratek je ena risba.** Barva pove, v katerem koraku je: siva še ni začeta, močnejša kot je barva, dlje je risba, zelena je
@@ -299,9 +303,9 @@ celega stroja ali sklopa pa v nastavitvah naročila (…). Model ne nadomesti ri
 * Osebo povleci v cono. Klik nanjo odpre **dopust ali odsotnost** od–do; konec lahko ostane prazen.
 * Kdor je odsoten, ostane v svoji coni, a se ne šteje. SOVA ne hrani razloga odsotnosti.
 
-## Potek in Opozorila
+## Napredek in Opozorila
 
-* **Potek** je ista slika kot tabela: napredek, deli, risbe in koraki vsakega sklopa. Puščica pred sklopom odpre njegove
+* **Napredek** je ista slika kot tabela: napredek, deli, risbe in koraki vsakega sklopa. Puščica pred sklopom odpre njegove
   risbe.
 * **Opozorila** SOVA izračuna sproti: cona stoji ali je brez ljudi, ozko grlo ali prepolna, nekompletne risbe tam,
   kjer morajo biti kompletne, sklop v montaži, ki ni skupaj, preskočen korak, risbe brez kosovnice, risbe, ki stojijo, in
@@ -311,7 +315,7 @@ celega stroja ali sklopa pa v nastavitvah naročila (…). Model ne nadomesti ri
 * **Delov ni v GNEZDU:** pločevina iz kosovnice, ki je nihče ni uvozil, z risbo in pozicijo. SOVA na to opozori, ko so prve table naročila že poslane na
   stroj ali ko je risba že mimo gnezdenja, da pri novem naročilu ne opozarja prezgodaj. Enako pove, če je v GNEZDU manj kosov, kot jih je v kosovnici.
   Če je bil del razrezan drugje, ga potrdi ročno in opozorila ni več.
-* **Napredek:** vsak korak poti šteje enako, gnezdenje in razrez rasteta z vsakim končanim delom.
+* **Odstotek napredka:** vsak korak poti šteje enako, gnezdenje in razrez rasteta z vsakim končanim delom.
 
 ## Diagnostični dnevnik
 

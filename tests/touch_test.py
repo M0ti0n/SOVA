@@ -19,13 +19,13 @@ with sync_playwright() as p:
 
     g.goto(B); btn("Prijava").tap(); btn("SOVA", exact=False).first.tap(); g.get_by_role("menuitem", name="Nastavitve", exact=False).tap(); btn("Povezave", exact=False).tap(); kf = g.get_by_role("form", name="KOS")
     kf.get_by_label("Naslov KOS").fill(KOS); kf.get_by_label("Ključ").fill(KEY); kf.get_by_role("button", name="Preveri in shrani").tap(); expect(g.get_by_text("Povezano.", exact=False)).to_be_visible()
-    btn("Hala").first.tap(); btn("Ljudje").tap(); g.get_by_placeholder("Ime nove osebe").fill("Laserist"); btn("Dodaj").tap(); expect(btn("Laserist")).to_be_visible()
+    btn("Operacije").first.tap(); btn("Ljudje").tap(); g.get_by_placeholder("Ime nove osebe").fill("Laserist"); btn("Dodaj").tap(); expect(btn("Laserist")).to_be_visible()
     finger(mid(btn("Laserist")), mid(zone("Laser")), hold=350); expect(zone("Laser").get_by_role("button", name="Laserist")).to_be_visible(); ok("a person, held and dragged with a finger")
-    btn("Naročila").tap(); btn("+ Dodaj naročilo iz KOS").tap(); dlg.get_by_placeholder("Številka, naziv ali kupec").fill("0668"); expect(dlg.locator(".parts li")).to_have_count(1); btn("Dodaj", dlg).tap(); expect(dlg.get_by_text("že v hali")).to_be_visible(); btn("Zapri", dlg).tap()
+    g.locator("#rail").get_by_role("button", name="Naročila", exact=True).tap(); btn("+ Dodaj naročilo iz KOS").tap(); dlg.get_by_placeholder("Številka, naziv ali kupec").fill("0668"); expect(dlg.locator(".parts li")).to_have_count(1); btn("Dodaj", dlg).tap(); expect(dlg.get_by_text("že v hali")).to_be_visible(); btn("Zapri", dlg).tap()
     expect(left.locator(".card")).to_have_count(2)
 
-    btn("Pokaži N26-0668 kot stroj").tap(); T = g.locator("#tree"); T.get_by_role("button", name="Slide gate, ", exact=False).tap(); expect(T.locator(".ds button")).to_have_count(2); btn("Cel zaslon").tap(); T.locator(".ds button").first.tap(); expect(dlg.get_by_text("1606-20-0", exact=False).first).to_be_visible(); btn("Zapri", dlg).tap()
-    btn("Zapri", T).tap(); expect(btn("Cel zaslon")).to_be_visible(); g.set_viewport_size({"width": 390, "height": 844}); assert g.evaluate("document.documentElement.scrollWidth") <= 390; g.set_viewport_size({"width": 1180, "height": 820}); btn("Hala").first.tap(); ok("the tree of an order, with a finger, and on a phone")
+    btn("Pokaži N26-0668 kot drevo").tap(); T = g.locator("#tree"); T.get_by_role("button", name="Slide gate, ", exact=False).tap(); expect(T.locator(".ds button")).to_have_count(2); btn("Cel zaslon").tap(); T.locator(".ds button").first.tap(); expect(dlg.get_by_text("1606-20-0", exact=False).first).to_be_visible(); btn("Zapri", dlg).tap()
+    btn("Zapri", T).tap(); expect(btn("Cel zaslon")).to_be_visible(); g.set_viewport_size({"width": 390, "height": 844}); assert g.evaluate("document.documentElement.scrollWidth") <= 390; g.set_viewport_size({"width": 1180, "height": 820}); btn("Operacije").first.tap(); ok("the tree of an order, with a finger, and on a phone")
 
     g.set_viewport_size({"width": 1180, "height": 330})   # a short screen: the list is longer than it
     top = lambda: left.evaluate("e => e.scrollTop"); card = left.locator(".card").first; card.scroll_into_view_if_needed(); y = mid(card)[1]; left.evaluate("(e, d) => e.scrollTop += d", y - 190); g.wait_for_timeout(100); at, t0 = mid(card), top(); assert t0 > 60 and at[1] < 230, (at, t0)
