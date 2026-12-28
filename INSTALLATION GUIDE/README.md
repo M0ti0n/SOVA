@@ -31,6 +31,9 @@ Na koncu se izpiše naslov, na primer `http://192.168.1.10:8095`.
 
 SOVA iz KOS samo bere.
 
+**GNEZDO** (neobvezno): SOVA izve, kateri deli so v gnezdih, poslani na stroj in izrezani, ter izrezane potrdi sama. V GNEZDU naredi ključ pod *Settings →
+Administration → Status API keys*, v SOVI pa ga vpiši pod *Nastavitve → Povezava z GNEZDOM*. Projekti v GNEZDU se morajo začeti s številko naročila.
+
 **DETEL** (neobvezno): slabi kosi, ki jih operaterji prijavijo ob strojih, se pokažejo med opozorili. V DETLU naredi ključ pod *Nastavitve → Povezave →
 Dostop za SOVO in AI*, v SOVI pa ga vpiši pod *Nastavitve → Povezava z DETLOM*.
 

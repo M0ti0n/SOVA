@@ -45,7 +45,7 @@ with section("DETEL answers wrong things"):
     # an address with a certificate nobody trusts
     import ssl; crt = os.path.join(os.environ.get("WORK", "/tmp"), "x.pem"); r = subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", crt, "-out", crt + ".crt", "-days", "2", "-subj", "/CN=127.0.0.1"], capture_output=True)
     if r.returncode == 0:
-        c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); c.load_cert_chain(crt + ".crt", crt); d2 = Detel(); d2.srv.socket = c.wrap_socket(d2.srv.socket, server_side=True); url = d2.url.replace("http:", "https:"); refused("DETEL with an unknown certificate", a("PUT", "/api/settings/detel", url=url, key="x"), "detelCertificate"); refused("KOS with an unknown certificate", a("PUT", "/api/settings/kos", url=url, key="x"), "kosCertificate")
+        c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); c.load_cert_chain(crt + ".crt", crt); d2 = Detel(); d2.srv.socket = c.wrap_socket(d2.srv.socket, server_side=True); url = d2.url.replace("http:", "https:"); refused("DETEL with an unknown certificate", a("PUT", "/api/settings/detel", url=url, key="x"), "detelCertificate"); refused("GNEZDO with an unknown certificate", a("PUT", "/api/settings/gnezdo", url=url, key="x"), "gnezdoCertificate"); refused("KOS with an unknown certificate", a("PUT", "/api/settings/kos", url=url, key="x"), "kosCertificate")
     else: note("certificates were not tested", "openssl is not installed here")
 note("the message that a copy of the database could not be made (backupFailed) is brought about by no suite", "on a throwaway server: rename pg_dump, press Naredi kopijo zdaj, and read what SOVA says")
 finish()

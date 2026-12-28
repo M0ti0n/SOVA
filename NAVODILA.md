@@ -305,9 +305,12 @@ celega stroja ali sklopa pa v nastavitvah naročila (…). Model ne nadomesti ri
   risbe.
 * **Opozorila** SOVA izračuna sproti: cona stoji ali je brez ljudi, ozko grlo ali prepolna, nekompletne risbe tam,
   kjer morajo biti kompletne, sklop v montaži, ki ni skupaj, preskočen korak, risbe brez kosovnice, risbe, ki stojijo, in
-  risbe, pripravljene za naprej. Tudi, če KOS ali DETEL ne odgovarja: hala dela naprej z zadnjimi podatki.
+  risbe, pripravljene za naprej. Tudi, če KOS, GNEZDO ali DETEL ne odgovarja: hala dela naprej z zadnjimi podatki.
 * **Slab kos za ponovni razrez** pride iz DETLA: operater ob stroju je kos prijavil kot neuporaben. Opozorilo pove naročilo, risbo, razlog, stroj in
   tablo ter ostane, dokler kos ni ponovno izrezan. Klik odpre risbo. Če je risba v več naročilih in program ne pove, za katero gre, so našteta vsa.
+* **Delov ni v GNEZDU:** pločevina iz kosovnice, ki je nihče ni uvozil, z risbo in pozicijo. SOVA na to opozori, ko so prve table naročila že poslane na
+  stroj ali ko je risba že mimo gnezdenja, da pri novem naročilu ne opozarja prezgodaj. Enako pove, če je v GNEZDU manj kosov, kot jih je v kosovnici.
+  Če je bil del razrezan drugje, ga potrdi ročno in opozorila ni več.
 * **Napredek:** vsak korak poti šteje enako, gnezdenje in razrez rasteta z vsakim končanim delom.
 
 ## Diagnostični dnevnik
@@ -321,6 +324,22 @@ odprte risbe in 3D modele, skeniranje, prijave, klice AI, počasne klice (nad 2 
 * Ostane na strežniku, 30 dni in največ 200 MB. Prijavi in prenese ga lahko vsak, vklopi ali izklopi pa samo skrbnik. Vklopljen je od začetka.
 
 **Zgodovina** je nekaj drugega: pove, kdo je na hali kaj naredil, in ostane za vedno.
+
+## Povezava z GNEZDOM
+
+V GNEZDU odpri **Settings → Administration → Status API keys** in naredi ključ z imenom SOVA, brez kljukice *May mark sheets as cut*. V SOVI odpri
+**Nastavitve → Povezava z GNEZDOM**, vpiši naslov GNEZDA in ključ ter klikni **Preveri in shrani**. SOVA iz GNEZDA samo bere, enkrat na minuto.
+
+* **Ime projekta v GNEZDU se mora začeti s številko naročila.** Ničle in to, kar je za številko, niso pomembni: `N26-0879`, `N26-879`,
+  `N26-0879 STROJ 1` in `N26-879 STROJ 1` so isto naročilo. Če ima naročilo več projektov, jih SOVA šteje skupaj. `N26-0879-2` je drugo naročilo.
+  Starejše GNEZDO ne pove, katere projekte ima: takrat SOVA najde le projekt brez dodanega imena ali z enakim imenom kot v KOS.
+* **Pri vsakem delu iz pločevine** (klik na risbo) piše, kje je: ni uvožen, uvožen, v nalogi, v gnezdu, poslan na stroj, se reže, izrezan, s številom
+  kosov in imenom table. Pozicija 1 iz kosovnice je v GNEZDU `P1`; `P1A` in `P1B` sta skupaj pozicija 1. Zrcaljena risba (ZR) se lahko reže pod osnovno.
+* **Izrezane dele potrdi SOVA sama**, v zgodovini piše GNEZDO. Ko so izrezani vsi deli risbe, je končan tudi razrez; ko so vsi v gnezdih, gnezdenje.
+  Risbe SOVA nikoli ne premakne sama.
+* **Popraviš lahko vedno.** Če potrditev prekličeš, ostane preklicana, dokler v GNEZDU ni izrezanih več kosov. Kar potrdiš ročno, GNEZDO ne spremeni.
+* Če je tabla v GNEZDU pomotoma označena kot izrezana in to popraviš tam, SOVA dele spet odpre. Enako, če operater v DETLU kos prijavi kot slab. Če je
+  naloga v GNEZDU izbrisana, potrjeno ostane.
 
 ## Povezava z DETLOM
 

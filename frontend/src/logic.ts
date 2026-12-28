@@ -1,5 +1,5 @@
 // What the floor means: progress, what is complete, and what needs attention. Only reads the state.
-import type { Bad, Drawing, Item, Order, Person, Stage, State, Zone } from "./api";
+import type { Bad, Drawing, Item, Order, PartGz, Person, Stage, State, Zone } from "./api";
 import type { T } from "./i18n";
 
 export const isPark = (k?: string) => k === "store" || k === "out";
@@ -148,15 +148,22 @@ export function facts(t: T, s: State, o: Order): string {
   return (k.last ? t("factsOwn", { p: k.last.name, a: k.own, b: k.owns }) + " " : "") + t("facts", { c: k.ok, d: k.all }) + " " + (post.length && s.people.length && !post.some((z) => here(s, z).length) ? t("asmNobody") : waiting ? t("asmBusy", { n: waiting }) : t("asmFree"));
 }
 
+/** where a part is in GNEZDO, in words; of a part that is confirmed and cut there only the programs */
+export function gzText(t: T, g: PartGz, done: boolean): string {
+  const k = g.status === "partlySent" ? "sent" : g.status === "partlyCut" ? "cut" : g.status, at = g.sheets ? ` (${g.sheets})` : "";
+  if (done && k === "cut") return g.sheets ? t("gzSheet", { s: g.sheets }) : "";
+  const n = { nested: g.nested, sent: g.sent, cut: g.cut, cutting: g.sent }[k];
+  return `GNEZDO: ${t(`gz.${k}` as "gz.missing")}${n === undefined ? "" : ` ${t("ofN", { a: n, b: g.need })}`}${at}${g.shared ? `, ${t("gzShared", { d: g.shared })}` : ""}`;
+}
 /** the numbers of a few drawings */
 export const nos = (l: Has[], max = 5) => { const d = l.flatMap((i) => i.drawings.map((x) => x.no)); return d.slice(0, max).join(", ") + (d.length > max ? ` +${d.length - max}` : ""); };
 
 export interface Find { /** a drawing that opens */ drawing?: number; tone: "r" | "y" | "g"; title: string; text: string; zone?: number; item?: number; decide?: number; hw?: number }
 export function finds(t: T, s: State): Find[] {
   const F: Find[] = [];
-  for (const k of ["kos", "detel"] as const) {
+  for (const k of ["kos", "gnezdo", "detel"] as const) {
     const why = s.away?.[k];
-    if (why) F.push({ tone: "y", title: t(why.endsWith("Key") ? "w.awayKey" : why === "kosUnreachable" || why === "detelAway" ? "w.away" : "w.awayLink", { a: k.toUpperCase() }), text: t(k === "kos" ? "w.awayKos" : "w.awayDetel") });
+    if (why) F.push({ tone: "y", title: t(why.endsWith("Key") ? "w.awayKey" : why === "kosUnreachable" || why === "detelAway" || why === "gnezdoAway" ? "w.away" : "w.awayLink", { a: k.toUpperCase() }), text: t(k === "kos" ? "w.awayKos" : k === "gnezdo" ? "w.awayGnezdo" : "w.awayDetel") });
   }
   const bad = new Map<string, Bad[]>();
   for (const b of s.bad) { const k = `${b.order ?? ""}|${b.drawing}`; bad.set(k, [...(bad.get(k) ?? []), b]); }
@@ -180,6 +187,12 @@ export function finds(t: T, s: State): Find[] {
     const its = itemsOf(s, o), at = (i: Item) => zoneOf(s, i)?.kind ?? "", name = `${o.number} ${o.name}`.trim();
     const bare = its.filter((i) => i.drawings.some((d) => !d.bom && !d.confirmed));
     if (bare.length) F.push({ tone: "y", title: t("w.bom", { o: o.number }), text: t("w.bomT", { l: nos(bare) }), item: bare[0].id });
+    // parts that got lost on the way to nesting: only when others of the order are at the machine already, or the drawing is past nesting itself
+    const started = its.some((i) => i.drawings.some((d) => d.gz && d.gz.sent > 0)), late = (i: Item) => !i.done.ship && !isFull(i) && (started || nr(s, at(i)) > nr(s, "nest"));
+    const lost = its.filter((i) => late(i) && i.drawings.some((d) => d.gz?.miss.length)), few = its.filter((i) => late(i) && i.drawings.some((d) => d.gz?.few.length));
+    const each = (l: Item[], f: (d: Drawing) => string) => { const x = l.flatMap((i) => i.drawings).map((d) => `${d.no} (${f(d)})`); return x.slice(0, 6).join(", ") + (x.length > 6 ? ` +${x.length - 6}` : ""); }, pos = (p: string) => (p ? t("posOf", { p }) : t("wholeDrawing"));
+    if (lost.length) F.push({ tone: "y", title: t("w.lost", { o: o.number }), text: t(its.every((i) => i.drawings.every((d) => !d.gz || d.gz.none === d.gz.n)) ? "w.lostAll" : "w.lostT", { l: each(lost, (d) => d.gz!.miss.map(pos).join(", ")), o: o.number }), item: lost[0].id, drawing: lost[0].drawings[0].id });
+    if (few.length) F.push({ tone: "y", title: t("w.few", { o: o.number }), text: t("w.fewT", { l: each(few, (d) => d.gz!.few.map((x) => t("fewOf", { p: pos(x.pos), a: x.have, b: x.need })).join(", ")) }), item: few[0].id, drawing: few[0].drawings[0].id });
     const near = its.filter((i) => { const x = stageOf(s, at(i)); return x?.ready && !x.whole; });
     if (o.delivery === "open" && near.length) F.push({ tone: "y", title: t("w.dec", { o: name }), text: facts(t, s, o), item: near[0].id, decide: o.id });
     const hw = its.filter((i) => (at(i) === lastOwn(s)?.key || at(i) === "post") && i.drawings.some((d) => d.hwd < d.hw));

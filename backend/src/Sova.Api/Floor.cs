@@ -99,6 +99,12 @@ public sealed class Floor(NpgsqlDataSource ds, Live live)
         var x = new Act(c, p, who) { Stages = await StagesAsync(c) };
         await f(x);
         if (x.Items.Length > 0) await Reopen(c, x.Items);
+        // a person took back a part that is cut in GNEZDO: so it stays, until more of it is cut there (Gnezdo.cs)
+        await c.Exec("""
+            INSERT INTO not_cut (id, cut) SELECT DISTINCT p.id, n.cut FROM change h JOIN part p ON p.id = h.row_id JOIN nested n ON n.part_id = p.id
+              WHERE h.event_id = $1 AND h.tbl = 'part' AND (h.before ->> 'done')::boolean AND NOT p.done AND n.is_cut ON CONFLICT (id) DO UPDATE SET cut = excluded.cut
+            """, e);
+        await c.Exec("DELETE FROM not_cut WHERE id IN (SELECT p.id FROM change h JOIN part p ON p.id = h.row_id WHERE h.event_id = $1 AND h.tbl = 'part' AND p.done)", e);
         if (!await c.One<bool>("SELECT EXISTS (SELECT 1 FROM change WHERE event_id = $1)", e)) return;   // nothing changed: no event either
         await c.Exec("UPDATE event SET ord_id = $2, items = $3, args = $4 WHERE id = $1", e, x.OrdId, x.Items, Json.Of(x.Args));
         await tx.CommitAsync();

@@ -195,6 +195,31 @@ class Detel:
         s.srv = ThreadingHTTPServer(("127.0.0.1", 0), H); s.url = f"http://127.0.0.1:{s.srv.server_port}"; threading.Thread(target=s.srv.serve_forever, daemon=True).start()
     def bad(s, id, drawing, order="N26-0668", pos="P1", n=1, why="Zvito od toplote", orders=None, **k):
         s.parts.append({"id": id, "status": "open", "order": order, "one_of_orders": orders, "order_name": "HOPPER", "sklop": None, "drawing": drawing, "drawing_name": "", "position": pos, "pieces": n, "reason": why, "machine": "Laser", "job": "21", "sheet": "21_1", "material": "S235", "thickness_mm": 5, "reported_by": "Operater 1", "reported_at": "2026-12-20T09:30:00Z", "recut_by": None, "recut_at": None, **k})
+class Gnezdo:
+    """GNEZDO's status API as far as SOVA asks it. projects: code -> its parts; lists: whether it can say which projects it has (older ones cannot); mode: how it misbehaves."""
+    def __init__(s, key="gz_test", lists=True):
+        s.projects, s.mode, s.key, s.calls, s.lists, me = {}, None, key, [], lists, s
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def do_GET(self):
+                p = urllib.parse.unquote(self.path); me.calls.append((self.command, p)); c, r = 404, {"message": "There is no such project"}
+                if isinstance(me.mode, int): c = me.mode
+                elif self.headers.get("Authorization") != f"Bearer {me.key}": c = 401
+                elif p == "/api/v1": c, r = 200, {"name": "GNEZDO status API", "version": 1, "readOnly": True}
+                elif p == "/api/v1/projects" and me.lists: c, r = 200, {"projects": [{"code": x, "name": ""} for x in me.projects]}
+                elif p.startswith("/api/v1/projects/") and p[17:] in me.projects: c, r = 200, {"project": {"code": p[17:], "name": ""}, "parts": me.projects[p[17:]]}
+                b = b"<html>hello</html>" if me.mode == "html" else b'{"parts": 5}' if me.mode == "odd" and "/projects/" in p else json.dumps(r).encode()
+                try: self.send_response(c); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+                except OSError: pass
+            def do_POST(self): me.calls.append((self.command, self.path)); self.send_response(405); self.end_headers()
+            do_PUT = do_DELETE = do_POST
+        s.srv = ThreadingHTTPServer(("127.0.0.1", 0), H); s.url = f"http://127.0.0.1:{s.srv.server_port}"; threading.Thread(target=s.srv.serve_forever, daemon=True).start()
+    def part(s, project, name, qty=1, nested=0, sent=0, cut=0, jobs=None, file="21_1.CNC", cutting=False):
+        """a part and how many of it are where; again: replaced"""
+        m = re.fullmatch(r"(.+?)[_-](P\d+[A-Z]*)(?:[_-]\d+\s*(?:kos)?)?", name, re.I); n = jobs if jobs is not None else max(nested, sent, cut)
+        r = {"id": name, "name": name, "drawing": m[1] if m else name, "position": m[2].upper() if m else "", "qty": qty, "material": "S235", "thicknessMm": 5, "inJobs": n, "nested": max(nested, sent, cut), "sent": max(sent, cut), "cut": cut, "status": "x",
+             "jobs": [{"id": "88", "name": file.split("_")[0], "qty": n, "sheets": [{"sheet": 1, "file": file, "pieces": max(sent, cut), "isCut": cut > 0, "isCutting": cutting}] if max(sent, cut) or cutting else []}] if n else []}
+        l = s.projects.setdefault(project, []); l[:] = [x for x in l if x["name"] != name] + [r]; return r
 RISBE = os.path.join(DIR, "N26-0668 HOPPER", "RISBE")
 def hopper(k, id=1):
     """the order of the drawings folder, as it is in KOS"""
@@ -206,9 +231,9 @@ def folder():
     sample_drawings.main(DIR); sample_drawings.assembly(os.path.join(RISBE, "Pozicije.dxf"))
     for a, b in (("sestav", "Sestav.step"), ("plate", "1606-10-01 Plošča.stp")): shutil.copy(os.path.join(HERE, "models", a + ".step"), os.path.join(RISBE, b))
 class World:
-    """KOS, DETEL, the AI helper and the orders folder, all connected; two orders, one of them with very long names; people, storage, warnings, proposals, a part to be cut again"""
+    """KOS, GNEZDO, DETEL, the AI helper and the orders folder, all connected; two orders, one of them with very long names; people, storage, warnings, proposals, a part to be cut again"""
     def __init__(s, long=True, moves=70):
-        s.kos = Kos(); s.a = a = start(s.kos); s.detel = Detel(); folder(); hopper(s.kos)
+        s.kos = Kos(); s.a = a = start(s.kos); s.detel = Detel(); s.gnezdo = Gnezdo(); folder(); hopper(s.kos)
         machine(s.kos, id=2, number="N26-0001", each=7, name="PESKALNI STROJ Z ZELO DOLGIM NAZIVOM ZA PREIZKUS IN ŠE MALO" if long else "PESKALNI STROJ", sklopi=("Ohišje turbin z varovalnim pokrovom in nosilci", "Transporter", "") if long else ("Ohišje", "Transporter"), seed=4)
         if long: s.kos.orders[2]["customer"] = "INDUSTRIJSKO PODJETJE ZA PROIZVODNJO STROJEV IN NAPRAV D.O.O."
         assert a("PUT", "/api/settings/drawings", path=DIR)[0] == 200; s.detel.bad(1, "1606-10-01"); s.detel.bad(2, "1606-20-01", None, orders=["N26-0668", "N26-0661"], n=3); assert a("PUT", "/api/settings/detel", url=s.detel.url, key=s.detel.key)[0] == 200
@@ -223,6 +248,8 @@ class World:
         for n in range(moves): a.do("item.move", ids=[r.choice(rest)], zoneId=r.choice([x["id"] for x in st["zones"]]), confirm=True, location="Regal B1")
         a.must("zone.stop", id=z["Laser"], stop="fault", note="menjava ležaja in čiščenje leče"); a.must("zone.set", id=z["Laser"], capacity=1)
         sql(f"UPDATE item SET since = now() - interval '9 days' WHERE ord_id = {s.big} AND id % 3 = 0")
+        # GNEZDO: one drawing half cut, one with too few pieces, the others of the order not there
+        g = s.gnezdo; g.part("N26-668 HOPPER", "1606-10-01_P1_2kos", 2, sent=2, file="0021_1.CNC", cutting=True); g.part("N26-668 HOPPER", "1606-20-01_P1", 1, nested=1); g.part("N26-0001", "1002-10-02_P1", 1, sent=1, file="S235_10_2811_POPRAVEK_3.CNC"); assert a("PUT", "/api/settings/gnezdo", url=g.url, key=g.key)[0] == 200
         for _ in range(60):
             if any(d["ai"] for i in a.st["items"] for d in i["drawings"]): break
             time.sleep(.25)

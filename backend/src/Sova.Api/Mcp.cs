@@ -29,6 +29,8 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, Away away, ILogger<Mcp> 
         - parts: sheet metal (laser or plasma), sawn (pipes, bars), hardware (bought; never holds a drawing back). A drawing is complete
           when its sheet metal and sawn parts are done; preassembly and welding need complete drawings.
         - the route is a suggestion and follows where the drawing really goes; only required stages must not be left out.
+        - GNEZDO: the nesting program for the laser and the plasma. in_gnezdo says how far a part is there: not imported, imported, in a job, nested, sent to a
+          machine, cut. What is cut there is confirmed here by itself. "parts not in GNEZDO": sheet metal of the BOM that nobody imported, perhaps a lost drawing.
         - "part to be cut again": an operator at the laser, the plasma or the press brake reported it as unusable (in DETEL, the app at the machines).
           It stays until somebody nests it again and it is cut. When the order is not known, one_of_orders lists those that have the drawing.
         - "ready to move on" means done in its zone and waiting to be taken to the next stage.
@@ -52,7 +54,10 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, Away away, ILogger<Mcp> 
     private sealed record Changed_(int Added, int Removed, int Changed);
     private sealed record Past_(string No, string Order, double Alike);
     private sealed record Ai_(string[] Add, string[] Remove, string Reason);
-    private sealed record Drawing_(long Id, string No, string Name, decimal Qty, string Parent, bool Bom, bool Confirmed, int N, int D, int S, int Sd, int Hw, int Hwd, bool Ok, Past_? Past, Ai_? Ai);
+    private sealed record Drawing_(long Id, string No, string Name, decimal Qty, string Parent, bool Bom, bool Confirmed, int N, int D, int S, int Sd, int Hw, int Hwd, bool Ok, Past_? Past, Ai_? Ai, Gz_? Gz);
+    /// <summary>In GNEZDO, of N laser and plasma parts: none of it there, nested, sent to a machine, cut; the positions that are missing or too few.</summary>
+    private sealed record Gz_(int N, int None, int Nested, int Sent, int Cut, string[] Miss, Few_[] Few);
+    private sealed record Few_(string Pos, int Have, int Need);
     private sealed record Item_(long Id, long OrdId, string Sklop, List<string> Route, Dictionary<string, DateTime> Done, long? ZoneId, string Location, string State, DateTime Since, List<Drawing_> Drawings)
     {
         [JsonIgnore] public Drawing_ D => Drawings[0];
@@ -134,6 +139,7 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, Away away, ILogger<Mcp> 
                 skipped = sk.Count > 0 ? sk.Select(Name).ToArray() : null,
                 route = full ? i.Route.Select(k => new { stage = Name(k), done = i.Done.TryGetValue(k, out var t) ? t : (DateTime?)null }) : null,
                 route_like = full && d.Past is { } p ? $"{p.No} ({p.Order}), {p.Alike:P0} the same" : null,
+                in_gnezdo = full && d.Gz is { } g ? new { parts = g.N, not_imported = g.None, nested = g.Nested, sent_to_machine = g.Sent, cut = g.Cut } : null,
                 open_proposal = full && d.Ai is { } a ? new { add = a.Add.Select(Name), remove = a.Remove.Select(Name), reason = a.Reason } : null,
             };
         }
@@ -147,7 +153,7 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, Away away, ILogger<Mcp> 
                 order = l?.FirstOrDefault() is { } i ? Order(i).Number : null, sklop = l?.FirstOrDefault()?.Sklop, drawings = l?.Select(x => x.D.No).Take(30).ToArray(),
             }));
             foreach (var (app, why) in f.Away ?? [])
-                Add(1, "another app cannot be read", $"{app.ToUpperInvariant()}: {(why.EndsWith("Key", StringComparison.Ordinal) ? "it refuses the key" : why is "kosUnreachable" or "detelAway" ? "it does not answer" : "the connection does not work")}. {(app == "kos" ? "Changes of orders in KOS are not seen" : "New unusable parts are not seen")}; what was read last stays");
+                Add(1, "another app cannot be read", $"{app.ToUpperInvariant()}: {(why.EndsWith("Key", StringComparison.Ordinal) ? "it refuses the key" : why is "kosUnreachable" or "detelAway" or "gnezdoAway" ? "it does not answer" : "the connection does not work")}. {(app == "kos" ? "Changes of orders in KOS are not seen" : app == "gnezdo" ? "What is nested or cut since then is not seen" : "New unusable parts are not seen")}; what was read last stays");
             foreach (var g in (f.Bad ?? []).GroupBy(b => (b.Order, b.Drawing)))
                 r.Add((0, new
                 {
@@ -181,6 +187,17 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, Away away, ILogger<Mcp> 
                     Add(2, "ready to move on", $"done here; next: {(Next(ready[0]) is { } n ? Name(n) : "nothing")}", z, ready);
             }
             foreach (var o in f.Orders)
+            {
+                // parts that got lost on the way to nesting: only when others of the order are at the machine already, or the drawing is past nesting itself
+                var its = Of(o); var started = its.Any(i => i.D.Gz?.Sent > 0);
+                bool Late(Item_ i) => !i.D.Ok && !i.Done.ContainsKey("ship") && (started || Zone(i)?.Kind is { } k && St(k) is not null && f.Stages.FindIndex(s => s.Key == k) > f.Stages.FindIndex(s => s.Key == "nest"));
+                if (its.Where(i => i.D.Gz?.Miss.Length > 0 && Late(i)).ToList() is { Count: > 0 } lost)
+                    Add(1, "parts not in GNEZDO", (its.All(i => i.D.Gz is null || i.D.Gz.None == i.D.Gz.N) ? $"GNEZDO has nothing of this order; does the name of its project there start with {o.Number}? " : "") + string.Join("; ", lost.Take(30).Select(i => $"{i.D.No}: {Pos(i.D.Gz!.Miss)}")), null, lost);
+                if (its.Where(i => i.D.Gz?.Few.Length > 0 && Late(i)).ToList() is { Count: > 0 } few)
+                    Add(1, "too few pieces in GNEZDO", string.Join("; ", few.Take(30).Select(i => $"{i.D.No}: {string.Join(", ", i.D.Gz!.Few.Select(x => $"{Pos([x.Pos])} {x.Have} of {x.Need}"))}")), null, few);
+                static string Pos(string[] l) => string.Join(", ", l.Select(x => x.Length > 0 ? $"pos. {x}" : "its part"));
+            }
+            foreach (var o in f.Orders)
                 if (Of(o).Where(i => i.D is { Bom: false, Confirmed: false }).ToList() is { Count: > 0 } bare) Add(1, "drawings without a BOM", "KOS has no bill of materials for them", null, bare);
             return [.. r.OrderBy(x => x.Tone).Select(x => x.O)];
         }
@@ -208,7 +225,7 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, Away away, ILogger<Mcp> 
             """{"number":{"type":"string"},"shape":{"type":"string","enum":["plate","tread","mesh","flat","angle","channel","beam","tee","pipe","squareTube","rectTube","round","squareBar","hex","other"]},"thickness_mm":{"type":"number"},"material":{"type":"string","enum":["plain","inox","manganese","wear","alu","zinc","bronze"]},"sizes_mm":{"type":"array","items":{"type":"number"},"maxItems":3},"zone":{"type":"string"},"order":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100,"default":20}}"""),
         Tool("get_floor", "The whole floor", "All buildings and zones: stage, people, whether it works or is stopped and why, how much is in it and fits, how much waits, is in work, is ready to move on, comes next, and could start now. Also people without a zone or away, and the shop's stages.", "{}"),
         Tool("get_zone", "One zone", "What is in a zone and what comes to it next, drawing by drawing, by priority. `zone` is its name.", """{"zone":{"type":"string"}}""", ["zone"]),
-        Tool("list_warnings", "What needs attention", "What SOVA's rules see right now, problems first: stopped zones, work without people, bottlenecks, missing parts, required stages left out, sklopi that are not together, drawings standing still, drawings ready to move on.", """{"limit":{"type":"integer","minimum":1,"maximum":200,"default":60}}"""),
+        Tool("list_warnings", "What needs attention", "What SOVA's rules see right now, problems first: stopped zones, work without people, bottlenecks, missing parts, required stages left out, sklopi that are not together, sheet metal that never got into GNEZDO, drawings standing still, drawings ready to move on.", """{"limit":{"type":"integer","minimum":1,"maximum":200,"default":60}}"""),
         Tool("get_history", "History", "What happened, newest first: who moved, started or confirmed what. For everything, one order or one drawing, optionally only the last `hours`.", """{"order":{"type":"string"},"drawing_no":{"type":"string"},"hours":{"type":"number"},"limit":{"type":"integer","minimum":1,"maximum":200,"default":50}}"""),
     ];
     private static readonly object Propose = Tool("propose_stages", "Propose stages for a drawing",
@@ -219,6 +236,8 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, Away away, ILogger<Mcp> 
     private static int Int(JsonElement p, string n, int d, int max) => int.TryParse(Str(p, n), out var v) ? Math.Clamp(v, 1, max) : d;
     /// <summary>As people type it: without the spaces and signs, and č, š, ž the same as c, s, z.</summary>
     private static string Norm(string s) => new([.. s.Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant).Select(ch => ch switch { 'Č' or 'Ć' => 'C', 'Š' => 'S', 'Ž' => 'Z', 'Đ' => 'D', _ => ch })]);
+
+    private static string Words(string status) => status switch { "missing" => "not imported", "unclear" => "the drawing is there, the position is not said", "inJob" => "in a job, not nested", "partlySent" => "partly sent to a machine", "sent" => "sent to a machine", "cutting" => "being cut now", "partlyCut" => "partly cut", _ => status };
 
     private static Order_ OrderOf(View v, string number) =>
         v.F.Orders.Find(o => Norm(o.Number) == Norm(number)) ?? throw new ToolError($"No order '{number}' on the floor. Orders: {string.Join(", ", v.F.Orders.Take(40).Select(o => o.Number))}");
@@ -254,10 +273,11 @@ public sealed class Mcp(NpgsqlDataSource ds, Live live, Away away, ILogger<Mcp> 
                 var res = new List<object>();
                 foreach (var i in l)
                 {
-                    var parts = await c.Rows("SELECT pos, kind, name, size, qty, done FROM part WHERE drawing_id = $1 ORDER BY sort, id", r => new
+                    var parts = await c.Rows("SELECT p.pos, p.kind, p.name, p.size, p.qty, p.done, p.done_by, w.status, w.need, w.nested, w.sent, w.cut, w.sheets FROM part p LEFT JOIN nested w ON w.part_id = p.id AND p.kind IN ('L', 'X') WHERE p.drawing_id = $1 ORDER BY p.sort, p.id", r => new
                     {
                         pos = r.GetString(0), kind = r.GetChar(1) switch { 'L' => "sheet metal", 'S' => "sawn", 'H' => "hardware", 'N' => "not needed", _ => "unknown" },
-                        name = r.GetString(2), size = r.GetString(3), pieces = r.GetDecimal(4), done = r.GetBoolean(5),
+                        name = r.GetString(2), size = r.GetString(3), pieces = r.GetDecimal(4), done = r.GetBoolean(5), confirmed_by = r.Str(6),
+                        in_gnezdo = r.Str(7) is { } g ? new { status = Words(g), needed = r.GetInt32(8), nested = r.GetInt32(9), sent_to_machine = r.GetInt32(10), cut = r.GetInt32(11), programs = r.GetString(12) is { Length: > 0 } sh ? sh : null } : null,
                     }, i.D.Id);
                     res.Add(new { order = v.Order(i).Number, sklop = i.Sklop, drawing = v.Line(i, true), parts, history = await History(c, null, i.Id, null, 15) });
                 }

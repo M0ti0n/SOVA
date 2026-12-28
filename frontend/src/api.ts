@@ -12,15 +12,19 @@ export type Delivery = "open" | "asm" | "weld";
 export interface Order { id: number; number: string; name: string; customer: string; color: string; priority: number; delivery: Delivery; hwReminder: boolean; due: string | null; url: string; syncedAt: string; kosChange: { added: number; removed: number; changed: number } | null }
 /** what the AI helper proposes for a drawing: stages to add and to leave out, and why */
 export interface Proposal { add: string[]; remove: string[]; reason: string }
+/** in GNEZDO, of n laser and plasma parts: not there at all, nested, sent to a machine, cut; positions that are missing or too few */
+export interface InGnezdo { n: number; none: number; nested: number; sent: number; cut: number; miss: string[]; few: { pos: string; have: number; need: number }[] }
 /** n parts to cut or saw, d of them done; s of the n are sawn (pipes, bars), sd of them done; hw pieces of hardware, hwd of them here */
-export interface Drawing { id: number; no: string; name: string; qty: number; parent: string; bom: boolean; confirmed: boolean; n: number; d: number; l: number; s: number; sd: number; hw: number; hwd: number; ok: boolean; past: { no: string; order: string; alike: number } | null; ai: Proposal | null }
+export interface Drawing { id: number; no: string; name: string; qty: number; parent: string; bom: boolean; confirmed: boolean; n: number; d: number; l: number; s: number; sd: number; hw: number; hwd: number; ok: boolean; past: { no: string; order: string; alike: number } | null; ai: Proposal | null; gz: InGnezdo | null }
 /** one drawing on its way: where it is, its route, what is done */
 export interface Item { id: number; ordId: number; sklop: string; route: string[]; done: Record<string, string>; zoneId: number | null; location: string; state: "wait" | "work"; since: string; drawings: Drawing[] }
 export interface Ev { id: number; at: string; by: string; act: string; args: Record<string, unknown>; undone: boolean }
 /** An unusable part that waits to be cut again, reported in DETEL; item: the card it belongs to, when the order is here. */
 export interface Bad { id: number; order: string | null; orders: string[]; drawing: string; pos: string; n: number; why: string; machine: string; sheet: string; mat: string; by: string; at: string; item: number | null }
-export interface State { bad: Bad[]; stages: Stage[]; halls: Hall[]; zones: Zone[]; people: Person[]; orders: Order[]; items: Item[]; undo: { act: string; args: Record<string, unknown> } | null; kos: boolean; away: { kos?: string; detel?: string }; today: string }
-export interface Part { id: number; pos: string; kind: string; name: string; size: string; qty: number; done: boolean; by: string | null; at: string | null }
+export interface State { bad: Bad[]; stages: Stage[]; halls: Hall[]; zones: Zone[]; people: Person[]; orders: Order[]; items: Item[]; undo: { act: string; args: Record<string, unknown> } | null; kos: boolean; away: { kos?: string; gnezdo?: string; detel?: string }; today: string }
+export interface Part { id: number; pos: string; kind: string; name: string; size: string; qty: number; done: boolean; by: string | null; at: string | null; gz: PartGz | null }
+/** where a part is in GNEZDO, in pieces; shared: drawings it is counted together with; sheets: programs, or jobs */
+export interface PartGz { status: string; need: number; have: number; nested: number; sent: number; cut: number; shared: string; sheets: string }
 export interface DrawingFull { id: number; itemId: number; no: string; name: string; qty: number; parent: string; bom: boolean; confirmed: boolean; url: string; parts: Part[] }
 export type Role = "admin" | "sova" | "viewer";
 export interface User { id: number; name: string; role: Role; hasPassword: boolean; lastSignInAt: string | null; createdAt: string }

@@ -1,5 +1,17 @@
 # Changes
 
+## Next build
+
+- **GNEZDO is connected** (Nastavitve → Povezava z GNEZDOM; needs a key from GNEZDO). SOVA knows of every laser and plasma part whether it is imported, in a job, nested, sent to the
+  machine or cut, how many pieces, and on which sheet. It only reads
+- What is cut in GNEZDO is confirmed in SOVA by itself, and cutting and nesting close when all parts are. SOVA moves nothing. A person can always say otherwise, and undo works as before
+- New warnings: sheet metal of the BOM that nobody imported into GNEZDO (a lost drawing), and too few pieces there. Only when the first sheets of the order are at the machine, or the
+  drawing is past nesting
+- A project in GNEZDO belongs to the order its name starts with: N26-0879, N26-879 and "N26-879 MACHINE 1" are the same. Names with something behind the number are found
+  only when GNEZDO can list its projects (not yet in 1.2.9), or when it is the order's name in KOS
+- An unusable piece reported in DETEL opens its part again until it is recut. DETEL's reports find their order also when it is written without zeros or with a name behind it
+- The AI access knows all that (`get_drawing`, `list_warnings`)
+
 ## SOVA 0.1.10 · 2026-12-28
 
 - The owl in the top bar is 36 px, the same as the icons of the other apps in the family

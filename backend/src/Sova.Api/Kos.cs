@@ -394,9 +394,19 @@ public sealed class Kos(IHttpClientFactory http, NpgsqlDataSource ds, Live live,
                 orders = List(r, "orders").Select(o => new { kosId = L(o, "id"), number = S(o, "number"), name = S(o, "name"), customer = S(o, "customer"), lines = L(o, "lines") ?? 0, confirmed = S(o, "status") == "potrjeno", here = L(o, "id") is { } i && here.Contains(i) }),
             });
         });
-        app.MapPost("/api/orders", async (AddOrder o, HttpContext x, Kos kos, CancellationToken ct) =>
-            x.CanRun() ? Results.Ok(new { id = await kos.Import(x.Who(), o.KosId, ct) }) : throw new Refused("viewOnly", null, 403));
-        app.MapPost("/api/orders/{id:long}/refresh", async (long id, HttpContext x, Kos kos, CancellationToken ct) =>
-            x.CanRun() ? Results.Ok(await kos.Refresh(x.Who(), id, ct)) : throw new Refused("viewOnly", null, 403));
+        app.MapPost("/api/orders", async (AddOrder o, HttpContext x, Kos kos, Gnezdo gnezdo, CancellationToken ct) =>
+        {
+            if (!x.CanRun()) throw new Refused("viewOnly", null, 403);
+            var id = await kos.Import(x.Who(), o.KosId, ct);
+            gnezdo.Kick();
+            return Results.Ok(new { id });
+        });
+        app.MapPost("/api/orders/{id:long}/refresh", async (long id, HttpContext x, Kos kos, Gnezdo gnezdo, CancellationToken ct) =>
+        {
+            if (!x.CanRun()) throw new Refused("viewOnly", null, 403);
+            var r = await kos.Refresh(x.Who(), id, ct);
+            gnezdo.Kick();
+            return Results.Ok(r);
+        });
     }
 }

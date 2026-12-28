@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { api, ApiError, type DrawingFull, type Item, type KosOrder, type Order, type Person, type Zone } from "./api";
 import { Proposals } from "./Bits";
 import { errorText, useSova } from "./ctx";
-import { facts, isBuilt, itemName, itemsOf, nr, orderOf, pName, stageOf, when, zoneName, zoneOf } from "./logic";
+import { facts, gzText, isBuilt, itemName, itemsOf, nr, orderOf, pName, stageOf, when, zoneName, zoneOf } from "./logic";
 import { isStep } from "./draw/sheet";
 
 export const link = (u: string) => (/^https?:\/\//.test(u) ? u : undefined);
@@ -150,7 +150,7 @@ export function DrawingDialog({ id }: { id: number }) {
       <ul className="parts tall">{d.parts.map((p) => (
         <li key={p.id} className={p.kind === "N" ? "off" : p.done ? "good" : ""}>
           <b className="pos">{p.pos}</b>
-          <div>{p.name}{p.size && `, ${p.size}`}, {t("pieces", { n: p.qty })}<small>{p.kind === "N" ? t("kn.N") : p.done ? `✓ ${t(`kd.${p.kind}` as "kd.L")}${p.by ? ` (${p.by}, ${when(p.at!)})` : ""}` : t(`kn.${p.kind}` as "kn.L")}</small></div>
+          <div>{p.name}{p.size && `, ${p.size}`}, {t("pieces", { n: p.qty })}<small>{p.kind === "N" ? t("kn.N") : p.done ? `✓ ${t(`kd.${p.kind}` as "kd.L")}${p.by ? ` (${p.by}, ${when(p.at!)})` : ""}` : t(`kn.${p.kind}` as "kn.L")}{p.gz && p.kind !== "N" && <i className="gz">{gzText(t, p.gz, p.done)}</i>}</small></div>
           <select aria-label={t("kindOf", { p: p.pos })} disabled={!can} value={p.kind} onChange={(e) => void act("part.kind", { id: p.id, kind: e.target.value })}>{(["L", "S", "H", "X", "N"] as const).map((k) => <option key={k} value={k}>{t(`k.${k}`)}</option>)}</select>
           {can && p.kind !== "N" && <button className="btn" onClick={() => void act("parts.done", { ids: [p.id], done: !p.done })}>{t(p.done ? "takeBack" : "markDone")}</button>}
         </li>))}</ul>

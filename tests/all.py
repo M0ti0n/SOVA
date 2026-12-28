@@ -10,7 +10,7 @@ Each suite gets a SOVA of its own, on a free port, with an empty database that i
 run on a computer where SOVA is installed. Needs PostgreSQL on this computer, Python 3 with playwright (and ezdxf for the drawings) and Chrome.
   --app DIR    the program to test (default: /opt/sova/program, or what --build made)
   --build      builds it first from this folder (needs .NET 10 and Node)
-  --kos DIR    a copy of the KOSOVNICE repository, --detel DIR: one of DETEL, both for the suite "together". Without them it says what was not run.
+  --kos DIR    a copy of the KOSOVNICE repository, --detel DIR: one of DETEL, --gnezdo DIR: GNEZDO's server package, unpacked; all for the suite "together". Without them it says what was not run.
                DETEL is built with --build (or give a built one in DETEL_APP)
   --jobs N     how many suites at once (default 2)
 The report: tests/report/index.html, with pictures."""
@@ -21,6 +21,7 @@ SUITES = [
     ("static", "static_test.py", "Texts, icons and names: nothing used that does not exist", 120),
     ("import", "import_test.py", "Orders and BOMs from KOS: odd, broken, changed, huge, missing", 600),
     ("koschange", "koschange_test.py", "The note at an order that was changed in KOS", 300),
+    ("gnezdo", "gnezdo_test.py", "Nested and cut in GNEZDO: matched, confirmed, taken back, undone, lost drawings", 600),
     ("data", "data_test.py", "Random work with checks after each step, undo, many people at once", 1500),
     ("rights", "rights_test.py", "Every call of the server: who may, and what it does with nonsense", 600),
     ("search", "search_test.py", "Every search, compared with an independent calculation", 600),
@@ -30,7 +31,7 @@ SUITES = [
     ("workday", "workday_test.py", "Intended use: one order from KOS to dispatch, by four people at once", 900),
     ("novice", "novice_test.py", "Unintended use: what somebody does who does not know SOVA", 1200),
     ("tools", "tools_test.py", "Every drawing and 3D tool against known values: mouse, finger, pen, five zooms", 900),
-    ("together", "together_test.py", "SOVA with the real KOS and the real DETEL (--kos, --detel)", 900),
+    ("together", "together_test.py", "SOVA with the real KOS, DETEL and GNEZDO (--kos, --detel, --gnezdo)", 900),
     ("audit", "audit_test.py", "What the audit of 27 December 2026 found, so that it does not come back", 600),
     ("cover", "cover_test.py", "Is there a test for every function? What is new and has none", 120),
     ("log", "log_test.py", "The diagnostic log: what is written, what never is, report, download, switch", 300),
@@ -59,7 +60,7 @@ class Run:
             pg(f"createdb -O {s.role} -E UTF8 -T template0 {db}")
             exe = [os.path.join(s.app, "Sova.Api")] if os.access(os.path.join(s.app, "Sova.Api"), os.X_OK) else ["dotnet", os.path.join(s.app, "Sova.Api.dll")]
             own = {k: v for k, v in env.items() if k != "SOVA_CONFIG"}
-            procs.append(subprocess.Popen(exe, cwd=tmp, stdout=open(env["SOVA_LOG"], "w"), stderr=subprocess.STDOUT, start_new_session=True, env={**own, "ConnectionStrings__Sova": f"Host=127.0.0.1;Database={db};Username={s.role};Password={s.pw}", "Urls": env["SOVA_URL"], "Sova__DataDir": env["SOVA_DATA"], "Sova__KosCheck": "0.3" if s.name in ("koschange", "workday", "together") else "0", "Sova__DrawingReader": os.path.join(ROOT, "risbe", "risba.py"), "Sova__Python": os.environ.get("SOVA_PYTHON") or sys.executable}))
+            procs.append(subprocess.Popen(exe, cwd=tmp, stdout=open(env["SOVA_LOG"], "w"), stderr=subprocess.STDOUT, start_new_session=True, env={**own, "ConnectionStrings__Sova": f"Host=127.0.0.1;Database={db};Username={s.role};Password={s.pw}", "Urls": env["SOVA_URL"], "Sova__DataDir": env["SOVA_DATA"], "Sova__KosCheck": "0.3" if s.name in ("koschange", "workday", "together") else "0", "Sova__GnezdoCheck": "0.4" if s.name in ("gnezdo", "together") else "60", "Sova__DrawingReader": os.path.join(ROOT, "risbe", "risba.py"), "Sova__Python": os.environ.get("SOVA_PYTHON") or sys.executable}))
             for _ in range(120):
                 try: urllib.request.urlopen(env["SOVA_URL"] + "/api/health", timeout=2); break
                 except OSError:
@@ -108,8 +109,8 @@ def report(runs, version, t):
 <h1>SOVA {e(version)} <small>test report, {time.strftime("%Y-%m-%d %H:%M")}, {t / 60:.0f} min</small></h1><p class="sum {"b" if bad else "g"}">{f"{bad} of {n} checks failed" if bad else f"All {n} checks passed"}</p>
 {"".join(f'<details {"open" if r.bad else ""}><summary><b>{r.name}</b> {e(r.about)}<span class="{"b" if r.bad else "g"}">{f"{len(r.bad)} failed of " if r.bad else ""}{len(r.checks)}{f" · {len(r.notes)} to judge" if r.notes else ""} · {r.t:.0f} s</span></summary><table>{rows(r)}</table>{pics(r)}{f"<details><summary>Log of the server</summary><pre>{e(r.log[-6000:])}</pre></details>" if r.bad else ""}</details>' for r in runs)}</html>""")
 def main():
-    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument("suites", nargs="*"); a.add_argument("--app"); a.add_argument("--build", action="store_true"); a.add_argument("--jobs", type=int, default=2); a.add_argument("--long", action="store_true"); a.add_argument("--list", action="store_true"); a.add_argument("--kos"); a.add_argument("--detel"); a = a.parse_args()
-    for n, v in (("KOS_DIR", a.kos), ("DETEL_DIR", a.detel)):
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument("suites", nargs="*"); a.add_argument("--app"); a.add_argument("--build", action="store_true"); a.add_argument("--jobs", type=int, default=2); a.add_argument("--long", action="store_true"); a.add_argument("--list", action="store_true"); a.add_argument("--kos"); a.add_argument("--detel"); a.add_argument("--gnezdo"); a = a.parse_args()
+    for n, v in (("KOS_DIR", a.kos), ("DETEL_DIR", a.detel), ("GNEZDO_DIR", a.gnezdo)):
         if v: os.environ[n] = os.path.abspath(v)
     if a.list: return print("\n".join(f"{n:9} {w}" for n, _, w, _ in SUITES))
     if bad := [x for x in a.suites if x not in [s[0] for s in SUITES]]: raise SystemExit(f"No such suite: {', '.join(bad)} (see --list)")

@@ -27,7 +27,7 @@ Do not run it on the computer people work on: a full run keeps the processor and
 | `python3 tests/all.py --list` | the suites |
 | `python3 tests/all.py import search` | only these |
 | `python3 tests/all.py --app DIR` | a SOVA that is already published to DIR, without building |
-| `python3 tests/all.py --kos DIR --detel DIR` | with copies of the KOSOVNICE and DETEL repositories, for the suite `together` |
+| `python3 tests/all.py --kos DIR --detel DIR --gnezdo DIR` | with copies of the KOSOVNICE and DETEL repositories and GNEZDO's server package, unpacked, for the suite `together` |
 | `SIZES=phone,pc python3 tests/all.py layout` | only these sizes; `SIZES=still`: only what must not move |
 | `python3 tests/play.py` | no test: a SOVA with a full floor to try by hand, and other apps that do what you tell them |
 | `python3 tests/all.py --long` | more random work |
@@ -50,7 +50,8 @@ Do not run it on the computer people work on: a full run keeps the processor and
 | `workday` | intended use: one order from KOS to dispatch by four people at once, compared on the screens, the server, the database and the AI access |
 | `novice` | unintended use: wrong and absurd input, pressing twice, every wrong order of steps with every answer, dragging to nowhere, Back, reload, two windows, no network |
 | `tools` | every drawing and 3D tool against known values, on three scales, at five zooms, with mouse, finger and pen |
-| `together` | the real KOS and the real DETEL beside SOVA: changes, bad parts, apps that are away, keys that are taken away. Only with `--kos` and `--detel` |
+| `gnezdo` | which project and part belong to which order and part, what is confirmed by itself, a person who says otherwise, undo, lost drawings, GNEZDO away |
+| `together` | the real KOS, GNEZDO and DETEL beside SOVA: changes, bad parts, apps that are away, keys that are taken away. Only with `--kos`, `--gnezdo` and `--detel` |
 | `audit` | what the audit of 27 December 2026 found, so that it does not come back |
 | `cover` | whether every act, call, AI tool, refusal, drawing tool, settings page, warning and window has a test; and the refusals no other suite brings about |
 | `log` | the diagnostic log: what is written and what never is (passwords, keys), reporting, downloading, the switch |

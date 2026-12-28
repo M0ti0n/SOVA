@@ -31,6 +31,9 @@ public static class Program
         b.Services.AddSingleton<Floor>();
         b.Services.AddSingleton<Kos>();
         b.Services.AddHostedService<KosWatch>();
+        b.Services.AddSingleton<Gnezdo>();
+        b.Services.AddHostedService(s => s.GetRequiredService<Gnezdo>());
+        b.Services.AddHttpClient("gnezdo", h => h.Timeout = TimeSpan.FromSeconds(20)).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false });
         b.Services.AddSingleton<Detel>();
         b.Services.AddHostedService(s => s.GetRequiredService<Detel>());
         b.Services.AddHttpClient("detel", h => h.Timeout = TimeSpan.FromSeconds(20)).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false });
@@ -105,13 +108,15 @@ public static class Program
             await f.Do(x.Who(), p);
             return Results.NoContent();
         });
-        app.MapPost("/api/undo", async (HttpContext x, Floor f) =>
+        app.MapPost("/api/undo", async (HttpContext x, Floor f, Gnezdo g) =>
         {
             if (!x.CanRun()) throw new Refused("viewOnly", null, 403);
             await f.Undo(x.Who());
+            g.Kick();
             return Results.NoContent();
         });
         Kos.MapKos(app);
+        Gnezdo.MapGnezdo(app);
         Detel.MapDetel(app);
         Find.MapFind(app);
         Drawings.MapDrawings(app);

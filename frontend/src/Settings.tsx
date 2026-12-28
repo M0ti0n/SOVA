@@ -9,16 +9,16 @@ import { Icon, Owl, STAGE_ICONS } from "./icons";
 import { when } from "./logic";
 import { isKey, type Key } from "./i18n";
 
-export type SetTab = "personal" | "thisDevice" | "stages" | "administration" | "kosConnection" | "detelConnection" | "drawingsFolder" | "aiHelper" | "history" | "diagLog" | "about";
+export type SetTab = "personal" | "thisDevice" | "stages" | "administration" | "kosConnection" | "gnezdoConnection" | "detelConnection" | "drawingsFolder" | "aiHelper" | "history" | "diagLog" | "about";
 /** Settings as in KOSOVNICE: sections on the left, each saying whom it is for; what everybody shares only admins see. */
 export function Settings({ version, tab: want, setTab, reload }: { version: string; tab: SetTab; setTab: (k: SetTab) => void; reload: () => Promise<void> }) {
   const { t, me, can } = useSova(), admin = me.role === "admin";
-  const tabs: [SetTab, Key][] = [["personal", "s.you"], ["thisDevice", "s.device"], ...(can ? [["stages", "s.shared"]] as [SetTab, Key][] : []), ...(admin ? [["kosConnection", "s.shared"], ["detelConnection", "s.shared"], ["drawingsFolder", "s.shared"], ["aiHelper", "s.shared"], ["administration", "s.admins"]] as [SetTab, Key][] : []), ["history", "s.floor"], ["diagLog", "s.faults"], ["about", "s.version"]];
+  const tabs: [SetTab, Key][] = [["personal", "s.you"], ["thisDevice", "s.device"], ...(can ? [["stages", "s.shared"]] as [SetTab, Key][] : []), ...(admin ? [["kosConnection", "s.shared"], ["gnezdoConnection", "s.shared"], ["detelConnection", "s.shared"], ["drawingsFolder", "s.shared"], ["aiHelper", "s.shared"], ["administration", "s.admins"]] as [SetTab, Key][] : []), ["history", "s.floor"], ["diagLog", "s.faults"], ["about", "s.version"]];
   const tab = tabs.some(([k]) => k === want) ? want : "personal";
   return (
     <div className="set">
       <nav aria-label={t("settings")}>{tabs.map(([k, sub]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)}>{t(k)}<small>{t(sub, { v: version })}</small></button>)}</nav>
-      <main>{tab === "administration" ? <Administration reload={reload} /> : <section className="cardx">{tab === "personal" ? <Personal reload={reload} /> : tab === "thisDevice" ? <Device /> : tab === "drawingsFolder" ? <DrawingsSet /> : tab === "kosConnection" ? <KosSet /> : tab === "detelConnection" ? <DetelSet /> : tab === "stages" ? <Stages /> : tab === "aiHelper" ? <AiSet /> : tab === "diagLog" ? <DiagLog /> : tab === "history" ? <><h2>{t("history")}</h2><History path="" /></>
+      <main>{tab === "administration" ? <Administration reload={reload} /> : <section className="cardx">{tab === "personal" ? <Personal reload={reload} /> : tab === "thisDevice" ? <Device /> : tab === "drawingsFolder" ? <DrawingsSet /> : tab === "kosConnection" ? <KosSet /> : tab === "gnezdoConnection" ? <GnezdoSet /> : tab === "detelConnection" ? <DetelSet /> : tab === "stages" ? <Stages /> : tab === "aiHelper" ? <AiSet /> : tab === "diagLog" ? <DiagLog /> : tab === "history" ? <><h2>{t("history")}</h2><History path="" /></>
         : <><Owl size={72} /><h2>SOVA</h2><p>{t("version", { v: version })}</p><p>{t("aboutT")}</p></>}</section>}</main>
     </div>
   );
@@ -292,6 +292,25 @@ function Backups() {
   );
 }
 
+function GnezdoSet() {
+  const { t, say, fail } = useSova(), [url, setUrl] = useState(""), [key, setKey] = useState(""), [busy, setBusy] = useState(false), [r, setR] = useState<{ url: string; hasKey: boolean; problem: string | null; lists: boolean } | null>(null);
+  const load = () => api<NonNullable<typeof r>>("GET", "/settings/gnezdo").then((x) => { setR(x); setUrl(x.url); setKey(""); }).catch(fail);
+  useEffect(() => { void load(); }, []);
+  const save = async (u: string, k: string, msg: Key) => { setBusy(true); try { const x = await api<{ orders: number; of: number }>("PUT", "/settings/gnezdo", { url: u, key: k }); await load(); say(t(msg, { n: x.orders, m: x.of })); } catch (e) { fail(e); } setBusy(false); };
+  if (!r) return null;   // what is typed must not be replaced by what is still being read
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void save(url, key, "gnezdoOk"); }}>
+      <h2>{t("gnezdoConnection")}</h2>
+      <p>{t("gnezdoHint")}</p><p>{t("gnezdoHint2")}</p>
+      <label>{t("gnezdoAddress")}<input value={url} required placeholder="http://streznik:8090" onChange={(e) => setUrl(e.target.value)} /></label>
+      <label>{t("kosKeyL")}<input type="password" autoComplete="off" value={key} placeholder={r.hasKey ? "••••••••" : "gz_…"} onChange={(e) => setKey(e.target.value)} /></label>
+      {r.hasKey && <p className="sm">{t("kosKeySaved")}</p>}
+      {r.url && !r.problem && !r.lists && <p className="sm">{t("gnezdoOld")}</p>}
+      {r.url && r.problem && <p className="bad">{t(isKey(`e.${r.problem}`) ? `e.${r.problem}` as Key : "e.other", { url: r.url, status: r.problem })}</p>}
+      <div className="row"><button className="btn main" disabled={busy}>{t("kosTest")}</button>{r.hasKey && <button type="button" className="lnk bad" onClick={() => void save("", "", "gnezdoDisconnected")}>{t("kosDisconnect")}</button>}</div>
+    </form>
+  );
+}
 function DetelSet() {
   const { t, say, fail } = useSova(), [url, setUrl] = useState(""), [key, setKey] = useState(""), [busy, setBusy] = useState(false), [r, setR] = useState<{ url: string; hasKey: boolean; problem: string | null; parts: number } | null>(null);
   const load = () => api<NonNullable<typeof r>>("GET", "/settings/detel").then((x) => { setR(x); setUrl(x.url); setKey(""); }).catch(fail);

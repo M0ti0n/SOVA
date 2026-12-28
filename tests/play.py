@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A SOVA to try by hand, with a full floor: orders, people, warnings, drawings, 3D models, an AI proposal, a part reported in DETEL. KOS and DETEL are stand-ins that
+"""A SOVA to try by hand, with a full floor: orders, people, warnings, drawings, 3D models, an AI proposal, a part reported in DETEL. KOS, GNEZDO and DETEL are stand-ins that
 can be told what to do. Everything is thrown away at the end (Ctrl+C).
 
     python3 tests/play.py [--app DIR] [--port 8095] [--empty]      --empty: as on the first day, nothing in it
@@ -7,7 +7,7 @@ can be told what to do. Everything is thrown away at the end (Ctrl+C).
 Users, without passwords: Admin (admin), Dispečer (leads the floor), Ogled (only looks). What the other apps do is told with these addresses (curl or a browser):"""
 import argparse, os, secrets, shutil, signal, subprocess, sys, tempfile, time, urllib.request
 import all as H
-DO = {"kos-change": "somebody adds a drawing to N26-0668 and changes a BOM in KOS", "kos-away": "KOS fails", "kos-slow": "KOS answers after 4 seconds", "kos-back": "KOS works again", "bad-part": "an operator reports a part as unusable in DETEL", "recut": "all bad parts are cut again", "detel-away": "DETEL fails", "detel-back": "DETEL works again", "history": "what SOVA asked KOS and DETEL"}
+DO = {"kos-change": "somebody adds a drawing to N26-0668 and changes a BOM in KOS", "kos-away": "KOS fails", "kos-slow": "KOS answers after 4 seconds", "kos-back": "KOS works again", "bad-part": "an operator reports a part as unusable in DETEL", "recut": "all bad parts are cut again", "detel-away": "DETEL fails", "detel-back": "DETEL works again", "gnezdo-cut": "everything GNEZDO has is cut", "gnezdo-not": "and marked as not cut after all", "gnezdo-lost": "the first sheets of N26-0001 go to the machine; most of its drawings were never imported", "gnezdo-away": "GNEZDO fails", "gnezdo-back": "GNEZDO works again", "history": "what SOVA asked KOS, GNEZDO and DETEL"}
 def main():
     a = argparse.ArgumentParser(description=__doc__ + "".join(f"\n    /{k:12} {v}" for k, v in DO.items()), formatter_class=argparse.RawDescriptionHelpFormatter); a.add_argument("--app", default=os.path.join(tempfile.gettempdir(), "sova-under-test")); a.add_argument("--port", type=int, default=8095); a.add_argument("--empty", action="store_true"); a = a.parse_args()
     if not os.path.isdir(a.app): raise SystemExit(f"No SOVA in {a.app}: build it with python3 tests/all.py --build static, or give --app")
@@ -15,7 +15,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         exe = [os.path.join(a.app, "Sova.Api")] if os.access(os.path.join(a.app, "Sova.Api"), os.X_OK) else ["dotnet", os.path.join(a.app, "Sova.Api.dll")]
-        p = subprocess.Popen(exe, cwd=tmp, stdout=open(os.path.join(tmp, "sova.log"), "w"), stderr=subprocess.STDOUT, env={**os.environ, "ConnectionStrings__Sova": f"Host=127.0.0.1;Database={db};Username={role};Password={pw}", "Urls": url, "Sova__DataDir": os.path.join(tmp, "data"), "Sova__KosCheck": "0.3", "Sova__DrawingReader": os.path.join(H.ROOT, "risbe", "risba.py")})
+        p = subprocess.Popen(exe, cwd=tmp, stdout=open(os.path.join(tmp, "sova.log"), "w"), stderr=subprocess.STDOUT, env={**os.environ, "ConnectionStrings__Sova": f"Host=127.0.0.1;Database={db};Username={role};Password={pw}", "Urls": url, "Sova__DataDir": os.path.join(tmp, "data"), "Sova__KosCheck": "0.3", "Sova__GnezdoCheck": "2", "Sova__DrawingReader": os.path.join(H.ROOT, "risbe", "risba.py")})
         for _ in range(120):
             try: urllib.request.urlopen(url + "/api/health", timeout=2); break
             except OSError:
@@ -23,8 +23,8 @@ def main():
                 time.sleep(.5)
         os.environ |= {"SOVA_URL": url, "SOVA_DB": f"postgresql://{role}:{pw}@127.0.0.1/{db}", "DRAWINGS": os.path.join(tmp, "orders"), "SHOTS": tmp}
         import screen as S
-        if a.empty: S.folder(); k = S.Kos(); S.hopper(k); S.machine(k, id=2, number="N26-0001"); d = S.Detel(); print(f"\nSOVA {url}  empty: sign in as Admin. KOS: {k.url}, key {k.key}. DETEL: {d.url}, key {d.key}. Folder with drawings: {S.DIR}")
-        else: w = S.World(); k, d = w.kos, w.detel; print(f"\nSOVA {url}  users Admin, Dispečer, Ogled, no passwords")
+        if a.empty: S.folder(); k = S.Kos(); S.hopper(k); S.machine(k, id=2, number="N26-0001"); d = S.Detel(); g = S.Gnezdo(); g.part("N26-668 HOPPER", "1606-10-01_P1_2kos", 2, nested=2); print(f"\nSOVA {url}  empty: sign in as Admin. KOS: {k.url}, key {k.key}. GNEZDO: {g.url}, key {g.key}. DETEL: {d.url}, key {d.key}. Folder with drawings: {S.DIR}")
+        else: w = S.World(); k, d, g = w.kos, w.detel, w.gnezdo; print(f"\nSOVA {url}  users Admin, Dispečer, Ogled, no passwords")
         n = [100]
         def told(x):
             n[0] += 1
@@ -36,7 +36,12 @@ def main():
             elif x == "recut": d.parts.clear()
             elif x == "detel-away": d.mode = 500
             elif x == "detel-back": d.mode = None
-            elif x == "history": return "\n".join(f"KOS {t} {q}" for t, q in k.calls[-40:]) + "\n" + "\n".join(f"DETEL {m} {q}" for m, q in d.calls[-10:]) + "\n"
+            elif x == "gnezdo-cut": [p.update(cut=p["qty"], sent=p["qty"], nested=p["qty"]) for l in g.projects.values() for p in l]
+            elif x == "gnezdo-not": [p.update(cut=0) for l in g.projects.values() for p in l]
+            elif x == "gnezdo-lost": g.part("N26-1 STROJ", "1002-10-01_P1", 1, sent=1, file="0044_1.CNC")
+            elif x == "gnezdo-away": g.mode = 500
+            elif x == "gnezdo-back": g.mode = None
+            elif x == "history": return "\n".join(f"KOS {t} {q}" for t, q in k.calls[-40:]) + "\n" + "\n".join(f"GNEZDO {m} {q}" for m, q in g.calls[-10:]) + "\n" + "\n".join(f"DETEL {m} {q}" for m, q in d.calls[-10:]) + "\n"
             else: return "".join(f"/{q}  {v}\n" for q, v in DO.items())
             return f"done: {DO[x]}\n"
         class C(S.BaseHTTPRequestHandler):

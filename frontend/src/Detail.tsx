@@ -51,9 +51,10 @@ function Steps({ l }: { l: Item[] }) {
   return (
     <ol className="steps">{route.map((x) => {
       const has = l.filter((i) => i.route.includes(x)), done = has.filter((i) => i.done[x]), sk = has.some((i) => skipped(s, i, k).includes(x));
+      const gz = has.flatMap((i) => i.drawings).filter((d) => d.gz);
       const c = done.length === has.length ? "d" : sk ? "s" : x === k ? "n" : "", of = n > 1 ? `${done.length}/${has.length}` : "";
       const state = () => (isParts(x) ? t("nCut", { d: stageParts(has, x)[0], n: stageParts(has, x)[1] }) : of ? `${t("ready")} ${of}` : t(l[0].state === "work" ? "working" : "waiting"));
-      return <li key={x} className={c}><b>{pName(t, s, x)}</b><small>{c === "d" ? t("done", { d: when(done.map((i) => i.done[x]).sort().at(-1)!) }) : c === "s" ? t("skippedLong") : c === "n" ? t("inZone", { z: z!.name, s: state() }) : isParts(x) && stageParts(has, x)[0] ? t("nCut", { d: stageParts(has, x)[0], n: stageParts(has, x)[1] }) : x === "post" && o.delivery === "open" ? t("notDecided") : done.length ? `${t("ready")} ${of}` : t("notYet")}</small></li>;
+      return <li key={x} className={c}><b>{pName(t, s, x)}</b><small>{c === "d" ? t("done", { d: when(done.map((i) => i.done[x]).sort().at(-1)!) }) : c === "s" ? t("skippedLong") : c === "n" ? t("inZone", { z: z!.name, s: state() }) : isParts(x) && stageParts(has, x)[0] ? t("nCut", { d: stageParts(has, x)[0], n: stageParts(has, x)[1] }) : x === "nest" && gz.length ? t("nestedN", { a: gz.reduce((a, d) => a + d.gz!.nested, 0), b: gz.reduce((a, d) => a + d.gz!.n, 0) }) : x === "post" && o.delivery === "open" ? t("notDecided") : done.length ? `${t("ready")} ${of}` : t("notYet")}</small></li>;
     })}</ol>
   );
 }

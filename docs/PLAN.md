@@ -140,16 +140,29 @@ The colors and the layout of the prototype are approved as the starting point.
 |---|---|---|
 | Orders, customer, sklopi, drawings, pieces | KOS, MCP connector (`/mcp`: `list_orders`, `get_order`) | exists |
 | Bill of materials of a drawing | KOS, MCP connector (`get_artikel`) | exists |
-| Laser parts: missing, nested, sent, cut | GNEZDO, status API (`POST /api/v1/projects/{order}/check`) | exists |
+| Laser parts: missing, nested, sent, cut | GNEZDO, status API (`GET /api/v1/projects`, `GET /api/v1/projects/{code}`) | built (`Gnezdo.cs`); the list of projects is missing in GNEZDO 1.2.9 |
 | The drawing as a picture | KOS draws the sheets, but only for signed-in users, and only Inventor A4/A3 for now | KOS needs a read-only way in for SOVA |
 | Nest report of a sheet | GNEZDO makes it in the browser; the status API gives only job and sheet number | GNEZDO needs a read-only call for the sheet's layout |
 | Due dates, hours per phase | nowhere yet | SOVA stores them |
 | Zones, people, routes, checkpoints, history | SOVA | SOVA stores them |
 
 The order number (`N26-0654`) links the apps: it is the order in KOS and the project in GNEZDO.
-GNEZDO's status API answers for one order at a time, so SOVA asks for each active order every few minutes.
+A project in GNEZDO **starts** with that number; zeros in front and what follows do not matter: `N26-0879`, `N26-879`, `N26-879 MACHINE 1` (`order_key` in
+`008-gnezdo.sql`, the same in `Gnezdo.cs`). For that SOVA needs the list of projects, `GET /api/v1/projects` → `{"projects":[{"code":"N26-879 MACHINE 1","name":"…"}]}`.
+A GNEZDO without it (1.2.9) answers 404; then SOVA tries the number with and without zeros, alone and with the order's name from KOS, and says nothing about
+an order it does not find. SOVA asks for each active order once a minute.
 
 Nesting and cutting checkpoints close by themselves when GNEZDO reports them done. The dispatcher confirms the others.
+
+- **What GNEZDO says** is in the table `nested`, one row for a part, not in `part`: it is no work on the floor and must not stand in the way of undo. Only when a part is
+  cut (all pieces the BOM needs, without those reported as unusable in DETEL) is it confirmed, as an event of GNEZDO nobody can undo. `undo_event` knows such
+  events: what a person did before can still be undone, and what GNEZDO confirmed stays.
+- **A person is right.** Taking a part back by hand is kept in `not_cut` with the pieces cut until then; only more pieces cut there confirm it again. What a person confirmed
+  GNEZDO never takes back.
+- GNEZDO takes back its own only when the pieces are still on a nest or sent, but no longer cut (*Sheet not cut*). When a job or project is deleted there, SOVA keeps what it knew.
+- Several parts here can be one there (a mirrored drawing cut under its base drawing, the same drawing in two sklopi): counted together, and confirmed when there is enough for all.
+- **Lost drawings** are the reason for it all: sheet metal in the BOM that GNEZDO does not have. Said only when the first sheets of the order are at the machine, or the drawing is
+  past nesting; before that every new order would be a warning.
 
 ## Data SOVA keeps
 
@@ -178,7 +191,7 @@ about an admin without a password (the owner's decision).
 ## Build order
 
 1. Floor, zones, people, and orders with their drawings and parts read from KOS (done, 0.1.0)
-2. Live nesting and cutting status and nest reports from GNEZDO; drawing pictures from KOS
+2. Live nesting and cutting status from GNEZDO (built after 0.1.10); nest reports are still to come
 3. A phone and tablet view for the dispatcher walking the floor, with scanning of drawing numbers
 4. Watch rules, then the AI agent
 
@@ -238,7 +251,7 @@ blueprints. Most are only printed here, not made here. So nothing may depend on 
 
 - The operators report an unusable part in DETEL, the app at the machines. SOVA reads the open reports (`GET /api/v1/bad-parts`, a key from DETEL) and
   shows them among the warnings, red, one for each drawing. They are closed in DETEL, when the part is cut again.
-- It does not change the progress of the drawing: SOVA cannot know which of its parts was already counted.
+- With GNEZDO connected, an unusable piece does not count as cut, so its part is open again until it is recut. A part confirmed by a person stays.
 
 ## Ideas, not decided
 
