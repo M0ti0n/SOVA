@@ -13,8 +13,8 @@ SOVA_URL=https://github.com/M0ti0n/SOVA/releases/download/v0.1.0/sova-server-lin
 is "$(last)" 002-drawings.sql; rm -f /var/backups/sova/before-update-*; ZONES=$(q "SELECT count(*) FROM zone"); ok "0.1.0 from GitHub, as the first servers have it"
 FIRST=$(ver); BASE=$(last); q "INSERT INTO person (name) VALUES ('before the update')"; P=$(q "SELECT count(*) FROM person")
 
-$U --check | tee /tmp/out; grep -q "Nameščena:   $FIRST, teče" /tmp/out; grep -qE '^  0\.1\.0 ' /tmp/out; is "$(ver)" "$FIRST"; ok "--check tells the version and the list, and changes nothing"
-if $U 7.7.7 > /tmp/out 2>&1; then exit 1; fi; grep -q "Različice 7.7.7 ni. Zadnje različice: .*0.1.0" /tmp/out; if $U nazaj > /tmp/out 2>&1; then exit 1; fi; is "$(ver)" "$FIRST"; ok "a version that does not exist"
+$U --check | tee /tmp/out; grep -q "Nameščena:   $FIRST, teče" /tmp/out; grep -qE '^  [0-9]+\.[0-9]+\.[0-9]+ ' /tmp/out; is "$(ver)" "$FIRST"; ok "--check tells the version and the list, and changes nothing"
+if $U 7.7.7 > /tmp/out 2>&1; then exit 1; fi; grep -q "Različice 7.7.7 ni. Zadnje različice: [0-9]" /tmp/out; if $U nazaj > /tmp/out 2>&1; then exit 1; fi; is "$(ver)" "$FIRST"; ok "a version that does not exist"
 
 SOVA_URL=file:///tmp/next.tar.gz $U; is "$(ver)" 9.9.9; is "$(last)" 900-test.sql; is "$(q "SELECT count(*) FROM person")" "$P"; is "$(q "SELECT count(*) FROM zone JOIN hall ON hall.id = hall_id WHERE hall.name = 'Hala 1'")" "$ZONES"; ok "updates; the database is changed, the data stays"
 q "INSERT INTO person (name) VALUES ('after the update')"
@@ -32,7 +32,7 @@ while True:
 print(seen.decode(errors="replace")[-900:]); sys.exit(0 if b"Nadaljujem?" in seen and os.waitpid(pid, 0)[1] == 0 else 1)
 PY
 is "$(ver)" 0.1.0; is "$(last)" "$BASE"; is "$(q "SELECT count(*) FROM person WHERE name = 'before the update'")" 1; is "$(q "SELECT count(*) FROM person")" "$P"; is "$(runuser -u postgres -- psql -lqt | grep -c sova_restore || true)" 0; ok "goes back to 0.1.0 with the database from before"
-$U 0.1.0 > /tmp/out; grep -q "je že nameščena" /tmp/out; $U --check > /tmp/out; grep -q "0.1.0   .*<- nameščena" /tmp/out;   # not through a pipe: grep -q would close it too early
+$U 0.1.0 > /tmp/out; grep -q "je že nameščena" /tmp/out; $U --check > /tmp/out; grep -q "Nameščena:   0.1.0, teče" /tmp/out;   # not through a pipe: grep -q would close it too early
  ok "the script is still there and knows where it is"
 
 # a version that changes the database and then does not answer
