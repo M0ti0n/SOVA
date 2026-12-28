@@ -22,7 +22,7 @@ export function Bar({ view, go, tabs, closeTab, settings, setTab, version, signO
   const item = (icon: string, k: "settings" | "administration" | "about" | "signOut", run: () => void, on = false, sub?: string) => <button key={k} role="menuitem" aria-current={on || undefined} onClick={run}><Icon n={icon} />{t(k)}{sub && <small>{sub}</small>}</button>;
   return (
     <header id="top">
-      <Menu className="brand" label={<><Owl /><h1>SOVA</h1><span aria-hidden="true">▾</span></>}>
+      <Menu className="brand" label={<><Owl size={36} /><h1>SOVA</h1><span aria-hidden="true">▾</span></>}>
         {item("gear", "settings", () => settings("personal"), !!setTab && setTab !== "administration" && setTab !== "about")}
         {admin && item("people", "administration", () => settings("administration"), setTab === "administration", t("usersSmall"))}
         <hr />

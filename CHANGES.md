@@ -1,5 +1,9 @@
 # Changes
 
+## Next build
+
+- The owl in the top bar is 36 px, the same as the icons of the other apps in the family. The bar is as high as before.
+
 ## SOVA 0.1.9 · 2026-12-28
 
 - **3D models.** STEP files in the RISBE folder open in SOVA: turn, zoom, look straight at a face, measure (corners, edges, holes, faces, between two of them),
