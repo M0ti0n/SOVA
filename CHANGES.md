@@ -1,6 +1,6 @@
 # Changes
 
-## Next build
+## SOVA 0.1.11 · 2026-12-29
 
 - **The tabs have new names and a new order:** Naročila (was Stroj), Napredek (was Potek), Operacije (was Hala). SOVA still opens with Operacije
 - **SOKOL is connected** (its button is on the left below Opozorili): search over the whole file server, also in old orders. Drawings (DWG, DXF, PDF) and 3D models (STEP) open in a tab
