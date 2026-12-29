@@ -257,8 +257,8 @@ blueprints. Most are only printed here, not made here. So nothing may depend on 
 
 - SOKOL knows the names of all files on the file server. SOVA asks it (`POST /api/search`, SOKOL's `docs/SEARCH.md`) and opens what was found from a folder of its own server. The
   other way SOKOL offers, sending SOVA the whole list (`docs/PROTOCOL.md` there), is not used: one address is all there is to set up, and DETEL does it the same way.
-- SOKOL is being rewritten as a server app like the others. SOVA needs only `POST /api/search` as in `docs/SEARCH.md` of 0.3.0; a key is sent as `Authorization: Bearer …` when an
-  admin wrote one, and `401` or `403` is said as "wants a key".
+- Since 0.4.0 SOKOL has a page for the browser like the others; for SOVA nothing changed, and SOKOL has a test that keeps it so. SOVA needs only `POST /api/search`; SOKOL asks for
+  no key. Should it ever, one is sent as `Authorization: Bearer …` when an admin wrote it, and `401` or `403` is said as "wants a key".
 - `Sokol.cs` and `Sokol.tsx` follow those of DETEL; a fix in one belongs in the other. Different here: STEP models too, and a tab instead of the press brake's canvas.
 - Only DWG, DXF, PDF, STEP. A path is checked part by part, links are not followed, and what is not in the orders folder needs a folder an admin connected.
 - The orders folder is found in SOKOL's list by the names of its newest folders. Two places that fit equally well (a copy) are not guessed between.

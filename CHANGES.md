@@ -4,7 +4,7 @@
 
 - **The tabs have new names and a new order:** Naročila (was Stroj), Napredek (was Potek), Operacije (was Hala). SOVA still opens with Operacije
 - **SOKOL is connected** (its button is on the left below Opozorili): search over the whole file server, also in old orders. Drawings (DWG, DXF, PDF) and 3D models (STEP) open in a tab
-  with the same tools; what is measured there is not saved, because the file belongs to no order. A drawing without a file has a button that looks for it with SOKOL. SOKOL 0.3 needs no key; for one that does there is a field.
+  with the same tools; what is measured there is not saved, because the file belongs to no order. A drawing without a file has a button that looks for it with SOKOL. SOKOL needs no key (tested with 0.3.0 and with the coming 0.4.0); for one that does there is a field.
   What SOVA can open is what its own server can read: the orders folder by itself, others when an admin connects them (`drawings-folder.sh` with a name)
 - **All connections are on one page:** Nastavitve → **Povezave** has KOS, GNEZDO, DETEL and SOKOL, and each says whether it works
 - **GNEZDO is connected** (Nastavitve → Povezave; needs a key from GNEZDO). SOVA knows of every laser and plasma part whether it is imported, in a job, nested, sent to the

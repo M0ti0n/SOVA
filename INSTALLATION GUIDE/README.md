@@ -39,8 +39,8 @@ Administration → Status API keys*. Projekti v GNEZDU se morajo začeti s štev
 **DETEL** (neobvezno): slabi kosi, ki jih operaterji prijavijo ob strojih, se pokažejo med opozorili. Ključ narediš v DETLU pod *Nastavitve → Povezave →
 Dostop za SOVO in AI*.
 
-**SOKOL** (neobvezno): iskanje risb po vsem strežniku z datotekami. SOKOL 0.3 ključa ne potrebuje; vpiši samo naslov, na primer `http://192.168.1.10:8098`. Iskanje mora biti v
-njegovi namestitvi vklopljeno. Lahko je na drugem strežniku, tudi na Windows.
+**SOKOL** (neobvezno): iskanje risb po vsem strežniku z datotekami. Ključa ne potrebuje; vpiši samo naslov, na primer `http://192.168.1.10:8098`. V SOKOLU
+morajo biti izbrane mape, ki jih pregleduje (od različice 0.4 na njegovi strani v brskalniku). Lahko je na drugem strežniku, tudi na Windows.
 
 * Risbe iz mape z naročili (korak 4) se odprejo takoj. Da se odprejo tudi druge, na strežniku SOVE priklopi še mapo, ki jo pregleduje SOKOL. Ime (tu `skupno`) si izbereš
   sam:

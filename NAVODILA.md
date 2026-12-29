@@ -339,7 +339,7 @@ Vpiši naslov in ključ ter klikni **Preveri in shrani**. SOVA iz njih samo bere
 | **KOS** | naročila, sklope, risbe in kosovnice | v KOS: *Administracija → AI dostop (MCP)*, ga vklopi |
 | **GNEZDO** | kateri deli so v gnezdih, na stroju in izrezani | v GNEZDU: *Settings → Administration → Status API keys*, brez kljukice *May mark sheets as cut* |
 | **DETEL** | slabe kose, ki jih prijavijo operaterji | v DETLU: *Nastavitve → Povezave → Dostop za SOVO in AI* |
-| **SOKOL** | iskanje po vsem strežniku z datotekami | SOKOL 0.3 ključa ne potrebuje, samo naslov; če ga novejši zahteva, ga vpiši |
+| **SOKOL** | iskanje po vsem strežniku z datotekami | samo naslov, ki je napisan v nastavitvah SOKOLA pri »Drugi programi«; polje za ključ pusti prazno. Če v SOKOLU spremeniš kratko ime mape, v SOVI znova vpiši njeno pot |
 
 ### GNEZDO
 
