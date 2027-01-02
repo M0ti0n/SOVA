@@ -1,5 +1,10 @@
 # Changes
 
+## Next build
+
+- **Measuring: more views with a piece left out are recognized.** An Inventor view drawn with a break is now known by its break marks too, not only by a dimension that says
+  more than is drawn. Before, a view without such a dimension could be measured too short with no warning
+
 ## SOVA 0.1.11 · 2026-12-29
 
 - **The tabs have new names and a new order:** Naročila (was Stroj), Napredek (was Potek), Operacije (was Hala). SOVA still opens with Operacije

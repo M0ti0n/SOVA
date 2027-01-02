@@ -244,6 +244,26 @@ def said(doc, lay, made):
     return out
 
 
+def break_marks(doc, name):
+    """Is a piece left out in the view in this block? There Inventor draws the same line twice beside each other: straight, a zigzag in the middle, straight again.
+    This is the same as in SRAKA (engine/convert.py)."""
+    seen = []
+    for e in doc.blocks.get(name) or ():
+        if e.dxftype() == "INSERT":
+            if e.dxf.name != name and break_marks(doc, e.dxf.name):
+                return True
+        elif e.dxftype() == "LWPOLYLINE" and len(e) == 6 and not e.closed:
+            p = [(float(q[0]), float(q[1])) for q in e]
+            size = math.dist(p[0], p[5])
+            off = [abs((p[5][0] - p[0][0]) * (q[1] - p[0][1]) - (p[5][1] - p[0][1]) * (q[0] - p[0][0])) / (size or 1) for q in p]
+            if size > 0 and max(off[1], off[4]) < size * 1e-4 and min(off[2], off[3]) > size * 1e-3:
+                shape = [(q[0] - p[0][0], q[1] - p[0][1]) for q in p]
+                if any(all(math.dist(a, b) < size * 1e-3 for a, b in zip(shape, s)) for s in seen):
+                    return True
+                seen.append(shape)
+    return False
+
+
 def broken(windows, dims):
     """The windows whose view is drawn with a piece left out: a dimension on it says more than its length on the sheet. Measured across, such a part would be too short."""
     out = []
@@ -880,7 +900,11 @@ def sheets(dxf):
             continue
 
         views, base, sure = scales(lay, get, model, inventor)
-        for v in broken([v for v, _, _ in get.windows if v in own], said(doc, lay, made) if own else []):
+        mine = [v for v, _, _ in get.windows if v in own]
+        cut = broken(mine, said(doc, lay, made) if own else [])
+        for v in mine:
+            if v not in cut and not break_marks(doc, own[v].dxf.name):
+                continue
             for q in views:
                 if not q[5] and abs((q[0] + q[2]) / 2 - v.dxf.center.x) < 0.1 and abs((q[1] + q[3]) / 2 - v.dxf.center.y) < 0.1:
                     q[5] = 3

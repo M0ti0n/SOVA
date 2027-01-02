@@ -30,9 +30,9 @@ assert call("GET", f"/orders/{oid}/files", want=401, who=urllib.request.build_op
 
 sample_drawings.more(DIR)
 for name in ("Inventor.dxf", "Inventor AutoCAD.dxf"):   # all views lie in one place of the model, each belongs to its own window
-    r = call("GET", f"/orders/{oid}/sheets?name={q(name)}")["sheets"][0]; assert sorted(e[3] for e in r["ents"] if e[0] == "c") == [2, 3, 8] and sorted((round(v[4], 3), *v[5:]) for v in r["views"]) == [(.1, 3), (.2,), (.4,)] and "Ø" in {t[0] for t in r["texts"]}, r["views"]
+    r = call("GET", f"/orders/{oid}/sheets?name={q(name)}")["sheets"][0]; assert sorted(e[3] for e in r["ents"] if e[0] == "c") == [2, 3, 4, 8] and sorted((round(v[4], 3), *v[5:]) for v in r["views"]) == [(.1, 3), (.1, 3), (.2,), (.4,)] and "Ø" in {t[0] for t in r["texts"]}, r["views"]
     os.remove(next(os.path.join(x, name) for x, _, l in os.walk(DIR) if name in l))
-ok("an Inventor drawing: its views are separate, its symbols are symbols, a view with a piece left out is known")
+ok("an Inventor drawing: its views are separate, its symbols are symbols, a view with a piece left out is known, by a dimension and by its break marks")
 
 sample_drawings.assembly(os.path.join(DIR, "N26-0668 HOPPER", "RISBE", "Pozicije.dxf")); sample_drawings.inventor(os.path.join(DIR, "N26-0668 HOPPER", "RISBE", "Inventor.dxf"))   # for snapping, below
 errors = []

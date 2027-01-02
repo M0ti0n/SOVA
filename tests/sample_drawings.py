@@ -22,15 +22,17 @@ def sheet(path):
 
 def inventor(path, hidden=False):
     """The sheet of an Inventor DWG as a converter writes it: all views lie in one place of the model, as proxies of Inventor's own block references, and
-    each belongs to the window made just before it. The diameter sign is a letter of Inventor's symbol font. The third view is drawn with a piece left out.
+    each belongs to the window made just before it. The diameter sign is a letter of Inventor's symbol font. The third and the fourth view are drawn with a piece left out: in the third a dimension says so, in the fourth only the break marks.
     hidden: somebody drew in the model with AutoCAD, which moves the views into a block of its own."""
     doc = ezdxf.new("R2010", setup=True); doc.units = 4; msp = doc.modelspace()
     lay = doc.layout("Layout1"); lay.page_setup(size=(420, 297), margins=(0, 0, 0, 0), units="mm")
     for v in list(lay.query("VIEWPORT")): lay.delete_entity(v)
     home = doc.blocks.new_anonymous_block(type_char="U") if hidden else msp
     if hidden: msp.add_line((0, 0), (500, 0))
-    for no, (w, h), at, k in ((1, (1000, 600), (120, 200), 5), (2, (300, 200), (330, 200), 2.5), (3, (800, 100), (120, 60), 10)):
+    for no, (w, h), at, k in ((1, (1000, 600), (120, 200), 5), (2, (300, 200), (330, 200), 2.5), (3, (800, 100), (120, 60), 10), (4, (800, 100), (330, 60), 10)):
         b = doc.blocks.new(f"Sheet_VIEW{no}"); b.add_lwpolyline([(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)], close=True); b.add_circle((0, 0), 10 * no)
+        if no == 4:
+            for x in (100, 120): b.add_lwpolyline([(x, -70), (x, -8), (x + 6, -5), (x - 6, 5), (x, 8), (x, 70)])   # the break marks
         lay.add_viewport(center=at, size=(w / k + 6, h / k + 6), view_center_point=(-11000, -11000), view_height=h + 6 * k); home.add_blockref(b.name, (-11000, -11000))
     for no, x0, x1, y, texts in ((1, 20, 220, 130, ["1000"]), (2, 270, 390, 150, ["300"]), (3, 80, 160, 45, ["n x 300 = ", "1200"])):
         b = doc.blocks.new(f"Dim{no}"); b.add_line((x0, y), (x1, y))
